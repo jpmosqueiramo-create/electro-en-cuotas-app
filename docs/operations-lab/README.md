@@ -157,7 +157,7 @@ registros. Revocar un participante bloquea sus lecturas posteriores, incluso con
 4. Autorizar las variables de servidor y UIDs concretos. Las cuentas de prueba independientes,
    si se necesitan fuera de Emulator, requieren su propia preparación autorizada; esta tarea no las crea.
 5. Con preflight aprobado, publicar exclusivamente el SHA autorizado:
-   `npx firebase-tools apphosting:rollouts:create cuenta-hogar --project negocio-facil-page --git-commit <SHA_APROBADO>`.
+   `npm run deploy:cuenta-hogar -- <SHA_APROBADO>`.
 6. Verificar build, tráfico y aislamiento antes del ensayo del propietario. Mantener bloqueadas las
    operaciones reales. Las escrituras sintéticas del smoke desplegado requieren autorización expresa.
 7. Ante una incidencia, detener nuevas pruebas y preparar desactivación del laboratorio. Cualquier

@@ -91,9 +91,7 @@ Antes de una publicación separadamente autorizada:
 3. Ejecutar sólo después de autorización explícita del SHA:
 
 ```sh
-npx firebase-tools apphosting:rollouts:create cuenta-hogar \
-  --project negocio-facil-page \
-  --git-commit <SHA_EXACTO_AUTORIZADO>
+npm run deploy:cuenta-hogar -- <SHA_EXACTO_AUTORIZADO>
 ```
 
 4. Confirmar READY/SUCCEEDED, SHA y 100 % de tráfico. Smoke de lectura con sesión Admin: abrir ficha, documentos, pendientes, ambas vistas y mobile; nunca guardar ni formalizar para probar.

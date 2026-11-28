@@ -146,9 +146,7 @@ Preflight de lectura: bucket `negocio-facil-page.firebasestorage.app`, HMAC vers
 Después de revisión, merge manual y autorización de un SHA exacto:
 
 ```sh
-npx firebase-tools apphosting:rollouts:create cuenta-hogar \
-  --project negocio-facil-page \
-  --git-commit <SHA_MERGE_EXPRESAMENTE_APROBADO>
+npm run deploy:cuenta-hogar -- <SHA_MERGE_EXPRESAMENTE_APROBADO>
 ```
 
 Smoke publicado: sólo abrir ambos accesos, cambiar de modalidad, verificar manifiesto/dependencias y diseño desktop/mobile. No confirmar borrados. Recuperación de aplicación: previo análisis y autorización, volver al SHA base `9a5a8ef1a7ec054a5244d2dc84e045138fe47cc0` / build `build-2026-10-22-001`. No restaurar Rules inseguras. Un rollback de aplicación no restaura documentos: el diálogo advierte irreversibilidad; las solicitudes y referencias permanecen y el tombstone impide resurrección accidental.

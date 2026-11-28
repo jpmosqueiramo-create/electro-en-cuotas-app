@@ -53,8 +53,7 @@ Las suites Firebase exigen `demo-cuenta-hogar`, Auth 9099, Firestore 8080 y Stor
 Un único PR desde main. Merge manual y rollout separados, pendientes de revisión. No hacen falta migraciones, cambios de Rules, índices, bucket, IAM, secretos o configuración. Tras merge, verificar el SHA exacto aprobado y ejecutar sólo bajo autorización:
 
 ```sh
-npx firebase-tools apphosting:rollouts:create cuenta-hogar \
-  --project negocio-facil-page --git-commit <SHA_MERGE_APROBADO>
+npm run deploy:cuenta-hogar -- <SHA_MERGE_APROBADO>
 ```
 
 Confirmar READY/SUCCEEDED, SHA y 100 % de tráfico. Smoke de lectura en la operación afectada: ambas vistas disponibles con pendientes, identificación societaria y advertencia, sin guardar ni formalizar. Recuperación de aplicación a build anterior sólo con autorización; no restaurar permisos inseguros ni modificar datos.

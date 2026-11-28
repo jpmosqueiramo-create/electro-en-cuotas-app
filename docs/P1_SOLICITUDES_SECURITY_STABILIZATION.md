@@ -250,7 +250,7 @@ No usar `firebase deploy` general: no desplegar Hosting ni Storage Rules.
 Sólo con autorización del SHA exacto integrado:
 
 ```sh
-npx firebase-tools apphosting:rollouts:create cuenta-hogar --project negocio-facil-page --git-commit "$SHA_APROBADO"
+npm run deploy:cuenta-hogar -- "$SHA_APROBADO"
 ```
 
 `SHA_APROBADO` debe contener el SHA expresamente autorizado; no se sustituye por la

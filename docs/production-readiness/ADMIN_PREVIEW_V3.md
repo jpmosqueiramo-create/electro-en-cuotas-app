@@ -29,7 +29,7 @@ En `output/pdf/admin-preview-v3/`: capturas desktop/mobile, tres PDF exclusivame
 Sin merge ni deploy en esta tarea. Después del merge manual, verificar el SHA resultante y repetir el preflight. Con autorización de ese SHA:
 
 ```sh
-npx firebase-tools apphosting:rollouts:create cuenta-hogar --project negocio-facil-page --git-commit <SHA_MERGE_APROBADO>
+npm run deploy:cuenta-hogar -- <SHA_MERGE_APROBADO>
 ```
 
 Mantener PRODUCTION_OPERATIONS_ENABLED ausente/false, laboratorio deshabilitado, catálogo definitivo sin instalar y CH sin consumo. Smoke exclusivamente de lectura con conformidad vigente. No se modificaron Rules, permisos, configuración, motores económicos ni datos productivos.

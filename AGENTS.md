@@ -53,6 +53,9 @@ This version has breaking changes — APIs, conventions, and file structure may 
   corresponda. Informar errores o bloqueos; no omitirlos silenciosamente.
 - Deploy sólo de un SHA explícitamente aprobado. No sustituirlo por la punta de
   una rama. Verificar el SHA del rollout después del despliegue autorizado.
+- Ejecutar los despliegues exclusivamente con `npm run deploy:cuenta-hogar -- "$SHA_APROBADO"`.
+  Para verificar sin desplegar, añadir `--check` después del SHA. Si falla el control,
+  comunicar su diagnóstico al usuario antes de cualquier reintento.
 - Antes de iniciar cada deploy, consultar el tráfico actual del backend
   `cuenta-hogar` en Firebase App Hosting y obtener el SHA de cada versión que
   recibe tráfico en producción. Para cada SHA activo, ejecutar

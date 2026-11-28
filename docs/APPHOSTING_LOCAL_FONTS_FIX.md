@@ -62,8 +62,7 @@ Las regresiones abarcan ambos PDF, pendientes, viñetas, caracteres españoles, 
 3. Ejecutar sólo después de esa autorización:
 
 ```sh
-npx firebase-tools apphosting:rollouts:create cuenta-hogar \
-  --project negocio-facil-page --git-commit <SHA_MERGE_APROBADO>
+npm run deploy:cuenta-hogar -- <SHA_MERGE_APROBADO>
 ```
 
 4. Confirmar READY/SUCCEEDED y 100 % del tráfico. Smoke de lectura de la operación anteriormente afectada, ambos PDF y tipografía desktop/mobile; no completar datos ni registrar conformidades.

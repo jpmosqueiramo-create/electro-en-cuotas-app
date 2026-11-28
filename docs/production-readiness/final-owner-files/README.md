@@ -12,7 +12,7 @@ El catálogo de código no registra una aprobación profesional ni crea una apro
 
 1. Revisar y mergear este PR manualmente.
 2. Verificar SHA exacto resultante y ejecutar preflight sobre ese SHA.
-3. Publicar con `npx firebase-tools apphosting:rollouts:create cuenta-hogar --project negocio-facil-page --git-commit <SHA_MERGEADO_AUTORIZADO>`.
+3. Publicar con `npm run deploy:cuenta-hogar -- <SHA_MERGEADO_AUTORIZADO>`.
 4. Mantener configuración existente, laboratorio deshabilitado y emisión real deshabilitada durante el smoke.
 5. Revisar por separado la activación de variables y aprobación del paquete por el titular; no emitir ni consumir CH como prueba.
 

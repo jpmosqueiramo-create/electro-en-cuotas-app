@@ -105,9 +105,7 @@ Después del merge manual: confirmar el SHA exacto de main, repetir preflight de
 configuración y bloqueos, y solicitar ratificación para **ese** SHA. Sólo entonces:
 
 ```sh
-npx firebase-tools apphosting:rollouts:create cuenta-hogar \
-  --project negocio-facil-page \
-  --git-commit <SHA_MAIN_MERGE_APROBADO>
+npm run deploy:cuenta-hogar -- <SHA_MAIN_MERGE_APROBADO>
 ```
 
 Verificar READY/SUCCEEDED y tráfico al 100 %. Smoke productivo exclusivamente de

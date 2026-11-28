@@ -104,8 +104,7 @@ fuera de la limpieza propuesta. No se inspeccionaron contenidos ni nombres perso
 5. Publicar exclusivamente el SHA aprobado:
 
    ```sh
-   npx firebase-tools apphosting:rollouts:create cuenta-hogar \
-     --project negocio-facil-page --git-commit <SHA_APROBADO>
+   npm run deploy:cuenta-hogar -- <SHA_APROBADO>
    ```
 
 6. Verificar SHA del build servido, variables por presencia, login admin,
