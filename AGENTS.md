@@ -53,6 +53,13 @@ This version has breaking changes — APIs, conventions, and file structure may 
   corresponda. Informar errores o bloqueos; no omitirlos silenciosamente.
 - Deploy sólo de un SHA explícitamente aprobado. No sustituirlo por la punta de
   una rama. Verificar el SHA del rollout después del despliegue autorizado.
+- Antes de iniciar cada deploy, consultar el tráfico actual del backend
+  `cuenta-hogar` en Firebase App Hosting y obtener el SHA de cada versión que
+  recibe tráfico en producción. Para cada SHA activo, ejecutar
+  `git merge-base --is-ancestor "$sha_activo" "$sha_a_publicar"` contra el
+  commit exacto aprobado. Continuar sólo si cada comprobación devuelve 0.
+  Si el candidato no incluye alguna versión activa o no se puede verificar,
+  frenar el deploy y avisar al usuario, indicando los SHA conocidos y el motivo.
 
 ## Seguridad
 
