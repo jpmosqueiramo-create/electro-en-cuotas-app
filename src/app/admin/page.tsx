@@ -12,15 +12,15 @@ import { adminPaths } from "@/lib/adminCanonicalNavigation";
 import { ADMIN_DESTINATIONS } from "@/components/admin/navigation";
 
 const MODULE_CARDS = [
-  { title: "Solicitudes de clientes", subtitle: "Consultas y seguimiento", description: "Revisá las solicitudes recibidas y abrí la ficha de cada operación.", href: adminPaths.requests, icon: ClipboardList, action: "Ver bandeja de solicitudes", badge: "Principal" },
-  { title: "Catálogo de productos", subtitle: "Referencias, precios y fotografías", description: "Administrá las referencias del catálogo y sus opciones disponibles.", href: "/admin/productos", icon: Package, action: "Abrir catálogo de productos", badge: "Catálogo" },
-  { title: "Cartera y cobranzas", subtitle: "Cuotas, saldos y comprobantes", description: "Consultá vencimientos, pagos, recibos y gestiones de cobranza.", href: adminPaths.collections, icon: Wallet, action: "Abrir cartera y cobranzas", badge: "Finanzas" },
-  { title: "Vendedores afiliados y comisiones", subtitle: "Ventas, comisiones y rendiciones", description: "Asigná ventas, gestioná comisiones y registrá el efectivo recibido de cada vendedor afiliado.", href: "/admin/comisiones", icon: UserCheck, action: "Abrir vendedores afiliados", badge: "Afiliados" },
-  { title: "Logística y entregas", subtitle: "Proveedor, traslado y recepción", description: "Seguí el producto y consultá la documentación de traslado y entrega.", href: adminPaths.logistics, icon: Truck, action: "Abrir logística", badge: "Logística" },
-  { title: "Presupuestos", subtitle: "Confección e historial de propuestas", description: "Prepará presupuestos o retomá las propuestas ya guardadas.", href: adminPaths.budgets, icon: FileText, action: "Abrir presupuestos", badge: "Propuestas" },
-  { title: "Clientes", subtitle: "Directorio de clientes", description: "Consultá los datos y el historial disponible de cada cliente.", href: "/admin/clientes", icon: Users, action: "Abrir clientes", badge: "Directorio" },
-  { title: "Reportes y planillas", subtitle: "Consulta y exportación", description: "Accedé a los reportes y las planillas disponibles del sistema.", href: "/admin/reportes", icon: ChartNoAxesCombined, action: "Abrir reportes", badge: "Planillas" },
-  { title: "Documentación", subtitle: "Archivos y revisión", description: "Consultá documentación y continuá la revisión desde la ficha de operación.", href: adminPaths.documents, icon: Files, action: "Revisar documentación", badge: "Documentos" },
+  { title: "Solicitudes de clientes", description: "Revisá las solicitudes recibidas y abrí la ficha de cada operación.", href: adminPaths.requests, icon: ClipboardList, action: "Ver bandeja de solicitudes", priority: true },
+  { title: "Catálogo de productos", description: "Administrá las referencias del catálogo y sus opciones disponibles.", href: "/admin/productos", icon: Package, action: "Abrir catálogo de productos", priority: true },
+  { title: "Cartera y cobranzas", description: "Consultá vencimientos, pagos, recibos y gestiones de cobranza.", href: adminPaths.collections, icon: Wallet, action: "Abrir cartera y cobranzas", priority: true },
+  { title: "Vendedores afiliados y comisiones", description: "Asigná ventas, gestioná comisiones y registrá el efectivo recibido de cada vendedor afiliado.", href: "/admin/comisiones", icon: UserCheck, action: "Abrir vendedores afiliados" },
+  { title: "Logística y entregas", description: "Seguí el producto y consultá la documentación de traslado y entrega.", href: adminPaths.logistics, icon: Truck, action: "Abrir logística" },
+  { title: "Presupuestos", description: "Prepará presupuestos o retomá las propuestas ya guardadas.", href: adminPaths.budgets, icon: FileText, action: "Abrir presupuestos" },
+  { title: "Clientes", description: "Consultá los datos y el historial disponible de cada cliente.", href: "/admin/clientes", icon: Users, action: "Abrir clientes" },
+  { title: "Reportes y planillas", description: "Accedé a los reportes y las planillas disponibles del sistema.", href: "/admin/reportes", icon: ChartNoAxesCombined, action: "Abrir reportes" },
+  { title: "Documentación", description: "Consultá documentación y continuá la revisión desde la ficha de operación.", href: adminPaths.documents, icon: Files, action: "Revisar documentación" },
 ];
 
 export default function AdminPage() {
@@ -64,7 +64,7 @@ export default function AdminPage() {
       <div className="mx-auto max-w-7xl space-y-8 p-4 sm:p-8">
         <AdminNav title="Panel de Administración" subtitle="Elegí el módulo con el que querés trabajar." />
 
-        <section id="alertas" aria-labelledby="alerts-title" className={`scroll-mt-4 rounded-2xl border border-border-color bg-surface ${alertsEmpty ? "p-4" : "p-4 sm:p-6"}`}>
+        <section id="alertas" aria-labelledby="alerts-title" className={`scroll-mt-4 rounded-2xl border border-border-color bg-surface shadow-md ${alertsEmpty ? "p-4" : "p-4 sm:p-6"}`}>
           {alertsEmpty ? <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
               <h2 id="alerts-title" className="flex items-center gap-2 font-heading text-base font-semibold text-brand-primary"><CheckCheck aria-hidden="true" className="size-4 shrink-0" />Sin alertas pendientes</h2>
@@ -75,7 +75,7 @@ export default function AdminPage() {
           <div className="mb-4 flex items-start gap-3">
             <Bell aria-hidden="true" className="mt-1 size-5 shrink-0 text-brand-secondary" />
             <div>
-              <h2 id="alerts-title" className="font-heading text-lg font-bold text-brand-primary">Pendientes y alertas</h2>
+              <h2 id="alerts-title" className="font-heading text-lg font-bold text-brand-primary">Pendientes y alertas {!loadingAlerts && !alertError && <span className="ml-1 inline-flex rounded-full bg-brand-primary px-3 py-1 align-middle text-sm tabular-nums text-white">{alertas.length}</span>}</h2>
               <p className="text-sm text-text-secondary">Avisos no leídos. Marcar un aviso como leído no resuelve la tarea de la operación.</p>
             </div>
           </div>
@@ -100,13 +100,13 @@ export default function AdminPage() {
         </section>
 
         <section aria-label="Módulos de administración" data-testid="admin-module-cards" className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-          {MODULE_CARDS.map(({ title, subtitle, description, href, icon: Icon, action, badge }) => <article key={href} className="group flex min-w-0 flex-col justify-between gap-5 rounded-2xl border border-border-color bg-surface p-6 shadow-xs transition-shadow hover:border-brand-primary hover:shadow-md">
+          {MODULE_CARDS.map(({ title, description, href, icon: Icon, action, priority }) => <article key={href} className="group flex min-w-0 flex-col justify-between gap-5 rounded-2xl border border-border-color bg-surface p-5 shadow-[0_8px_24px_-8px_rgba(17,58,54,0.22)] motion-safe:transition motion-safe:hover:-translate-y-1 focus-within:ring-2 focus-within:ring-brand-primary sm:p-6">
             <div className="space-y-3">
-              <div className="flex items-center justify-between gap-3"><span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-brand-primary/10"><Icon aria-hidden="true" className="size-6 text-brand-primary" /></span><span className="rounded-full border border-border-color bg-background-main px-2.5 py-1 text-xs font-semibold text-text-secondary">{badge}</span></div>
-              <div><h2 className="break-words font-heading text-lg font-bold text-brand-primary">{title}</h2><p className="mt-1 text-xs font-semibold text-brand-secondary">{subtitle}</p></div>
+              <div className="flex items-center justify-between gap-3"><span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-brand-primary/10"><Icon aria-hidden="true" className="size-6 text-brand-primary" /></span></div>
+              <div><h2 className="break-words font-heading text-lg font-bold text-brand-primary">{title}</h2></div>
               <p className="text-sm leading-relaxed text-text-secondary">{description}</p>
             </div>
-            <Link href={href} className="admin-control inline-flex min-h-12 w-full items-center justify-between gap-3 rounded-xl border border-border-color bg-background-main px-4 py-3 font-heading text-sm font-bold text-brand-primary transition-colors hover:border-brand-primary hover:bg-brand-primary hover:text-white">{action}<ArrowRight aria-hidden="true" className="size-4 shrink-0" /></Link>
+            <Link href={href} className={`admin-control inline-flex min-h-12 w-full items-center justify-between gap-3 rounded-xl border px-4 py-3 font-heading text-sm font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 ${priority ? "border-brand-primary bg-brand-primary text-white shadow-md hover:brightness-110" : "border-border-color bg-background-main text-brand-primary hover:border-brand-primary"}`}>{action}<ArrowRight aria-hidden="true" className="size-4 shrink-0" /></Link>
           </article>)}
         </section>
 

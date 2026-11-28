@@ -217,3 +217,7 @@ input::placeholder, textarea::placeholder {
     scroll-behavior: auto;
   }
 }
+
+body:has(dialog[data-catalog-dialog][open]) {
+  overflow: hidden;
+}
