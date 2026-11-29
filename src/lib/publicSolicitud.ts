@@ -1,5 +1,7 @@
 import { isPublicReferenceId } from "./publicCatalogContract";
 
+export const PUBLIC_SOLICITUD_RECAPTCHA_ACTION = "public_solicitud_submit";
+
 /** Public request contract. No private pricing fields or client-selected collection. */
 export type PublicSolicitudInput = {
   tipo: "contacto_rapido" | "apertura_cuenta" | "consulta_v2";
