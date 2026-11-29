@@ -20,8 +20,8 @@ const sourceSans = localFont({
 
 export const metadata: Metadata = {
   icons: {
-    icon: "/logo-cuenta-hogar-oficial.png",
-    shortcut: "/logo-cuenta-hogar-oficial.png",
+    icon: { url: "/favicon.ico", sizes: "16x16 32x32", type: "image/x-icon" },
+    shortcut: "/favicon.ico",
     apple: "/logo-cuenta-hogar-oficial.png"
   },
   metadataBase: new URL("https://cuenta-hogar.web.app"),
