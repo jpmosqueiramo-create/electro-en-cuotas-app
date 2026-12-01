@@ -4,7 +4,10 @@ import {archiveProposal} from './documentArchive/proposal';
 import type {ContractBlock} from './documentArchive/content';
 import type {ClientProposal} from './clientProposal';
 import {approvedEdition,archiveManifestSha} from './approvedDocumentEdition';
-import {renderFinalDocument} from './productionV2/pdf';
+import {productionDocumentContext,stagingDocumentContext,v9PackageId,v9PackageSha} from './productionV9Policy';
+import {validateContractSnapshot} from './contractSnapshotV2';
+import {issuedDocumentKinds} from './productionV2/catalog';
+import {assertFinalRenderer,renderFinalDocument} from './productionV2/pdf';
 import type {FinalSnapshot,FinalPackage,FinalDocumentKind} from './productionV2/catalog';
 
 const digest = (bytes: string | Buffer) => createHash('sha256').update(bytes).digest('hex');
@@ -19,9 +22,7 @@ async function approvedPdf(kind: 'PROPOSAL' | FinalDocumentKind, parts: Contract
  if (local) {
    token = process.env.DOCUMENT_LOCAL_ID_TOKEN || '';
  } else {
-   if (!/^https:\/\/[a-z0-9-]+\.[a-z0-9.-]*run\.app$/.test(audience) ||
-       !process.env.K_SERVICE || process.env.GCLOUD_PROJECT !== 'cuenta-hogar-doc-stg-574' ||
-       process.env.FIRESTORE_EMULATOR_HOST || process.env.FIREBASE_AUTH_EMULATOR_HOST) throw Error('DOCUMENT_SERVICE_CONTEXT_INVALID');
+   if (!productionDocumentContext() && !stagingDocumentContext()) throw Error('DOCUMENT_SERVICE_CONTEXT_INVALID');
    const identity = new URL('http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/identity');
    identity.searchParams.set('audience', audience);
    identity.searchParams.set('format', 'full');
@@ -42,14 +43,19 @@ async function approvedPdf(kind: 'PROPOSAL' | FinalDocumentKind, parts: Contract
  return pdf;
 }
 export function approvedProposalPdf(p:ClientProposal,ref:string){
- if(!p.modalities||p.installments<1)throw Error('FINANCED_PROPOSAL_REQUIRED');
+ if(!p.modalities||p.installments<=1)throw Error('FINANCED_PROPOSAL_REQUIRED');
  return approvedPdf('PROPOSAL',[archiveProposal(p,ref)]);
 }
 export async function renderBoundDocument(s:FinalSnapshot,p:FinalPackage,kind:FinalDocumentKind,test:boolean){
- const legacy=renderFinalDocument(s,p,kind,test); // Includes snapshot, package, renderer and document-kind checks.
  const params=s.documentContext.parameters;
- if(params.documentEdition===undefined)return legacy;
- if(!test||params.documentEdition!==approvedEdition||params.archiveManifestSha!==archiveManifestSha||p.sha256!=='be18ec760b14864306a1c75258f651230303c906b22797cdafbef0ccc512d123'||p.sha256!==s.freeze.legalPackageHash||!params.loopAcceptedProposalPdfHash)throw Error('DOCUMENT_EDITION_MISMATCH');
+ if(params.documentEdition===undefined && p.id!==v9PackageId)return renderFinalDocument(s,p,kind,test);
+ validateContractSnapshot(s);
+ assertFinalRenderer(p);
+ if(!issuedDocumentKinds(p).includes(kind) || s.freeze.executionMode!=='PRODUCTION' || !s.productDetails?.quantity || !s.productDetails.condition)throw Error('FINAL_DOCUMENT_CONTEXT_MISMATCH');
+ if((!test && !productionDocumentContext()) ||
+    p.id!==v9PackageId || p.sha256!==v9PackageSha || p.sha256!==s.freeze.legalPackageHash ||
+    params.documentEdition!==approvedEdition || params.archiveManifestSha!==archiveManifestSha ||
+    !params.modalitiesJson || !/^[a-f0-9]{64}$/.test(String(params.loopAcceptedProposalPdfHash)))throw Error('DOCUMENT_EDITION_MISMATCH');
  const parts:ContractBlock[][]=[[]];
  for(const block of archiveMandate(s,p,kind)){
   if(block.kind==='section')parts.push([]);

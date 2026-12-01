@@ -1,4 +1,4 @@
-import {editionBinding} from './approvedDocumentEdition';
+import {approvedEdition,editionBinding} from './approvedDocumentEdition';
 import {contractValueHash as hashAcceptedOrigin} from './contractIntegrityV2';
 import {AUTOMATIC_CFT_POLICY} from './loopContractDisclosure';
 import {isLoopCategory} from './loopServiceTariffs';
@@ -17,6 +17,7 @@ import { FieldValue, type Firestore, type DocumentData } from 'firebase-admin/fi
 import { validateBudgetV2 } from './budgetV2';
 import { privateBudgetReferenceId } from './budgetV2Persistence';
 import type { BudgetAcceptanceV2 } from './budgetAcceptanceV2';
+import {documentDatabaseProject,v9PackageId} from './productionV9Policy';
 import {productTariffRoot,localEconomicEnvironment} from './productTariffServer';
 import {activeProductTariff,type ProductTariffRevision} from './productTariff';
 import {proposalMatchesDraft} from './clientProposalServer';
@@ -87,10 +88,11 @@ export async function contractCommand(db:Firestore,id:string,v:number,input:unkn
     const budget=b.data();validateBudgetV2(budget,privateBudgetReferenceId);
     const now=new Date().toISOString();
     let d:ContractDraftV2 & {documentEdition?:string; developmentPackageId?:string; pricingSource?:Record<string,unknown>}=old.exists?old.data() as ContractDraftV2:newContractDraft(budget,a.data() as BudgetAcceptanceV2,actor,now);
-    if(!old.exists && localEconomicEnvironment(db)){
+    if(!old.exists && (localEconomicEnvironment(db) || documentDatabaseProject(db)==='negocio-facil-page')){
       const policy=await tx.get(r.draft.collection('documentPolicy').doc('origin'));
       if(policy.exists){
         if(!['loop-consolidated-v8-catalog-economics','loop-consolidated-v9-modalidades'].includes(String(policy.get('packageId')))||policy.get('acceptanceHash')!==hashAcceptedOrigin(a.data()))reject('Origen documental incompatible.');
+        if(!localEconomicEnvironment(db) && (policy.get('packageId')!==v9PackageId || policy.get('documentEdition')!==approvedEdition))reject('Origen documental productivo incompatible.');
         d.developmentPackageId=policy.get('packageId');
         if(policy.get('documentEdition')!==undefined){d.documentEdition=policy.get('documentEdition');editionBinding(d);}
       }
@@ -153,6 +155,7 @@ export async function contractCommand(db:Firestore,id:string,v:number,input:unkn
     }
     if(action==='SAVE_CONTRACT_EDITOR'){
       if(typeof o.contractPlanCuotas!=='number')reject();
+      if(editionBinding(d).documentEdition && o.contractPlanCuotas<=1)reject('Esta edición requiere una operación financiada.');
       const economicTerms=contractEconomics({...d.acceptedReferenceSnapshot,imagenUrls:[]},Number(o.contractPlanCuotas));
       const firstInstallmentDueDate=calendarDate(o.firstInstallmentDueDate),preferredMonthlyDueDay=dueDay(o.preferredMonthlyDueDay);
       if(d.commercialPreparation?.loop&&o.loopServices===undefined)reject('Recargá el panel para conservar el desglose del nuevo contrato.');
@@ -164,7 +167,8 @@ export async function contractCommand(db:Firestore,id:string,v:number,input:unkn
         let tariff=saved&&saved.category===x.category&&saved.tariffRevision===x.tariffRevision?saved.tariff:config.revision===x.tariffRevision?config.tariffs?.[x.category]:null;
         if(!tariff)reject('Las tarifas cambiaron. Revisá y aplicá las tarifas vigentes.');
         let other=x.otherServicesCents as number;
-        if(d.developmentPackageId && localEconomicEnvironment(db)){
+        const emulator=localEconomicEnvironment(db);
+        if(d.developmentPackageId && (emulator || editionBinding(d).documentEdition===approvedEdition)){
           const productId=d.acceptedReferenceSnapshot.referenceId;
           const reuse=!!saved && saved.category===x.category && saved.tariffRevision===x.tariffRevision && !!d.pricingSource;
           if(!reuse){
@@ -172,9 +176,9 @@ export async function contractCommand(db:Firestore,id:string,v:number,input:unkn
               const product=await tx.get(db.collection('productos').doc(productId));
               if(!product.exists || product.get('categoriaLogistica')!==x.category)reject('La categoría no coincide con el producto aceptado.');
             }
-            const record=productId?(await tx.get(db.collection(productTariffRoot).doc(productId))).data() as ProductTariffRevision|undefined:undefined;
+            const record=emulator && productId?(await tx.get(db.collection(productTariffRoot).doc(productId))).data() as ProductTariffRevision|undefined:undefined;
             const particular=activeProductTariff(record,x.category);
-            if(particular){tariff=particular.tariff;other=particular.extra.cents;}else if(productId){other=0;}
+            if(particular){tariff=particular.tariff;other=particular.extra.cents;}else if(emulator && productId){other=0;}
             d.pricingSource={mode:particular?'PARTICULAR':'GENERAL',productId:productId??null,revision:particular?.revision??0,generalRevision:particular?.generalRevision??config.revision,
               extra:particular?.extra??null,modality:'INSTALLMENTS',category:x.category,tariff};
           }else if(productId)other=saved!.otherServicesCents;

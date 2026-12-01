@@ -1,3 +1,4 @@
+import approvedV9Package from '../../../docs/catalogo-economico/paquete-v9-candidato.json';
 import type { Firestore } from 'firebase-admin/firestore';
 import type { Auth } from 'firebase-admin/auth';
 import { approvedFinalPackages, validateFinalPackage, type FinalPackage } from './catalog';
@@ -21,7 +22,7 @@ export function productionRuntime(db: Firestore, auth: Auth) {
         projectId: string;
     }).projectId !== 'negocio-facil-page' || process.env.FIRESTORE_EMULATOR_HOST || process.env.FIREBASE_AUTH_EMULATOR_HOST || process.env.FIREBASE_STORAGE_EMULATOR_HOST)
         throw Error('PRODUCTION_RUNTIME_INVALID');
-    return make(db, auth, approvedFinalPackages, false, (process.env.PRODUCTION_OPERATION_ADMIN_UIDS ?? '').split(',').map(s => s.trim()).filter(Boolean));
+    return make(db, auth, [...approvedFinalPackages,approvedV9Package as FinalPackage], false, (process.env.PRODUCTION_OPERATION_ADMIN_UIDS ?? '').split(',').map(s => s.trim()).filter(Boolean));
 }
 /** Only automated tests can install a synthetic package. Every use rechecks the local boundary. */
 export function productionRuntimeForEmulator(db: Firestore, auth: Auth, packages: readonly FinalPackage[], administrators: readonly string[]) {

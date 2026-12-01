@@ -23,3 +23,10 @@ export function simulateCatalogPlan(draft:CatalogReferenceDraft, count:number, t
   const contractual=modalities.rate;
   return {terms,breakdown,cash,representative,contractual,modalities};
 }
+
+/** Publicidad: entrega en el día cero y pagos siguientes cada treinta días. */
+export function advertisingCalendar(cashCents:number, payments:readonly number[]) {
+  const days=payments.map((_,index)=>index*30);
+  const annualRate=datedRate(cashCents,0,days.map(day=>day*86400000),payments);
+  return {annualRate,days};
+}

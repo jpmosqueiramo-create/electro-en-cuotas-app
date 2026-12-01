@@ -7,7 +7,7 @@ import {activeProductTariff,type ProductTariffRevision} from "@/lib/productTarif
 import {useState} from 'react';
 import type {CatalogReferenceDraft} from '@/lib/catalogReferenceEditor';
 import {catalogEligibility,recommendation} from '@/lib/catalogPlanEligibility';
-import {simulateCatalogPlan} from '@/lib/catalogEconomicSimulation';
+import {advertisingCalendar,simulateCatalogPlan} from '@/lib/catalogEconomicSimulation';
 import {modalPrice} from '@/lib/loopContractDisclosure';
 import type {LoopTariff,LoopTariffConfiguration} from '@/lib/loopServiceTariffs';
 
@@ -72,8 +72,9 @@ function Simulation({draft,tariff,revision,dirty,productId,saved,updated}:Persis
  {cash&&Object.entries(draft.planesActivos).filter(([,enabled])=>enabled).map(([n])=>{
  try{
  const {terms,breakdown:b,representative,contractual,modalities}=simulateCatalogPlan(draft,Number(n),active,revision,date,day,other,applies==='BOTH'?other:0,description);
+ const advertised=advertisingCalendar(cash.priceCents,b.amortization.map(row=>row.paymentCents)).annualRate;
  return <section key={n} className="rounded-lg border p-3"><h4 className="font-semibold">{n} cuotas de {pesos(terms.contractInstallmentAmount*100)} · Total {pesos(b.totalCents)}</h4>
- <p>Factor {terms.factorSnapshot} · CFTEA representativo {percent(representative)} · CFTEA con fechas contractuales {percent(contractual)} · Diferencia {((contractual-representative)*100).toFixed(2)} p.p.</p>
+ <p>Factor {terms.factorSnapshot} · CFTEA candidato para publicidad (entrega y luego cada 30 días) {percent(advertised)} · CFTEA con fechas contractuales {percent(contractual)} · Escenario comparativo histórico (primer pago a 30 días) {percent(representative)}</p>
  <dl>{modalityRows(modalities,pesos).map(([label,value])=><div key={label}>{label} · {value}</div>)}</dl>
  <details><summary>Liquidación y amortización · Conciliado</summary>
  <dl className="space-y-1">{b.services.filter(row=>row.grossCents>0).map(row=><div key={row.label}><dt className="font-semibold">{row.label}</dt><dd>Bruto {pesos(row.grossCents)} · Neto {pesos(row.netCents)} · IVA {pesos(row.vatCents)}</dd></div>)}</dl>

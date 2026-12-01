@@ -14,12 +14,20 @@ type PublicationStore = Pick<Firestore, "doc" | "runTransaction">;
 
 export async function prepareOffer(db:PublicationStore,tx:Transaction,id:string,raw:FirebaseFirestore.DocumentData){
  const base=prepareCatalogPublication(id,raw);
- if(!localEconomicEnvironment(db as Firestore))return {...base,review:undefined};
+ const production=process.env.CATALOG_OFFER_PUBLICATION==='APPROVED_V1' &&
+   process.env.NODE_ENV==='production' && process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID==='negocio-facil-page' &&
+   (db as PublicationStore & {projectId?:string}).projectId==='negocio-facil-page' &&
+   !process.env.FIRESTORE_EMULATOR_HOST && !process.env.FIREBASE_AUTH_EMULATOR_HOST;
+ if(!localEconomicEnvironment(db as Firestore)&&!production)return {...base,review:undefined};
  const review=await reviewCatalogOffer(db,tx,id,raw);
  let dto=base.dto;
- if(!dto && base.validation.errors.length===1 && base.validation.errors[0]==='planesActivos: se requiere al menos un plan' && review.offer?.cashEnabled){
+ if(!dto && base.validation.errors.length===1 && base.validation.errors[0]==='planesActivos: se requiere al menos un plan' && (review.offer?.cashEnabled || review.consultation)){
   const {nombre,descripcion,imagenUrls}=createCatalogReferenceDraft(raw);
   dto={referenciaId:id,nombre,descripcion,imagenUrls,publicado:true,schemaVersion:1,planesPublicados:[]};
+ }
+ if(dto&&review.consultation){
+  const projected={...dto,planesPublicados:[]};
+  return {dto:projected,validation:{valid:true,errors:[]},fingerprint:contractValueHash({source:review.source,projected}),review};
  }
  if(!dto||!review.offer)return {...base,review};
  const projected={...dto,offer:review.offer,planesPublicados:review.offer.plans.map(p=>({cuotas:p.count,cuotaEstimada:p.payment/100}))};
@@ -62,11 +70,11 @@ export async function publishCatalogReference(
     }
     const publicRef = db.doc(`catalogo_publico/${id}`);
     const current = await transaction.get(publicRef);
-    if (prepared.review && !prepared.review.offer)throw new CatalogPublicationError(409,"FINANCED_PUBLICATION_DISCLOSURES_INCOMPLETE");
+    if (prepared.review && !prepared.review.offer && !prepared.review.consultation)throw new CatalogPublicationError(409,"FINANCED_PUBLICATION_DISCLOSURES_INCOMPLETE");
     if (prepared.review ? current.exists && contractValueHash(current.data())===contractValueHash(prepared.dto) : isCurrentCatalogProjection(current.data(), prepared.dto)) {
       return { status: "ALREADY_CURRENT" as const, referenciaId: id, fingerprint: prepared.fingerprint };
     }
-    if(!prepared.review?.offer)throw new CatalogPublicationError(409,'OFFER_PUBLICATION_REVIEW_REQUIRED');
+    if(!prepared.review?.offer&&!prepared.review?.consultation)throw new CatalogPublicationError(409,'OFFER_PUBLICATION_REVIEW_REQUIRED');
     // Reemplazo completo: sin merge, versiones paralelas ni metadata adicional.
     transaction.set(publicRef, prepared.dto);
     return { status: "PUBLISHED" as const, referenciaId: id, fingerprint: prepared.fingerprint };

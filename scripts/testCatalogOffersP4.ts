@@ -38,7 +38,7 @@ export async function testCatalogOffersP4(){
    assert.equal(offer.net,offer.cash-1000000-780992-1735537);
    const twelve=offer.plans.find(plan=>plan.count===12)!;
    assert.equal(twelve.payment,14500000);assert.equal(twelve.total,174000000);
-   assert.equal(twelve.dates[0],future);assert.equal(twelve.dates.length,12);
+   assert.equal(twelve.calendar,undefined);assert.equal(twelve.dates[0],future);assert.equal(twelve.dates.length,12);
   }
   await publishCatalogReference(db,id,complete.fingerprint);
   const item=await(await fetch('http://localhost:3000/api/catalogo/'+id)).json();assert(item.offer);

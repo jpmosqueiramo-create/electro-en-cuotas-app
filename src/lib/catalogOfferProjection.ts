@@ -1,5 +1,9 @@
 import type {CatalogReferencePublic} from './catalogReference';
-export interface OfferPlan {count:number;payment:number;total:number;cftea:number;delivery:string;lastDue:string;dates:string[];extra?:string}
+interface PlanAmounts {count:number;payment:number;total:number;cftea:number;extra?:string}
+export type OfferPlan = PlanAmounts & (
+ {calendar:'ENTREGA_30D';days:number[]} |
+ {calendar?:undefined;delivery:string;lastDue:string;dates:string[]}
+);
 export interface OfferDetails {cash:number;cashEnabled:boolean;net?:number;cashExtra?:string;plans:OfferPlan[];from:string;until:string;territory:string;availability:string}
 export type PublicOfferReference=CatalogReferencePublic & {offer?:OfferDetails};
 const cents=(x:unknown):x is number=>typeof x==='number'&&Number.isSafeInteger(x)&&x>=0;
@@ -12,8 +16,16 @@ export function readOffer(input:unknown,today=todayArgentina()):OfferDetails|und
  if(v.cashEnabled&&(!cents(v.net)||v.net>v.cash))return;
  const plans:OfferPlan[]=[];
  for(const p of v.plans){
-  if(!p||!Number.isInteger(p.count)||p.count<1||p.count>18||plans.some(plan=>plan.count===p.count)||!cents(p.payment)||!p.payment||!cents(p.total)||p.total!==p.count*p.payment||p.total<v.cash||!Number.isFinite(p.cftea)||p.cftea<0||!date(p.delivery)||!date(p.lastDue)||p.delivery<today||p.lastDue<p.delivery||!Array.isArray(p.dates)||p.dates.length!==p.count||p.dates[0]!==p.delivery||p.dates.at(-1)!==p.lastDue||p.dates.some((d,i)=>!date(d)||(i>0&&p.dates[i-1]>=d)))continue;
-  plans.push({count:p.count,payment:p.payment,total:p.total,cftea:p.cftea,delivery:p.delivery,lastDue:p.lastDue,dates:[...p.dates],...(typeof p.extra==='string'&&p.extra?{extra:p.extra}:{})});
+  if(!p||!Number.isInteger(p.count)||p.count<1||p.count>18||plans.some(plan=>plan.count===p.count)||!cents(p.payment)||!p.payment||!cents(p.total)||p.total!==p.count*p.payment||p.total<v.cash||!Number.isFinite(p.cftea)||p.cftea<0)continue;
+  const amounts={count:p.count,payment:p.payment,total:p.total,cftea:p.cftea,...(typeof p.extra==='string'&&p.extra?{extra:p.extra}:{})};
+  if(p.calendar==='ENTREGA_30D'){
+   if(Array.isArray(p.days)&&p.days.length===p.count&&p.days.every((d,i)=>d===i*30)){
+    plans.push({...amounts,calendar:p.calendar,days:[...p.days]});
+   }
+   continue;
+  }
+  if(p.calendar!==undefined||!date(p.delivery)||!date(p.lastDue)||p.delivery<today||p.lastDue<p.delivery||!Array.isArray(p.dates)||p.dates.length!==p.count||p.dates[0]!==p.delivery||p.dates.at(-1)!==p.lastDue||p.dates.some((d,i)=>!date(d)||(i>0&&p.dates[i-1]>=d)))continue;
+  plans.push({...amounts,delivery:p.delivery,lastDue:p.lastDue,dates:[...p.dates]});
  }
  if(!v.cashEnabled&&!plans.length)return;
  return {cash:v.cash,cashEnabled:v.cashEnabled,...(v.cashEnabled?{net:v.net}:{}),...(v.cashEnabled&&typeof v.cashExtra==='string'?{cashExtra:v.cashExtra}:{}),plans,from:v.from,until:v.until,territory:v.territory,availability:v.availability};
