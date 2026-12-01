@@ -13,7 +13,7 @@ export async function testPublicCatalogBrowser(){
   for(const [index,id] of ids.entries()){
     const dto=publicFixture(id,`${index===0?"A Heladera":index===1?"B Sin doce":"C Referencia "+index} pública`);
     if(index===1)dto.planesPublicados=[{cuotas:3,cuotaEstimada:42190},{cuotas:18,cuotaEstimada:185090}];
-    await db.collection("catalogo_publico").doc(id).set({...dto,costoProveedor:580000,proveedor:"SECRET",stock:[]});publicWrites++;
+    await db.collection("catalogo_publico").doc(id).set({...dto,tipoProducto:index<2?"Lavarropas":"Heladera",costoProveedor:580000,proveedor:"SECRET",stock:[]});publicWrites++;
   }
   const browser=await CatalogBrowser.open();const network=await observePublicCatalogNetwork();
   const root="/tmp/cuenta-hogar-catalogo-c4";mkdirSync(root,{recursive:true});
@@ -33,9 +33,9 @@ export async function testPublicCatalogBrowser(){
       await browser.evaluate(`${no12}.scrollIntoView({block:'center'})`);await shot(`sin-plan-12-${name}`);
       await browser.change('input[placeholder^="Buscar por"]',"Sin doce");await browser.until("document.querySelectorAll('[data-public-reference]').length===1","search name");
       await browser.change('input[placeholder^="Buscar por"]',"planes publicados");await browser.until("document.querySelectorAll('[data-public-reference]').length===8","search description");
-      await browser.change('input[placeholder^="Buscar por"]',"");await choose('select[aria-label="Filtrar por producto"]',ids[0]);await browser.until("document.querySelectorAll('[data-public-reference]').length===1","filter by product");
+      await browser.change('input[placeholder^="Buscar por"]',"");await choose('select[aria-label="Filtrar por tipo de producto"]','Lavarropas');await browser.until("document.querySelectorAll('[data-public-reference]').length===2","filter by type");
       assert.ok(await browser.evaluate(card+" !== null"));
-      await choose('select[aria-label="Filtrar por producto"]',"");await browser.until("document.querySelectorAll('[data-public-reference]').length===8","restore catalog");
+      await choose('select[aria-label="Filtrar por tipo de producto"]',"");await browser.until("document.querySelectorAll('[data-public-reference]').length===8","restore catalog");
       if(name==="mobile") assert.ok(await browser.evaluate("document.querySelectorAll('[data-public-reference]')[0].offsetTop===document.querySelectorAll('[data-public-reference]')[1].offsetTop"));
       await browser.evaluate(`${card}.scrollIntoView({block:'center'})`);await browser.overflow(`catalog ${name}`);await shot(`catalogo-${name}`);
       await navigate('/servicio-de-compra/'+ids[0]);

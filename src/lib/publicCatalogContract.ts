@@ -32,7 +32,7 @@ export function parsePublicCatalogReference(id: string, input: unknown, allowCon
   const mode = process.env.NEXT_PUBLIC_CATALOG_RELEASE_MODE;
   const legacy = raw.offer === undefined && (mode === 'preserve-published' ||
     (!mode && process.env.NODE_ENV === 'production'));
-  return { ...(offer?{offer}:{}), referenciaId: id, nombre: raw.nombre, descripcion: raw.descripcion,
+  return { ...(typeof raw.tipoProducto === "string" && raw.tipoProducto.trim() ? {tipoProducto: raw.tipoProducto.trim().slice(0, 100)} : {}), ...(offer?{offer}:{}), referenciaId: id, nombre: raw.nombre, descripcion: raw.descripcion,
     imagenUrls: raw.imagenUrls.map(url => String(url)), planesPublicados: allowConsultation && !legacy?(offer?.plans??[]).map(p=>({cuotas:p.count,cuotaEstimada:p.payment/100})):planesPublicados.sort((a,b) => a.cuotas-b.cuotas),
     publicado: true, schemaVersion: 1 };
 }

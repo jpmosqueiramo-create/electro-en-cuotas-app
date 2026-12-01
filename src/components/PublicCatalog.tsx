@@ -1,5 +1,6 @@
 "use client";
 
+import { catalogProductType } from "@/lib/catalogProductType";
 import {CatalogOffer} from "./CatalogOffer";
 import { useEffect, useState, useRef } from "react";
 import { createPublicSolicitudSender } from "@/lib/publicSolicitudClient";
@@ -37,7 +38,7 @@ export default function PublicCatalog() {
 
   // Filtros de búsqueda
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedProduct, setSelectedProduct] = useState("");
+  const [selectedType, setSelectedType] = useState("");
 
   // Quick Form State (#contacto)
   const [qfNombre, setQfNombre] = useState("");
@@ -147,11 +148,12 @@ export default function PublicCatalog() {
   };
 
   // Filtrado de catálogo
+  const tipos = Array.from(new Set(productos.map(catalogProductType))).sort((a, b) => a.localeCompare(b, "es"));
   const productosFiltrados = productos.filter(p => {
     const queryLower = searchQuery.toLowerCase().trim();
     const matchNombre = !queryLower || p.nombre.toLowerCase().includes(queryLower) || (p.descripcion && p.descripcion.toLowerCase().includes(queryLower));
 
-    return matchNombre && (!selectedProduct || p.referenciaId === selectedProduct);
+    return matchNombre && (!selectedType || catalogProductType(p) === selectedType);
   });
 
   return (
@@ -365,13 +367,13 @@ export default function PublicCatalog() {
               <div className="sm:col-span-4 flex items-center gap-2">
                 <Filter className="w-4 h-4 text-[var(--public-ink)] shrink-0" />
                 <select
-                  aria-label="Filtrar por producto"
-                  value={selectedProduct}
-                  onChange={event => setSelectedProduct(event.target.value)}
+                  aria-label="Filtrar por tipo de producto"
+                  value={selectedType}
+                  onChange={event => setSelectedType(event.target.value)}
                   className="w-full bg-[var(--public-warm)] border border-[var(--public-control-border)] text-[var(--public-ink)] text-[.875rem] rounded-md p-3 outline-none font-medium cursor-pointer"
                 >
-                  <option value="">Todos los productos</option>
-                  {productos.map(product => <option key={product.referenciaId} value={product.referenciaId}>{product.nombre}</option>)}
+                  <option value="">Todos los tipos de producto</option>
+                  {tipos.map(tipo => <option key={tipo} value={tipo}>{tipo}</option>)}
                 </select>
               </div>
 
