@@ -24,6 +24,14 @@ async function run(){
  await assert.rejects(persistPublicSolicitud(db,randomUUID(),b),/CATALOG_SELECTION_CHANGED/);
  const request=(payload:unknown)=>new Request('http://localhost/api/public/solicitudes',{method:'POST',headers:{origin:'https://www.cuentahogar.com.ar'},body:JSON.stringify({submissionId:randomUUID(),payload})});
  assert.equal((await POST(request({...a,costoProveedor:1}))).status,400);
+ const trackingId=randomUUID();
+ const trackingRequest=()=>new Request('http://localhost/api/public/solicitudes',{method:'POST',headers:{origin:'https://www.cuentahogar.com.ar'},body:JSON.stringify({submissionId:trackingId,payload:{...a,whatsapp:'000001'},recaptchaToken:{bad:true}})});
+ const tracked=await POST(trackingRequest());
+ assert.equal(tracked.status,200);
+ assert.equal((await tracked.json()).replay,false);
+ assert.equal((await (await POST(trackingRequest())).json()).replay,true);
+ const trackedDoc=(await db.collection('solicitudes_cuenta').doc(`web_${trackingId}`).get()).data();
+ assert.equal(trackedDoc?.recaptchaToken,undefined);
  const denied=await POST(new Request('http://localhost/api/public/solicitudes',{method:'POST',headers:{origin:'https://other.invalid'},body:'{}'}));assert.equal(denied.status,403);
  // Inject a persistence failure at the database boundary; never connect to another host.
  const original=db.runTransaction;db.runTransaction=async()=>{throw Error('write failed');};try{const response=await POST(request(a));assert.equal(response.status,503);assert.notEqual((await response.json()).persisted,true);}finally{db.runTransaction=original;}

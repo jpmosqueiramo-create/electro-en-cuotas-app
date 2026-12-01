@@ -18,3 +18,16 @@ env:
     availability:
       - BUILD
       - RUNTIME
+  - variable: NEXT_PUBLIC_SOLICITUD_RECAPTCHA_SITE_KEY
+    value: "6LcKvzguAAAAANgPnQ5mIYLwlyWkSolaN_PPI9uA"
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: SOLICITUD_RECAPTCHA_PROJECT_ID
+    value: "negocio-facil-page"
+    availability:
+      - RUNTIME
+  - variable: SOLICITUD_RECAPTCHA_API_KEY
+    secret: SOLICITUD_RECAPTCHA_API_KEY
+    availability:
+      - RUNTIME

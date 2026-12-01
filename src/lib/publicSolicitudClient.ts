@@ -1,4 +1,6 @@
 import type { PublicSolicitudInput } from "./publicSolicitud";
+import { getPublicSolicitudRecaptchaToken } from "./publicSolicitudRecaptchaClient";
+
 type Pending={id:string;payload:PublicSolicitudInput};
 /** sessionStorage stores only an opaque id and digest, never personal form values. */
 export function createPublicSolicitudSender(channel: string, transport: typeof fetch = fetch) {
@@ -14,7 +16,8 @@ export function createPublicSolicitudSender(channel: string, transport: typeof f
       try{saved=sessionStorage.getItem(key);}catch{/* In-memory retry still works. */}
       if(!pending||JSON.stringify(pending.payload)!==json)pending={id:saved||crypto.randomUUID(),payload};
       try{sessionStorage.setItem(key,pending.id);}catch{/* No personal data stored. */}
-      const response=await transport('/api/public/solicitudes',{method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(15000),body:JSON.stringify({submissionId:pending.id,payload:pending.payload})}).catch(()=>{throw Error('No pudimos confirmar el registro. Revisá tu conexión y reintentá.');});
+      const recaptchaToken = await getPublicSolicitudRecaptchaToken();
+      const response=await transport('/api/public/solicitudes',{method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(15000),body:JSON.stringify({submissionId:pending.id,payload:pending.payload,recaptchaToken})}).catch(()=>{throw Error('No pudimos confirmar el registro. Revisá tu conexión y reintentá.');});
       const result=await response.json().catch(()=>{throw Error('No pudimos confirmar el registro. Reintentá.');});
       if(!response.ok||result.persisted!==true||result.sourceCollection!=='solicitudes_cuenta'||result.id!==`web_${pending.id}`)throw Error(result.error||'No pudimos confirmar el registro. Reintentá.');
       return result as {id:string;persisted:true;notificationPending:boolean};
