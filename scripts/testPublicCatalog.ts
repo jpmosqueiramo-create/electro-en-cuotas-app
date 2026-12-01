@@ -22,13 +22,14 @@ async function run() {
   const consumers=["src/components/HomeTechCatalog.tsx","src/components/PublicCatalog.tsx","src/app/solicitar/page.tsx","src/app/cliente/page.tsx","src/app/afiliado/page.tsx"];
   for(const file of consumers){const source=readFileSync(file,"utf8");assert.ok(!/(?:collection|doc)\(db, ["']productos["']/.test(source),file);assert.ok(!/from ["'][^"']*(?:catalogManager|financialEngine|catalogPublicationService|firebase-admin)/.test(source),file);}
   assert.ok(!readFileSync("src/lib/publicCatalogReader.ts","utf8").includes('"productos"'));
+  const consultation={...dto,planesPublicados:[]};
   const original=globalThis.fetch;
   try {
     globalThis.fetch=async (_input,init)=>{ assert.equal(init?.cache,"no-store");return Response.json({items:[contaminated]});};
-    assert.deepEqual(await fetchPublicCatalog(),[dto]);
+    assert.deepEqual(await fetchPublicCatalog(),[consultation]);
     globalThis.fetch=async()=>Response.json({}, {status:404});assert.equal(await fetchPublicCatalogReference(dto.referenciaId),null);
     globalThis.fetch=async()=>Response.json({}, {status:500});await assert.rejects(()=>fetchPublicCatalog());
-    globalThis.fetch=async()=>Response.json(contaminated);assert.deepEqual(await fetchPublicCatalogReference(dto.referenciaId),dto);
+    globalThis.fetch=async()=>Response.json(contaminated);assert.deepEqual(await fetchPublicCatalogReference(dto.referenciaId),consultation);
     globalThis.fetch=async()=>{throw new TypeError("Failed to fetch");};await assert.rejects(()=>fetchPublicCatalog(),/No pudimos cargar/);
     const controller=new AbortController();controller.abort();
     globalThis.fetch=async(_input,init)=>{init?.signal?.throwIfAborted();return Response.json({items:[]});};

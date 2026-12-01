@@ -63,7 +63,12 @@ export async function issueContractEditor(runtime:ProductionRuntime,bucket:Bucke
  const {db,packages,test}=await requireProductionActor(runtime,actor),c=exact(input,['commandId','expectedRevision','confirmed']);
  if(c.confirmed!==true)throw Error('EXPLICIT_ISSUANCE_CONFIRMATION_REQUIRED');
  const candidates=packages.filter(p=>{try{assertFinalRenderer(p);return true;}catch{return false;}});
- const p=candidates.find(p=>p.id===LOOP_PACKAGE_ID)??candidates.find(p=>p.id===OWNER_FINAL_PACKAGE_ID)??(test&&candidates.length===1?candidates[0]:undefined);
+ const developmentPackage=test?candidates.find(p=>p.id==='loop-consolidated-v9-modalidades'):undefined;
+ if(developmentPackage){
+  const draft=await contractRefs(db,id,v).draft.get();
+  if(draft.get('developmentPackageId')!==developmentPackage.id)throw Error('V7_REQUIRES_COMPATIBLE_RENDERER');
+ }
+ const p=developmentPackage??candidates.find(p=>p.id===LOOP_PACKAGE_ID)??candidates.find(p=>p.id===OWNER_FINAL_PACKAGE_ID)??(test&&candidates.length===1?candidates[0]:undefined);
  if(!p)throw Error('APPROVED_FINAL_PACKAGE_NOT_INSTALLED');
  const cid=opaque(c.commandId),[ds,consent,prior]=await Promise.all([contractRefs(db,id,v).draft.get(),contractRefs(db,id,v).draft.collection('conformity').doc('current').get(),productionRef(db,id,v).collection('simpleIssuanceCommands').doc(cid).get()]);
  if(prior.data()?.result){

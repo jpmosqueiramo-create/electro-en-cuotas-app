@@ -2,6 +2,7 @@
 
 import Header from "@/components/Header";
 import PublicConsultationForm from "@/components/PublicConsultationForm";
+import {CatalogOffer} from "./CatalogOffer";
 import Footer from "@/components/Footer";
 import InstagramSection from "@/components/InstagramSection";
 
@@ -12,7 +13,7 @@ import { db } from "@/lib/firebase";
 import { collection, addDoc, serverTimestamp } from "firebase/firestore";
 import Link from "next/link";
 import { fetchPublicCatalog } from "@/lib/publicCatalogClient";
-import type { CatalogReferencePublic } from "@/lib/catalogReference";
+import type { PublicOfferReference as CatalogReferencePublic } from "@/lib/catalogOfferProjection";
 import Image from "next/image";
 
 export default function HomeTechCatalog() {
@@ -53,10 +54,6 @@ export default function HomeTechCatalog() {
     }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, []);
-
-  const formatPrice = (price: number) => {
-    return new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 0 }).format(price);
-  };
 
   const handleQuickFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -108,7 +105,7 @@ export default function HomeTechCatalog() {
             <div className="public-stack">
               <p className="public-kicker">Servicio de compra</p>
               <h1>Gestionamos tu compra en Capital y la llevamos a tu casa.</h1>
-              <p className="public-copy">Contanos qué estás buscando. Buscamos alternativas, gestionamos la compra mediante mandato y coordinamos la recepción, el traslado y la entrega.</p>
+              <p className="public-copy">Adquirimos productos en tu nombre y por tu cuenta mediante nuestro servicio de mandato de compra.</p>
               <div className="public-actions">
                 <a className="public-button" href="https://wa.me/5491125659686?text=Hola%2C%20estuve%20viendo%20la%20web%20de%20Cuenta%20Hogar%20y%20quiero%20recibir%20una%20propuesta.%0A%0ANecesito%20comprar%20un%20producto%20y%20quisiera%20conocer%20las%20alternativas%2C%20c%C3%B3mo%20gestionan%20la%20compra%20y%20la%20entrega%20en%20mi%20localidad.%0A%0A%F0%9F%93%8D%20Mi%20localidad%20es%3A%0A%F0%9F%9B%92%20Producto%20que%20busco%3A%0A%0A%C2%BFMe%20pueden%20orientar%3F" target="_blank" rel="noopener noreferrer">Quiero recibir una propuesta</a>
                 <a className="public-link" href="#modelo">Conocé cómo funciona</a>
@@ -145,13 +142,16 @@ export default function HomeTechCatalog() {
 
         <section className="public-section public-warm" id="modelo">
           <div className="public-container">
-            <h2>Cómo funciona el servicio de compra</h2>
+            <h2>¿Cómo funciona Cuenta Hogar?</h2>
             <ol className="public-rows" role="list">
               {[
-                ["Contanos qué necesitás", "Podés indicarnos el tipo de producto o compartir un modelo, enlace o presupuesto que ya hayas visto."],
-                ["Revisá la propuesta", "Buscamos alternativas y te presentamos las condiciones de la operación, incluidas las cuotas, para que puedas decidir."],
-                ["Formalizamos la gestión", "Si decidís avanzar, gestionamos la adquisición mediante mandato."],
-                ["Coordinamos la entrega", "Organizamos la recepción y el traslado hasta tu domicilio dentro de las localidades de cobertura."],
+                ["Elegís el producto", "Podés indicarnos el modelo o compartir un enlace."],
+                ["Recibís una propuesta", "Te presentamos las condiciones de adquisición y los servicios incluidos."],
+                ["Elegís la modalidad", "Revisás las condiciones de contado o en cuotas."],
+                ["Autorizás la compra", "Nos das tu autorización expresa antes de la adquisición."],
+                ["Gestionamos la adquisición", "Compramos en tu nombre y por tu cuenta."],
+                ["Recibimos y trasladamos el producto", "Coordinamos la entrega dentro de la zona cubierta."],
+                ["Abonás según lo acordado", "De contado, pagás al recibir. En cuotas, abonás la primera en la entrega y las siguientes según el cronograma."],
               ].map(([title, description], index) => (
                 <li className="public-row" key={title}>
                   <span aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>
@@ -173,7 +173,6 @@ export default function HomeTechCatalog() {
               ) : productos.length ? (
                 <div className="public-grid">
                   {productos.slice(0, 6).map(prod => {
-                    const plan12 = prod.planesPublicados.find(plan => plan.cuotas === 12);
                     return (
                       <article key={prod.referenciaId} data-public-reference={prod.referenciaId} className="public-product">
                         <Image src={prod.imagenUrls[0] || "/logo-cuenta-hogar-oficial.png"} alt={prod.nombre}
@@ -190,13 +189,8 @@ export default function HomeTechCatalog() {
                             <p>{prod.descripcion}</p>
                           </details>
                         )}
-                        <p className="public-note">Entrega en CABA e interior</p>
-                        {plan12 ? <p>12 cuotas estimadas de <strong>{formatPrice(plan12.cuotaEstimada)}</strong></p>
-                          : <p>Consultá los planes disponibles</p>}
-                        <Link className="public-button public-button-dark"
-                          href={`/solicitar?id=${encodeURIComponent(prod.referenciaId)}${plan12 ? "&cuotas=12" : ""}`}>
-                          Solicitar gestión de compra
-                        </Link>
+                        <Link className="public-link" href={`/servicio-de-compra/${encodeURIComponent(prod.referenciaId)}`}>Ver ficha del producto</Link>
+                        <CatalogOffer name={prod.nombre} id={prod.referenciaId} {...prod.offer}/>
                       </article>
                     );
                   })}

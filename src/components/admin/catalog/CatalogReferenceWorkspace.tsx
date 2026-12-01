@@ -1,5 +1,7 @@
 "use client";
 
+import {CatalogOffer} from '../../CatalogOffer';
+import type {OfferDetails} from '@/lib/catalogOfferProjection';
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Plus, Pencil, Eye, Package, ArrowUpRight } from "lucide-react";
 import { addDoc, collection, deleteDoc, doc, getDoc, updateDoc } from "firebase/firestore";
@@ -13,6 +15,10 @@ import { uploadCatalogReferenceImage } from "@/lib/catalogReferenceImages";
 import { CatalogReferencePreview, money } from "./CatalogReferencePreview";
 import { CatalogDialog, ConfirmDialog } from "./CatalogDialog";
 import { LoopServiceTariffsEditor } from "./LoopServiceTariffsEditor";
+import type { ProductTariffRevision } from "@/lib/productTariff";
+import { CatalogEconomicPanel } from "./CatalogEconomicPanel";
+import type { LoopTariffConfiguration } from "@/lib/loopServiceTariffs";
+import { CatalogCashList } from "./CatalogCashList";
 import { CatalogPriceListExport } from "./CatalogPriceListExport";
 import { CatalogBulkImport } from "./CatalogBulkImport";
 import { catalogFilterOptions, catalogListRows, filterSortCatalog, type CatalogSort } from "@/lib/catalogAdminList";
@@ -37,7 +43,21 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
   productos: Producto[]; fetching: boolean; loadError: string; onRefresh: () => Promise<void>;
   onStock: (product: Producto) => void; onTransfer: () => void;
 }) {
+  const [tariffConfig,setTariffConfig]=useState<LoopTariffConfiguration|null>(null);
   const { user } = useAuth();
+  const [overrides,setOverrides]=useState<Record<string,ProductTariffRevision>|null>(null);
+  const [overrideError,setOverrideError]=useState('');
+  useEffect(()=>{
+    let live=true;
+    if(user)void user.getIdToken().then(token=>fetch('/api/admin/catalogo/tarifas-producto',{headers:{Authorization:'Bearer '+token},cache:'no-store'})).then(async r=>{
+      if(!r.ok)throw Error('No se pudieron cargar las tarifas particulares.');
+      const rows:ProductTariffRevision[]=await r.json();
+      if(live)setOverrides(Object.fromEntries(rows.map(row=>[row.productId,row])));
+    }).catch(()=>{if(live)setOverrideError('Error al cargar tarifas particulares. Recargá el catálogo.');});
+    return ()=>{live=false;};
+  },[user]);
+  function updatedTariff(row:ProductTariffRevision){setOverrides(previous=>({...previous,[row.productId]:row}));}
+
   const [editing, setEditing] = useState<{ id: string | null; original: CatalogReferenceOriginal | null } | null>(null);
   const [draft, setDraft] = useState(createCatalogReferenceDraft);
   const [dirty, setDirty] = useState(false);
@@ -47,7 +67,7 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [statuses, setStatuses] = useState<Record<string, CatalogPublicationPreview>>({});
-  const [preview, setPreview] = useState<CatalogPublicationPreview | null>(null);
+  const [preview, setPreview] = useState<(CatalogPublicationPreview & {review?:{cashStatus:string;planStatus:Record<number,string>;offer?:OfferDetails}}) | null>(null);
   const [confirm, setConfirm] = useState<{ kind: "unpublish" | "delete"; product: Producto } | null>(null);
   const [externalUrl, setExternalUrl] = useState("");
   const [files, setFiles] = useState<File[]>([]);
@@ -205,7 +225,9 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
   return <div className="mx-auto max-w-[1500px] space-y-6 px-4 py-6 sm:px-7 sm:py-8">
     <PageHeader title="Catálogo de referencias" subtitle="Gestioná las referencias de bienes utilizadas para preparar propuestas de gestión de compra." actions={<div className="flex flex-wrap items-start gap-2"><CatalogPriceListExport products={productos} disabled={!!busy || !!editing || fetching || !!loadError} onBusyChange={setBulkBusy} /><button type="button" disabled={!!busy} className={primary} onClick={() => edit()}><Plus size={18} aria-hidden="true" />Nueva referencia</button></div>} />
     <p className="text-sm text-text-secondary">Referencias para gestión de compra mediante mandato. La disponibilidad se confirma durante la cotización.</p>
-    <LoopServiceTariffsEditor />
+    <LoopServiceTariffsEditor onRead={setTariffConfig} />
+    {overrideError&&<p role="alert">{overrideError}</p>}
+    <CatalogCashList products={productos} config={overrides?tariffConfig:null} overrides={overrides??{}}/>
     <CatalogBulkImport products={productos} onSaved={onRefresh} onBusyChange={setBulkBusy} editingOpen={!!editing} disabled={!!busy || !!editing || fetching || !!loadError} />
     {!editing && feedback}
     <div className="min-w-0">
@@ -267,6 +289,7 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
               if (draft.imagenUrls.length + files.length + selected.length + pendingUrl > 4) setError("Usá hasta 4 imágenes por referencia.");
               else { setFiles(previous => [...previous, ...selected]); setDirty(true); }
             }} />
+          <CatalogEconomicPanel productId={editing.id} saved={editing.id?overrides?.[editing.id]:undefined} updated={updatedTariff} draft={draft} config={overrides?tariffConfig:null} dirty={dirty}/>
           <Section number="06" title="Publicación"><p className="text-sm font-semibold text-brand-primary">{dirty ? "Cambios locales sin guardar" : editing.id ? catalogPublicationLabel(statuses[editing.id]) : "Borrador / No publicada"}</p>
             <p className="mt-2 text-sm text-text-secondary">Guardar actualiza únicamente la ficha privada. Previsualizá el contenido guardado antes de publicarlo.</p>
             <div className="mt-4 flex flex-wrap gap-3"><button type="submit" className={primary}>{busy === "save" ? "Guardando…" : editing.id ? "Guardar cambios" : "Guardar referencia"}</button><button type="button" className={secondary} disabled={!editing.id || dirty} onClick={() => editing.id && void openPreview(editing.id)}><Eye size={16} aria-hidden="true" />{publicationPreviewLabel(editing.id ? statuses[editing.id] : undefined)}</button></div>
@@ -275,7 +298,7 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
       </form>
     </CatalogDialog>}
     {preview && <CatalogDialog title="Vista previa de publicación" onClose={closePreview} closeDisabled={!!busy}>
-      {preview.dto ? <><p className="mb-4 text-sm font-semibold text-brand-primary">{preview.hasPublicProjection && !preview.hasUnpublishedChanges ? "Publicación actual" : "Lista para publicar"}</p><CatalogReferencePreview reference={preview.dto} />{(!preview.hasPublicProjection || preview.hasUnpublishedChanges) && <button type="button" disabled={!!busy} className={`${primary} mt-5 w-full`} onClick={() => void publish()}><ArrowUpRight size={18} aria-hidden="true" />{busy === "publish" ? "Publicando…" : preview.hasPublicProjection ? "Publicar cambios" : "Publicar"}</button>}</> : <div><p className="font-semibold">No válida para publicar</p><ul className="mt-3 list-inside list-disc space-y-2 text-sm text-text-secondary">{preview.validation.errors.map(value => <li key={value}>{value}</li>)}</ul></div>}
+      {preview.review&&<><p>Contado · {preview.review.cashStatus}</p>{Object.entries(preview.review.planStatus).map(([n,state])=><p key={n}>{n} cuotas · {state}</p>)}<CatalogOffer name={preview.dto?.nombre??"Referencia"} {...preview.review.offer} preview/></>}{preview.dto ? <><p className="mb-4 text-sm font-semibold text-brand-primary">{preview.hasPublicProjection && !preview.hasUnpublishedChanges ? "Publicación actual" : preview.review&&!preview.review.offer?"Pendiente de validación":"Lista para publicar"}</p>{!preview.review&&<CatalogReferencePreview reference={preview.dto} />}{(!preview.hasPublicProjection || preview.hasUnpublishedChanges) && <button type="button" disabled={!!busy||!!preview.review&&!preview.review.offer} className={`${primary} mt-5 w-full`} onClick={() => void publish()}><ArrowUpRight size={18} aria-hidden="true" />{busy === "publish" ? "Publicando…" : preview.hasPublicProjection ? "Publicar cambios" : "Publicar"}</button>}</> : <div><p className="font-semibold">No válida para publicar</p><ul className="mt-3 list-inside list-disc space-y-2 text-sm text-text-secondary">{preview.validation.errors.map(value => <li key={value}>{value}</li>)}</ul></div>}
     </CatalogDialog>}
     {deletePreview && <CatalogDialog title={`Eliminar ${deletePreview.rows.length} productos`} onClose={closeDelete} closeDisabled={!!busy}>
       <p className="text-sm text-text-secondary">Se eliminarán permanentemente estas fichas del catálogo. Se verificó que no estén publicadas y que no tengan unidades registradas. Los presupuestos, las operaciones anteriores y los archivos de imágenes se conservan.</p>

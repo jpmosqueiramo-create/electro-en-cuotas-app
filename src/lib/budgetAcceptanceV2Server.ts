@@ -1,3 +1,6 @@
+import {approvedEdition} from './approvedDocumentEdition';
+import {localEconomicEnvironment} from './productTariffServer';
+import {contractValueHash} from './contractIntegrityV2';
 import {assertAdministrativeRecordActive} from './adminRecordRemovalServer';
 import { operationFromAcceptance, operationRef } from './operationV2';
 import type { Firestore, Transaction } from 'firebase-admin/firestore';
@@ -38,6 +41,9 @@ export async function acceptBudgetV2(db: Firestore, input: unknown, actor: strin
     if (old.exists || doc.exists) fail('La aceptación ya fue registrada. No puede reemplazarse.');
     {const review=refs.family.collection('contracts').doc(`v${c.version}`).collection('creditReview').doc('current');tx.create(review,{policy:'MANUAL_CREDIT_REVIEW_V1',operationId:operationFromAcceptance(candidate).operationId,revision:0,state:'PENDING_DATA',profileOrigin:null,resolution:'',notes:'',reviewedBy:actor,reviewedAt:candidate.acceptedAt,draftDataHash:null,documentsHash:null});}
     tx.create(operationRef(db, c.budgetId, c.version), operationFromAcceptance(candidate));
+    if(localEconomicEnvironment(db))tx.create(refs.family.collection('contracts').doc('v'+c.version).collection('documentPolicy').doc('origin'),{
+      packageId:'loop-consolidated-v9-modalidades',documentEdition:approvedEdition,acceptanceHash:contractValueHash(candidate)
+    });
     tx.create(refs.acceptance, candidate); tx.create(refs.documentation, createDocumentationCase(candidate));
     tx.create(commandRef, { digest, version: c.version, createdAt: candidate.acceptedAt, by: actor });
     return candidate;

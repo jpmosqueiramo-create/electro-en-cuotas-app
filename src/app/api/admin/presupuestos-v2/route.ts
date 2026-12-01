@@ -4,7 +4,7 @@ import {administrativeStatuses} from '@/lib/adminRecordRemovalServer';
 import { NextRequest, NextResponse } from "next/server";
 import { verifyAdminAuth } from "@/lib/adminAuth";
 import { admin } from "@/lib/firebaseAdmin";
-import { persistBudgetV2 } from "@/lib/budgetV2Persistence";
+import { persistReviewedBudget } from "@/lib/budgetEligibilityServer";
 import { budgetV2SafeErrorMessage } from "@/lib/budgetV2";
 export async function GET(req:NextRequest){
   const auth=await verifyAdminAuth(req);if(!auth.authorized)return auth.errorResponse!;
@@ -20,6 +20,6 @@ export async function GET(req:NextRequest){
 }
 export async function POST(req:NextRequest){
   const auth=await verifyAdminAuth(req);if(!auth.authorized)return auth.errorResponse!;
-  try{return NextResponse.json({budget:await persistBudgetV2(admin.firestore(),await req.json(),auth.uid!)});}
+  try{return NextResponse.json(await persistReviewedBudget(admin.firestore(),await req.json(),auth.uid!));}
   catch(error){return NextResponse.json({error:budgetV2SafeErrorMessage(error)},{status:409});}
 }

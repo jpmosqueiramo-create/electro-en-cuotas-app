@@ -1,5 +1,5 @@
 import {revisionState,revisionStateRef,editionRef,assertBeforeSignature} from './documentRevisionState';
-import { renderFinalDocument } from './pdf';
+import { renderBoundDocument } from '../approvedDocumentRenderer';
 import { assertCurrentIssueDates } from './businessDate';
 import { issuedDocumentKinds, assertExternalProductionPackage } from './catalog';
 import type { Transaction } from 'firebase-admin/firestore';
@@ -124,7 +124,7 @@ export async function freezeOperation(runtime: ProductionRuntime, id: string, v:
         if (!runtimeData(runtime).test) assertExternalProductionPackage(grant.package);
         // Validate all document values before reserving any number. Pure in-memory rendering; no Storage I/O.
         for (const kind of issuedDocumentKinds(grant.package))
-            renderFinalDocument(snapshot as FinalSnapshot, grant.package, kind, runtimeData(runtime).test);
+            renderBoundDocument(snapshot as FinalSnapshot, grant.package, kind, runtimeData(runtime).test);
         const receipt = { contractId: idc, snapshotId: sid, contractNumber: number, snapshotHash: snapshot.integrity.payloadHash };
         tx.create(sr, snapshot);
         if(!revision){tx.create(nr, { executionMode: 'PRODUCTION', sequence, receipt, allocatedAt: now });

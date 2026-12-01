@@ -13,7 +13,7 @@ import { frozenOperation } from './freeze';
 import { issuanceProof } from './issuanceRecovery';
 import { requireProductionActor, runtimeData, type ProductionRuntime } from './runtime';
 import { finalDocumentKinds, issuedDocumentKinds, assertExternalProductionPackage, type FinalDocumentKind } from './catalog';
-import { renderFinalDocument } from './pdf';
+import { renderBoundDocument } from '../approvedDocumentRenderer';
 export interface IssuedDocument extends EvidenceMetadata {
     photoId: string;
     kind: FinalDocumentKind;
@@ -79,7 +79,7 @@ export async function issueDocuments(runtime: ProductionRuntime, bucket: Bucket,
     // bytes + create-only object paths recover interruptions without issuing a second note.
     const documents = {} as Record<FinalDocumentKind, IssuedDocument>;
     for (const k of issuedDocumentKinds(proof.package)) {
-        const pdf = renderFinalDocument(proof.snapshot, proof.package, k, test), photoId = 'issued_' + contractValueHash({ snapshot: proof.snapshot.integrity.payloadHash, kind: k }), path = `operation-delivery-v2/${id}/v${v}/${photoId}`, file = bucket.file(path);
+        const pdf = renderBoundDocument(proof.snapshot, proof.package, k, test), photoId = 'issued_' + contractValueHash({ snapshot: proof.snapshot.integrity.payloadHash, kind: k }), path = `operation-delivery-v2/${id}/v${v}/${photoId}`, file = bucket.file(path);
         const ref = operationRef(db, id, v).parent.doc('delivery').collection('photos').doc(photoId), base = { photoId, kind: k, path, sha256: pdf.sha256, size: pdf.bytes.length, mime: 'application/pdf' as const, templateId: proof.package.templates[k].id, templateVersion: proof.package.templates[k].version, templateHash: proof.package.templates[k].sha256, slot: `${k}_PREPARED`, relatedId: '', actor: proof.snapshot.freeze.termsFrozenBy, createdAt: proof.snapshot.freeze.termsFrozenAt, snapshotHash: proof.snapshot.integrity.payloadHash };
         const allowed = async (tx: Transaction) => { const current = await issuanceProof(runtime, tx, id, v, recoveryId); if (current.snapshot.integrity.payloadHash !== proof.snapshot.integrity.payloadHash)
             throw Error('DOCUMENT_CONTEXT_CHANGED'); };

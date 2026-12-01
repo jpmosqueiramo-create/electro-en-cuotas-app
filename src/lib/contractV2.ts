@@ -53,7 +53,7 @@ export function calendarDate(value: unknown): string {
   return value;
 }
 export interface ContractEconomicTermsV2 { capitalAmount:number; contractPlanCuotas:number; factorSnapshot:number; factorComputedTotal:number; roundingAdjustment:number; serviceAmount:number; contractInstallmentAmount:number; contractTotal:number }
-export function contractEconomics(s: BudgetReferenceSnapshotV2,n: number):ContractEconomicTermsV2 {
+export function contractEconomics<T extends Pick<BudgetReferenceSnapshotV2,"costoProveedorSnapshot"|"factoresSnapshot">>(s:T,n: number):ContractEconomicTermsV2 {
   if(!Number.isInteger(n)||n<1||n>18)reject('Elegí un plan entre 1 y 18 cuotas.');
   const factor=s.factoresSnapshot[n];
   if(!Number.isFinite(factor)||factor<=0)reject('Revisión administrativa requerida: falta factor válido en el snapshot aceptado.');

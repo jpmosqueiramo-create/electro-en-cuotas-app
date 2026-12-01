@@ -1,0 +1,41 @@
+import './helpers/requireSafeEmulatorEnvironment';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {admin} from '../src/lib/firebaseAdmin';
+import {previewCatalogBulk,applyCatalogBulk} from '../src/lib/catalogBulkServer';
+import {loopReferenceTariffs} from '../src/lib/loopServiceTariffs';
+import {saveLoopTariffs} from '../src/lib/loopServiceTariffsServer';
+import {previewCatalogReferencePublication} from '../src/lib/catalogPublicationService';
+import {todayArgentina} from '../src/lib/catalogOfferProjection';
+
+async function main(){
+ const db=admin.firestore(),text='sku;nombre;costo;proveedor;categoria;cuotas;factor_8;factor_12;descripcion\nP53;Sintético;30000;Interno;C;8|12;2;8;Ejemplo';
+ await saveLoopTariffs(db,loopReferenceTariffs,0,'demo');
+ const preview=await previewCatalogBulk(db,text,false);
+ assert.deepEqual(preview.rows[0].plans.map(p=>p.eligibility),['NEGATIVA','POSITIVA']);
+ await applyCatalogBulk(db,{text,updatePublished:false,commandId:randomUUID(),digest:preview.digest},'demo');
+ const id=preview.rows[0].id,product=db.doc('productos/'+id);
+ await product.update({imagenUrls:['/entrega1.jpg']});
+ const current=await previewCatalogReferencePublication(db,id);
+ const from=todayArgentina(),until=new Date(Date.parse(from)+7*86400000).toISOString().slice(0,10);
+ await db.doc('catalogo_tarifas_particulares/'+id+'/publicationReview/current').set({source:current.review!.source,scope:'EMULATOR_OFFER_REVIEW',from,until,territory:'Prueba',availability:'Prueba',legalReference:'Prueba',fiscalReference:'Prueba',supplierInvoice:'Prueba',supplierIndirectTaxCents:0,otherServiceTaxesCents:0,financialPolicy:'ACT365_ENTREGA_V1',financialReference:'Prueba',approvedPlans:[8,12],delivery:until,dueDay:9,cashEnabled:true});
+ const reviewed=await previewCatalogReferencePublication(db,id);
+ assert.deepEqual(reviewed.review?.offer?.plans.map(p=>p.count),[12]);
+ assert.equal(reviewed.review?.planStatus[8],'NEGATIVA');
+ assert(!JSON.stringify(reviewed.review?.offer).includes('factor'));
+ const publicRef=db.doc('catalogo_publico/'+id);await publicRef.set(reviewed.dto!);
+ const changed='id;costo\n'+id+';10000';
+ const blocked=await previewCatalogBulk(db,changed,true);assert.equal(blocked.valid,false);
+ await assert.rejects(applyCatalogBulk(db,{text:changed,updatePublished:true,digest:blocked.digest,commandId:randomUUID()},'demo'));
+ assert.deepEqual((await publicRef.get()).data(),reviewed.dto);
+ const privatePreview=await previewCatalogBulk(db,changed,false);assert(privatePreview.valid);
+ assert.deepEqual(privatePreview.rows[0].plans.map(p=>p.eligibility),['NEGATIVA','NEGATIVA']);
+ const before=(await product.get()).data()!;
+ await saveLoopTariffs(db,{...loopReferenceTariffs,C:{managementCents:0,deliveryCents:0,assistanceCents:0}},1,'demo');
+ await assert.rejects(applyCatalogBulk(db,{text:changed,updatePublished:false,digest:privatePreview.digest,commandId:randomUUID()},'demo'));
+ const reset=await previewCatalogBulk(db,changed,false);
+ assert.deepEqual(reset.rows[0].plans.map(p=>p.eligibility),['POSITIVA','POSITIVA']);
+ assert.deepEqual((await product.get()).data(),before);
+ console.log('Carga privada, publicación parcial, bloqueo, revisión concurrente y conservación de datos: PASS');
+}
+main().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>admin.app().delete());

@@ -1,3 +1,5 @@
+import { prepareOffer } from './catalogPublicationService';
+import type {Transaction} from 'firebase-admin/firestore';
 import { createHash } from 'node:crypto';
 import type { Firestore, QuerySnapshot } from 'firebase-admin/firestore';
 import { BULK_LIMIT, normalizeSku, parseBulk, prepareBulkRow, type BulkProduct, type BulkRow } from './catalogBulk';
@@ -27,10 +29,25 @@ function planBulk(text:string,updatePublished:boolean,items:BulkProduct[],public
   }
   return {rows,writes,digest:hash(JSON.stringify({schema:1,text,updatePublished,versions})),valid:rows.every(r=>!r.errors.length),publishedUpdates:writes.filter(w=>w.publicDto).length};
 }
+async function reviewBulk(db:Firestore,tx:Transaction,text:string,updatePublished:boolean){
+  const [privateSnapshot,publicSnapshot]=await Promise.all([tx.get(db.collection('productos').limit(5001)),tx.get(db.collection('catalogo_publico').limit(5001))]);
+  const originals=new Map(privateSnapshot.docs.map(doc=>[doc.id,doc.data()]));
+  const plan=planBulk(text,updatePublished,products(privateSnapshot),products(publicSnapshot));
+  const revisions=await Promise.all(plan.writes.map(async write=>{
+    const row=plan.rows.find(r=>r.id===write.id)!;
+    const prepared=await prepareOffer(db,tx,write.id,{...originals.get(write.id),...write.patch});
+    for(const p of row.plans)p.eligibility=prepared.review?.economicStatus[p.cuotas]??'DATOS INSUFICIENTES';
+    if(write.publicDto){
+      if(prepared.review?.offer&&prepared.dto)write.publicDto=prepared.dto;
+      else {write.publicDto=null;row.errors.push('Publicación pendiente de revisión económica, fiscal y jurídica. Podés guardar la actualización privada.');}
+    }
+    return [prepared.review?.source??null,row.plans,write.publicDto];
+  }));
+  return {...plan,publishedUpdates:plan.writes.filter(w=>w.publicDto).length,digest:hash(JSON.stringify([plan.digest,revisions])),valid:plan.rows.every(r=>!r.errors.length)};
+}
 export async function previewCatalogBulk(db:Firestore,text:string,updatePublished:boolean){
   parseBulk(text);
-  const [privateSnapshot,publicSnapshot]=await Promise.all([db.collection('productos').limit(5001).get(),db.collection('catalogo_publico').limit(5001).get()]);
-  const {writes:_,...preview}=planBulk(text,updatePublished,products(privateSnapshot),products(publicSnapshot));void _;return preview;
+  const {writes:_,...preview}=await db.runTransaction(tx=>reviewBulk(db,tx,text,updatePublished));void _;return preview;
 }
 export async function applyCatalogBulk(db:Firestore,input:{text:string;updatePublished:boolean;digest:string;commandId:string},actor:string){
   if(!/^[a-f0-9]{64}$/.test(input.digest)||!/^[a-f0-9-]{36}$/.test(input.commandId))throw new BulkError(400,'Revisá nuevamente la planilla antes de guardar.');
@@ -38,8 +55,7 @@ export async function applyCatalogBulk(db:Firestore,input:{text:string;updatePub
   return db.runTransaction(async tx=>{
     const previous=await tx.get(receipt);
     if(previous.exists){const data=previous.data()!;if(data.actor!==actor||data.payloadHash!==payloadHash)throw new BulkError(409,'La referencia de carga ya fue utilizada con otros datos.');return{count:data.count as number,publishedUpdates:data.publishedUpdates as number,replay:true};}
-    const [privateSnapshot,publicSnapshot]=await Promise.all([tx.get(db.collection('productos').limit(5001)),tx.get(db.collection('catalogo_publico').limit(5001))]);
-    const plan=planBulk(input.text,input.updatePublished,products(privateSnapshot),products(publicSnapshot));
+    const plan=await reviewBulk(db,tx,input.text,input.updatePublished);
     if(!plan.valid)throw new BulkError(400,'Hay filas con errores. Revisá nuevamente la planilla.');
     if(plan.digest!==input.digest)throw new BulkError(409,'Un producto o su publicación cambió desde la revisión. Revisá la carga nuevamente; no se guardó ninguna fila.');
     const now=new Date().toISOString();

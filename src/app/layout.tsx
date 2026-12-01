@@ -29,14 +29,14 @@ export const metadata: Metadata = {
     default: "Cuenta Hogar | Envíos Low Cost y Servicio de Compra",
     template: "%s | Cuenta Hogar"
   },
-  description: "Servicio de Envíos Low Cost desde Buenos Aires hacia el interior, recepción de compras en CABA (Caracas 1101), mandatos de compra y financiación propia en cuotas sin tarjeta.",
+  description: "Servicio de Envíos Low Cost desde Buenos Aires hacia el interior, recepción de compras en CABA (Caracas 1101), gestión de compras en nombre y por cuenta del cliente.",
   keywords: [
     "Envíos Low Cost CABA",
     "transporte propio buenos aires",
     "compras en once envio al interior",
     "mandato de compra caba",
     "electrodomesticos en cuotas sin tarjeta",
-    "financiacion propia interior",
+    "mandato de compra en el interior",
     "Cuenta Hogar",
     "Loop Gestión Integral SRL"
   ],
@@ -48,7 +48,7 @@ export const metadata: Metadata = {
   },
   openGraph: {
     title: "Cuenta Hogar | Envíos Low Cost y Cuotas sin Tarjeta",
-    description: "Recepción de compras en CABA, transporte propio a localidades de cobertura y financiación propia a sola firma.",
+    description: "Recepción de compras en CABA, transporte propio a localidades de cobertura y gestión de compras por mandato.",
     url: "https://cuenta-hogar.web.app",
     siteName: "Cuenta Hogar",
     images: [
@@ -65,7 +65,7 @@ export const metadata: Metadata = {
   twitter: {
     card: "summary_large_image",
     title: "Cuenta Hogar | Envíos Low Cost CABA al Interior",
-    description: "Recepción en CABA, transporte propio y financiación a sola firma.",
+    description: "Recepción en CABA, transporte propio y gestión de compras por mandato.",
     images: ["https://www.cuentahogar.com.ar/logo-cuenta-hogar-oficial.png"]
   },
   robots: {
@@ -108,7 +108,7 @@ const jsonLd = {
     "closes": "20:00"
   },
   "priceRange": "$$",
-  "description": "Envíos Low Cost desde CABA al interior, recepción en Caracas 1101, transporte propio y financiación a sola firma."
+  "description": "Envíos Low Cost desde CABA al interior, recepción en Caracas 1101, transporte propio y gestión de compras por mandato."
 };
 
 export default function RootLayout({

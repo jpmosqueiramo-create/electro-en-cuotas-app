@@ -16,6 +16,41 @@ export interface LoopContractDisclosure extends LoopServiceSelection {
  amortization:{installmentNumber:number;dueDate:string;paymentCents:number;interestGrossCents:number;interestNetCents:number;interestVatCents:number;principalCents:number;balanceCents:number}[];
 }
 const validCents=(v:number)=>Number.isSafeInteger(v)&&v>=0&&v<=10000000000000;
+export function modalPrice(capitalCents:number, tariff:LoopTariff, mode:'cash'|'installments', otherServicesCents=0) {
+ if (!validCents(capitalCents) || capitalCents===0) throw Error('Revisá el precio del proveedor.');
+ const items: [string,number][] = [
+  ['Honorarios de gestión de mandato',tariff.managementCents],
+  ['Recepción, depósito y entrega',tariff.deliveryCents],
+  ['Asistencia logística técnica CABA ida y vuelta',mode==='cash'?0:tariff.assistanceCents],
+  ['Otros servicios',otherServicesCents],
+ ];
+ const services=items.map(([label,grossCents])=>{
+  if(!validCents(grossCents)) throw Error('Importe de servicio inválido.');
+  const vat=includedVatAmounts(grossCents,2100);
+  return {label,grossCents,netCents:vat.baseCents,vatCents:vat.taxCents};
+ });
+ const serviceGrossCents=services.reduce((sum,row)=>sum+row.grossCents,0);
+ return {services,serviceGrossCents,priceCents:capitalCents+serviceGrossCents};
+}
+
+export function datedRate(base:number,start:number,times:readonly number[],payments:readonly number[]) {
+ if (!validCents(base)||base===0||!Number.isFinite(start)||!times.length||times.length!==payments.length||
+     times.some((t,i)=>!Number.isFinite(t)||t<start||(i>0&&t<=times[i-1]))||payments.some(p=>!validCents(p)))
+  throw Error('Revisá la base y el cronograma.');
+ if(payments.reduce((sum,p)=>sum+p,0)===base)return 0;
+ if(times[0]===start&&payments[0]>=base)throw Error('La cuota en entrega impide resolver el CFTEA.');
+ const pv=(x:number)=>payments.reduce((sum,p,i)=>sum+p*Math.exp(-x*(times[i]-start)/86400000/365),0)-base;
+ if(pv(0)<0)throw Error('El total es inferior a la base.');
+ let low=0,high=1;
+ while(pv(high)>0&&high<128)high*=2;
+ if(pv(high)>0)throw Error('LOOP_RATE_NOT_RESOLVED');
+ for(let k=0;k<180;k++){
+  const mid=(low+high)/2;
+  if(pv(mid)>0) low=mid;
+  else high=mid;
+ }
+ return Math.expm1((low+high)/2);
+}
 export function loopContractDisclosure(capitalCents:number,totalCents:number,selection:LoopServiceSelection,rows:readonly {installmentNumber:number;dueDate:string;amount:number}[]):LoopContractDisclosure {
  if(!validCents(capitalCents)||capitalCents<=0||!validCents(totalCents)||!isLoopCategory(selection.category)||!Number.isSafeInteger(selection.tariffRevision)||selection.tariffRevision<1)throw Error('LOOP_BREAKDOWN_INPUT_INVALID');
  if(selection.cftPolicy!==undefined&&selection.cftPolicy!==AUTOMATIC_CFT_POLICY&&selection.cftPolicy!==LEGACY_CFT_POLICY)throw Error('LOOP_CFT_POLICY_INVALID');
@@ -24,8 +59,8 @@ export function loopContractDisclosure(capitalCents:number,totalCents:number,sel
  if(selection.cftAnnualPercent!==null&&(!Number.isFinite(selection.cftAnnualPercent)||selection.cftAnnualPercent<0||selection.cftAnnualPercent>1000000))throw Error('LOOP_CFT_INVALID');
  if(typeof selection.cftBasis!=='string'||selection.cftBasis.length>500||/[<>\x00-\x1f]/.test(selection.cftBasis))throw Error('LOOP_CFT_BASIS_INVALID');
  for(const value of [selection.supplierTaxId,selection.notePaymentPlace,selection.noteDueDate,selection.acceptanceChannel,selection.proposalSentAt,selection.clientAcceptedAt])if(typeof value!=='string'||value.length>300||/[<>\x00-\x1f]/.test(value))throw Error('LOOP_LEGAL_DETAILS_INVALID');
- const services=[['Honorarios de gestión de mandato',managementCents],['Recepción, depósito y entrega',deliveryCents],['Asistencia logística técnica CABA ida y vuelta',assistanceCents],['Otros servicios',selection.otherServicesCents]].map(([label,value])=>{const grossCents=Number(value),vat=includedVatAmounts(grossCents,2100);return {label:String(label),grossCents,netCents:vat.baseCents,vatCents:vat.taxCents};});
- const serviceGrossCents=services.reduce((n,s)=>n+s.grossCents,0),cashPriceCents=capitalCents+serviceGrossCents,financeGrossCents=totalCents-cashPriceCents;
+ const {services,serviceGrossCents,priceCents:cashPriceCents}=modalPrice(capitalCents,selection.tariff,'installments',selection.otherServicesCents);
+ const financeGrossCents=totalCents-cashPriceCents;
  if(financeGrossCents<0)throw Error('Las tarifas superan el total del plan. Revisá las tarifas o prepará una nueva propuesta.');
  if(!rows.length||rows.reduce((n,r)=>n+Math.round(r.amount*100),0)!==totalCents)throw Error('LOOP_SCHEDULE_TOTAL_MISMATCH');
  const times=rows.map((r,i)=>{const t=Date.parse(r.dueDate+'T00:00:00Z');if(!Number.isFinite(t)||new Date(t).toISOString().slice(0,10)!==r.dueDate||r.installmentNumber!==i+1||!validCents(Math.round(r.amount*100))||Math.abs(r.amount*100-Math.round(r.amount*100))>1e-6)throw Error('LOOP_SCHEDULE_DATE_INVALID');return t;});
@@ -35,10 +70,7 @@ export function loopContractDisclosure(capitalCents:number,totalCents:number,sel
  if(rows.length>1){
   if(cashPriceCents<=payments[0])throw Error('LOOP_ADVANCE_EXCEEDS_CASH_PRICE');
   if(financeGrossCents===0)rate=0;
-  else{const pv=(x:number)=>payments.reduce((n,p,i)=>n+p*Math.exp(-x*(times[i]-times[0])/day/365),0)-cashPriceCents;
-   let low=0,high=1;while(pv(high)>0&&high<128)high*=2;if(pv(high)>0)throw Error('LOOP_RATE_NOT_RESOLVED');
-   for(let k=0;k<180;k++){const mid=(low+high)/2;if(pv(mid)>0)low=mid;else high=mid;}rate=Math.expm1((low+high)/2);
-  }
+  else rate=datedRate(cashPriceCents,times[0],times,payments);
  }else if(financeGrossCents!==0)throw Error('Un pago completo en la entrega no permite calcular financiación por tiempo. Revisá el plan y las tarifas.');
  let exactBalance=cashPriceCents,cumulativeInterest=0,roundedInterest=0,paidPrincipal=0;
  const amortization=rows.map((r,i)=>{
@@ -65,11 +97,7 @@ export function loopContractDisclosure(capitalCents:number,totalCents:number,sel
   if(rows.length===1){if(chargesCents!==0)throw Error('No se puede anualizar el CFT con todos los pagos en la entrega.');cftAnnualPercent=0;}
   else{
    if(baseCents<=payments[0])throw Error('La primera cuota debe ser menor que la base del CFT. Revisá el plan.');
-   const pv=(logRate:number)=>payments.reduce((n,p,i)=>n+p*Math.exp(-logRate*(times[i]-times[0])/day/365),0)-baseCents;
-   let low=0,high=1;while(pv(high)>0&&high<128)high*=2;
-   if(pv(high)>0)throw Error('No se pudo resolver el CFT de este plan.');
-   for(let k=0;k<180;k++){const mid=(low+high)/2;if(pv(mid)>0)low=mid;else high=mid;}
-   cftAnnualPercent=chargesCents===0?0:Math.expm1((low+high)/2)*100;
+   cftAnnualPercent=chargesCents===0?0:datedRate(baseCents,times[0],times,payments)*100;
    if(!Number.isFinite(cftAnnualPercent)||cftAnnualPercent>1000000)throw Error('El CFT excede el rango admitido. Revisá el plan y sus fechas.');
   }
   cftBasis=LEGACY_CFT_BASIS;
