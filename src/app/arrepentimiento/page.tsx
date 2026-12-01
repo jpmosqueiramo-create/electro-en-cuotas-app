@@ -84,7 +84,7 @@ export default function ArrepentimientoPage() {
           </div>
 
           <div className="text-xs text-[#9CA3AF] italic bg-[#111318]/10 p-3.5 rounded-lg border border-[#173E3B]/20 text-left">
-            🚩 <strong>Información importante:</strong> Nos contactaremos con vos dentro de las próximas 24 a 48 horas hábiles para coordinar la rescisión del plan y la entrega/devolución del equipo sin cargo.
+            Guardá el número de gestión que figura arriba. Cuenta Hogar recibió tu solicitud y coordinará con vos la devolución sin cargo cuando corresponda.
           </div>
 
           <button
@@ -124,7 +124,7 @@ export default function ArrepentimientoPage() {
             Botón de <span className="text-transparent bg-clip-text bg-gradient-to-r from-orange-400 via-[#fe5000] to-amber-500">Arrepentimiento</span>
           </h1>
           <p className="text-zinc-600 text-sm max-w-xl mx-auto leading-relaxed font-medium">
-            De acuerdo con la legislación argentina, podés revocar la aceptación del servicio dentro de los 10 días corridos contados a partir de la firma del contrato o de la entrega del producto.
+            De acuerdo con la legislación argentina, podés revocar la aceptación del servicio dentro de los 10 días corridos contados desde la celebración del contrato o la entrega del producto, lo que ocurra después. Si el plazo termina un día inhábil, se extiende hasta el primer día hábil siguiente.
           </p>
         </div>
 
@@ -132,7 +132,7 @@ export default function ArrepentimientoPage() {
         <div className="bg-white border border-zinc-200/90 rounded-3xl p-6 sm:p-10 shadow-2xl space-y-8">
           <div>
             <h2 className="text-lg font-black text-zinc-900 uppercase tracking-wider">Formulario de Revocación</h2>
-            <p className="text-zinc-500 text-xs mt-1">Completa los datos de tu legajo para procesar la baja inmediata.</p>
+            <p className="text-zinc-500 text-xs mt-1">Completá los datos para identificar la operación. Al enviar la solicitud vas a recibir el número de gestión en esta página.</p>
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-6">

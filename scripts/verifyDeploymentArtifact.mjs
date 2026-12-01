@@ -37,7 +37,9 @@ for (const root of roots) {
     if (privateExports.has(info.size) && privateExports.get(info.size) === createHash('sha256').update(await readFile(file)).digest('hex')) throw Error('Known private export: ' + relative);
     if (!info.isFile()) throw Error('Unexpected file type: ' + relative);
     if (relative.startsWith('src/') && !contingency.has(relative)) throw Error('Unexpected application source: ' + relative);
-    if (!dependency && /\.(?:pdf|xlsx|zip|log)$/i.test(relative) && !relative.startsWith('src/assets/contract-contingency/') && !(root === 'public' && relative === 'plantilla-catalogo.xlsx')) throw Error('Unexpected attachment: ' + relative);
+    const cashModel = root === 'public' && relative === 'modelos/mandato-contado-c1.pdf';
+    if (cashModel && createHash('sha256').update(await readFile(file)).digest('hex') !== '4ae27798fc6a40bf6c2e87fe788b6f7504cd80e6adc4326afe99bb85bea7060f') throw Error('Unapproved C1 model');
+    if (!dependency && !cashModel && /\.(?:pdf|xlsx|zip|log)$/i.test(relative) && !relative.startsWith('src/assets/contract-contingency/') && !(root === 'public' && relative === 'plantilla-catalogo.xlsx')) throw Error('Unexpected attachment: ' + relative);
     if (!dependency && /\.(?:js|json|html|txt|xml|map)$/i.test(relative)) {
       const contents = await readFile(file, 'utf8');
       if (/-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----[\r\n\\]|github_pat_[A-Za-z0-9_]{50,}|ghp_[A-Za-z0-9]{36}|AKIA[A-Z0-9]{16}/.test(contents)) throw Error('Credential signature: ' + relative);
