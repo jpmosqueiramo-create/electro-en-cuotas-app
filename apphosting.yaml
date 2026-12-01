@@ -7,6 +7,9 @@ runConfig:
   memoryMiB: 512
 
 env:
+  - variable: NEXT_PUBLIC_CATALOG_RELEASE_MODE
+    value: preserve-published
+    availability: [BUILD, RUNTIME]
   - variable: NEXT_PUBLIC_FIREBASE_PROJECT_ID
     value: negocio-facil-page
   - variable: NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN
