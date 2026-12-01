@@ -116,3 +116,12 @@
 @media (prefers-reduced-motion: reduce) {
   .public-site * { animation-duration: .01ms; transition-duration: .01ms; scroll-behavior: auto; }
 }
+
+.catalog-product-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .625rem; }
+.catalog-product-grid > * { min-width: 0; overflow-wrap: anywhere; }
+.catalog-product-grid .public-product { padding: .625rem; gap: .5rem; }
+.catalog-product-grid .public-product img { height: clamp(90px, 25vw, 150px); }
+.catalog-product-grid .public-button { white-space: normal; padding-inline: .5rem; text-align: center; }
+.catalog-product-grid .public-details { padding-block: .25rem; }
+@media (min-width: 768px) { .catalog-product-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 1024px) { .catalog-product-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }

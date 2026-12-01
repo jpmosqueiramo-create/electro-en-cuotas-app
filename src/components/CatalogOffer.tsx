@@ -3,11 +3,15 @@ import {MandateServices} from './MandateServices';
 
 import type {OfferPlan as DisplayPlan} from '@/lib/catalogOfferProjection';
 const money=(cents:number)=>(cents/100).toLocaleString('es-AR',{style:'currency',currency:'ARS'});
-export function CatalogOffer({name,id,cash,plans=[],publishedPlans=[],cashEnabled=true,net,cashExtra,territory,availability,from,until,preview=false}:{name:string;id?:string;cash?:number;cashEnabled?:boolean;plans?:DisplayPlan[];publishedPlans?:readonly {cuotas:number;cuotaEstimada:number}[];net?:number;cashExtra?:string;territory?:string;availability?:string;from?:string;until?:string;preview?:boolean}){
+export function CatalogOffer({name,id,cash,plans=[],publishedPlans=[],cashEnabled=true,net,cashExtra,territory,availability,from,until,detail=false,preview=false}:{name:string;id?:string;cash?:number;cashEnabled?:boolean;plans?:DisplayPlan[];publishedPlans?:readonly {cuotas:number;cuotaEstimada:number}[];net?:number;cashExtra?:string;territory?:string;availability?:string;from?:string;until?:string;detail?:boolean;preview?:boolean}){
  if(cash===undefined && !plans.length && publishedPlans.length){
   const plan=publishedPlans.find(row=>row.cuotas===12)??(publishedPlans.length===1?publishedPlans[0]:undefined);
   return <section aria-label={'Condiciones de '+name}>
-   {plan?<p>{plan.cuotas} cuotas estimadas de <strong>{plan.cuotaEstimada.toLocaleString('es-AR',{style:'currency',currency:'ARS',maximumFractionDigits:0})}</strong></p>:<p>Consultá los planes disponibles</p>}
+   {detail && publishedPlans.map(row => <p key={row.cuotas}>{row.cuotas} cuotas estimadas de <strong>{row.cuotaEstimada.toLocaleString('es-AR',{style:'currency',currency:'ARS'})}</strong></p>)}
+   {detail && <><p>Precio de contado, precio sin impuestos nacionales, total contractual y costo financiero total efectivo anual (CFTEA) pendientes de confirmación para este producto.</p>
+    <MandateServices mode="plan"/><p>Compra por mandato sujeta a disponibilidad y aceptación de la propuesta.</p>
+    <Link className="public-link" href="/terms">Condiciones de contratación y cobertura</Link></>}
+   {!detail && (plan?<p>{plan.cuotas} cuotas estimadas de <strong>{plan.cuotaEstimada.toLocaleString('es-AR',{style:'currency',currency:'ARS',maximumFractionDigits:0})}</strong></p>:<p>Consultá los planes disponibles</p>)}
    {id&&<Link className="public-button public-button-dark" href={'/solicitar?id='+encodeURIComponent(id)+(plan?'&cuotas='+plan.cuotas:'')}>Solicitar compra</Link>}
   </section>;
  }
@@ -16,6 +20,7 @@ export function CatalogOffer({name,id,cash,plans=[],publishedPlans=[],cashEnable
  {cash!==undefined&&<><p>Precio de contado <strong>{money(cash)}</strong></p>
  {cashEnabled&&<><p>Pago completo contra entrega.</p>{net!==undefined?<small>PRECIO SIN IMPUESTOS NACIONALES {money(net)}</small>:preview&&<small>Tratamiento fiscal pendiente</small>}
  <MandateServices mode="cash" extra={cashExtra}/></>}</>}
+ {detail && cash===undefined && !plans.length && <p>Consultá qué servicios se incluyen en la propuesta para este producto, su precio de contado y las condiciones disponibles.</p>}
  {plans.map(p=><div key={p.count}><strong>{p.count} cuotas de {money(p.payment)}</strong><p>Total contractual {money(p.total)} · CFTEA {p.cftea.toLocaleString('es-AR',{maximumFractionDigits:2})} %</p>
  {p.calendar==='ENTREGA_30D'?<p>Primera cuota contra entrega. Para el CFTEA se consideran las restantes cada 30 días, con base anual de 365 días. Los vencimientos efectivos se acuerdan en la propuesta.</p>:<><p>Primera cuota contra entrega el {p.delivery}. Último vencimiento el {p.lastDue}.</p><details className="public-details"><summary>Fechas de las cuotas</summary>{p.dates.join(" · ")}</details></>}<MandateServices mode="plan" extra={p.extra}/></div>)}
  <p className="public-note">Operación mediante mandato de compra, sujeta a disponibilidad del proveedor y aceptación previa de las condiciones de contratación.</p>

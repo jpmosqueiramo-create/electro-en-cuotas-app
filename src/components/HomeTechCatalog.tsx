@@ -175,7 +175,7 @@ export default function HomeTechCatalog() {
               {catalogError ? <p role="alert">{catalogError}</p> : loading ? (
                 <p role="status">Cargando catálogo…</p>
               ) : productos.length ? (
-                <div className="public-grid">
+                <div className="catalog-product-grid">
                   {productos.slice(0, 6).map(prod => {
                     return (
                       <article key={prod.referenciaId} data-public-reference={prod.referenciaId} className="public-product">
@@ -201,6 +201,7 @@ export default function HomeTechCatalog() {
                 </div>
               ) : <h3 role="status">Catálogo en actualización</h3>}
               <p className="public-note">* Los importes son orientativos y están sujetos a cotización y condiciones contractuales. El plan contempla el reintegro del capital utilizado para la compra y los servicios asociados que correspondan.</p>
+              <Link className="public-link justify-self-start" href="/servicio-de-compra#productos">Ver y filtrar todos los productos</Link>
               <a className="public-link justify-self-start" href="#contacto">Consultar por otro producto</a>
             </div>
           </section>

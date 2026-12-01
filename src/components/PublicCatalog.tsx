@@ -37,7 +37,7 @@ export default function PublicCatalog() {
 
   // Filtros de búsqueda
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedCuotas, setSelectedCuotas] = useState<number | "all">("all");
+  const [selectedProduct, setSelectedProduct] = useState("");
 
   // Quick Form State (#contacto)
   const [qfNombre, setQfNombre] = useState("");
@@ -151,10 +151,7 @@ export default function PublicCatalog() {
     const queryLower = searchQuery.toLowerCase().trim();
     const matchNombre = !queryLower || p.nombre.toLowerCase().includes(queryLower) || (p.descripcion && p.descripcion.toLowerCase().includes(queryLower));
 
-    if (!matchNombre) return false;
-    if (selectedCuotas === "all") return true;
-
-    return p.planesPublicados.some(plan => plan.cuotas === selectedCuotas);
+    return matchNombre && (!selectedProduct || p.referenciaId === selectedProduct);
   });
 
   return (
@@ -335,7 +332,7 @@ export default function PublicCatalog() {
       </section>
 
       {/* 4. OPCIONES DE COMPRA / CATALOG GRID */}
-      {catalogVisible && <section data-testid="service-public-catalog" className="public-section">
+      {catalogVisible && <section id="productos" data-testid="service-public-catalog" className="public-section">
         <div className="public-container space-y-8">
 
           <div className="text-center space-y-3 max-w-2xl mx-auto">
@@ -368,12 +365,13 @@ export default function PublicCatalog() {
               <div className="sm:col-span-4 flex items-center gap-2">
                 <Filter className="w-4 h-4 text-[var(--public-ink)] shrink-0" />
                 <select
-                  value={selectedCuotas}
-                  onChange={(e) => setSelectedCuotas(e.target.value === "all" ? "all" : Number(e.target.value))}
+                  aria-label="Filtrar por producto"
+                  value={selectedProduct}
+                  onChange={event => setSelectedProduct(event.target.value)}
                   className="w-full bg-[var(--public-warm)] border border-[var(--public-control-border)] text-[var(--public-ink)] text-[.875rem] rounded-md p-3 outline-none font-medium cursor-pointer"
                 >
-                  <option value="all">Todos los planes</option>
-                  {Array.from(new Set(productos.flatMap(p=>p.planesPublicados.map(plan=>plan.cuotas)))).sort((a,b)=>a-b).map(cuotas => <option key={cuotas} value={cuotas}>Ver plan {cuotas} cuotas</option>)}
+                  <option value="">Todos los productos</option>
+                  {productos.map(product => <option key={product.referenciaId} value={product.referenciaId}>{product.nombre}</option>)}
                 </select>
               </div>
 
@@ -397,14 +395,14 @@ export default function PublicCatalog() {
               </a>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+            <div className="catalog-product-grid">
               {productosFiltrados.map((prod) => {
 
                 return (
                   <div data-public-reference={prod.referenciaId} key={prod.referenciaId} className="bg-[var(--public-warm)] border border-[var(--public-line)] rounded-md overflow-hidden hover:border-[var(--public-line)] flex flex-col justify-between group">
 
                     <div>
-                      <div className="relative aspect-4/3 bg-[var(--public-warm)] overflow-hidden flex items-center justify-center p-4">
+                      <div className="relative aspect-3/2 bg-[var(--public-warm)] overflow-hidden flex items-center justify-center p-4">
                         <img
                           src={galleryImages[prod.referenciaId] || prod.imagenUrls[0] || "/logo-cuenta-hogar-oficial.png"}
                           alt={prod.nombre}
@@ -414,7 +412,7 @@ export default function PublicCatalog() {
                       </div>
 
                       {prod.imagenUrls.length > 1 && <div className="flex flex-wrap gap-2 px-4 pt-3">{prod.imagenUrls.map((url, index) => <button type="button" key={index} aria-label={`Imagen ${index + 1} de ${prod.nombre}`} onClick={() => setGalleryImages(value => ({ ...value, [prod.referenciaId]: url }))} className="min-h-11 min-w-11 rounded border border-[var(--public-line)] p-1"><img src={url} alt="" className="h-9 w-9 object-contain" /></button>)}</div>}
-                      <div className="p-6 space-y-4">
+                      <div className="p-2 sm:p-3 space-y-2">
                         <h3 className="text-base font-bold text-[var(--public-ink)] leading-snug">
                           {prod.nombre}
                         </h3>
