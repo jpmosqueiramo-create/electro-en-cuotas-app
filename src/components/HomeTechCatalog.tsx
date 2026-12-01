@@ -147,11 +147,11 @@ export default function HomeTechCatalog() {
               {[
                 ["Elegís el producto", "Podés indicarnos el modelo o compartir un enlace."],
                 ["Recibís una propuesta", "Te presentamos las condiciones de adquisición y los servicios incluidos."],
-                ["Elegís la modalidad", "Revisás las condiciones de contado o en cuotas."],
+                ["Elegís la modalidad", "Revisás las modalidades disponibles en tu propuesta."],
                 ["Autorizás la compra", "Nos das tu autorización expresa antes de la adquisición."],
                 ["Gestionamos la adquisición", "Compramos en tu nombre y por tu cuenta."],
                 ["Recibimos y trasladamos el producto", "Coordinamos la entrega dentro de la zona cubierta."],
-                ["Abonás según lo acordado", "De contado, pagás al recibir. En cuotas, abonás la primera en la entrega y las siguientes según el cronograma."],
+                ["Abonás según lo acordado", "En operaciones en cuotas, abonás la primera en la entrega y las siguientes según el cronograma."],
               ].map(([title, description], index) => (
                 <li className="public-row" key={title}>
                   <span aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>
@@ -190,7 +190,7 @@ export default function HomeTechCatalog() {
                           </details>
                         )}
                         <Link className="public-link" href={`/servicio-de-compra/${encodeURIComponent(prod.referenciaId)}`}>Ver ficha del producto</Link>
-                        <CatalogOffer name={prod.nombre} id={prod.referenciaId} {...prod.offer}/>
+                        <CatalogOffer name={prod.nombre} id={prod.referenciaId} publishedPlans={prod.planesPublicados} {...prod.offer}/>
                       </article>
                     );
                   })}

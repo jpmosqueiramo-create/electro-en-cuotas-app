@@ -15,6 +15,6 @@ export default async function ProductOfferPage({params}:{params:Promise<{id:stri
  <Link href="/servicio-de-compra">Volver al catálogo</Link>
  <h1 className="text-2xl font-bold">{product.nombre}</h1>
  <Image unoptimized src={product.imagenUrls[0]} width={640} height={360} alt={product.nombre} className="max-h-72 w-full object-contain"/>
- <p>{product.descripcion}</p><CatalogOffer name={product.nombre} id={id} {...product.offer}/>
+ <p>{product.descripcion}</p><CatalogOffer name={product.nombre} id={id} publishedPlans={product.planesPublicados} {...product.offer}/>
  </article></main>;
 }

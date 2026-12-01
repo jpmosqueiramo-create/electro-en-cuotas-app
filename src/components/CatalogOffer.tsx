@@ -3,7 +3,14 @@ import {MandateServices} from './MandateServices';
 
 import type {OfferPlan as DisplayPlan} from '@/lib/catalogOfferProjection';
 const money=(cents:number)=>(cents/100).toLocaleString('es-AR',{style:'currency',currency:'ARS'});
-export function CatalogOffer({name,id,cash,plans=[],cashEnabled=true,net,cashExtra,territory,availability,from,until,preview=false}:{name:string;id?:string;cash?:number;cashEnabled?:boolean;plans?:DisplayPlan[];net?:number;cashExtra?:string;territory?:string;availability?:string;from?:string;until?:string;preview?:boolean}){
+export function CatalogOffer({name,id,cash,plans=[],publishedPlans=[],cashEnabled=true,net,cashExtra,territory,availability,from,until,preview=false}:{name:string;id?:string;cash?:number;cashEnabled?:boolean;plans?:DisplayPlan[];publishedPlans?:readonly {cuotas:number;cuotaEstimada:number}[];net?:number;cashExtra?:string;territory?:string;availability?:string;from?:string;until?:string;preview?:boolean}){
+ if(cash===undefined && !plans.length && publishedPlans.length){
+  const plan=publishedPlans.find(row=>row.cuotas===12);
+  return <section aria-label={'Condiciones de '+name}>
+   {plan?<p>12 cuotas estimadas de <strong>{plan.cuotaEstimada.toLocaleString('es-AR',{style:'currency',currency:'ARS',maximumFractionDigits:0})}</strong></p>:<p>Consultá los planes disponibles</p>}
+   {id&&<Link className="public-button public-button-dark" href={'/solicitar?id='+encodeURIComponent(id)+(plan?'&cuotas=12':'')}>Solicitar gestión de compra</Link>}
+  </section>;
+ }
  return <section aria-label={'Condiciones de '+name} className="space-y-2">
  {preview&&<strong>Simulación privada · pendiente de publicación</strong>}
  {cash!==undefined&&<><p>Precio de contado <strong>{money(cash)}</strong></p>

@@ -27,8 +27,12 @@ export function parsePublicCatalogReference(id: string, input: unknown, allowCon
     planesPublicados.push({ cuotas: plan.cuotas, cuotaEstimada: plan.cuotaEstimada });
   }
   const offer=allowConsultation?readOffer(raw.offer):undefined;
+  // Existing publications retain their already-disclosed estimates during the partial rollout.
+  // An expired or invalid reviewed offer must never fall back to estimated installments.
+  const legacy = raw.offer === undefined && process.env.NODE_ENV === 'production' &&
+    process.env.NEXT_PUBLIC_CATALOG_RELEASE_MODE !== 'approved-only';
   return { ...(offer?{offer}:{}), referenciaId: id, nombre: raw.nombre, descripcion: raw.descripcion,
-    imagenUrls: raw.imagenUrls.map(url => String(url)), planesPublicados: allowConsultation?(offer?.plans??[]).map(p=>({cuotas:p.count,cuotaEstimada:p.payment/100})):planesPublicados.sort((a,b) => a.cuotas-b.cuotas),
+    imagenUrls: raw.imagenUrls.map(url => String(url)), planesPublicados: allowConsultation && !legacy?(offer?.plans??[]).map(p=>({cuotas:p.count,cuotaEstimada:p.payment/100})):planesPublicados.sort((a,b) => a.cuotas-b.cuotas),
     publicado: true, schemaVersion: 1 };
 }
 

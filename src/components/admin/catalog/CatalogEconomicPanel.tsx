@@ -51,7 +51,7 @@ function Simulation({draft,tariff,revision,dirty,productId,saved,updated}:Persis
    const n=Number(key);
    return catalogEligibility(Number(draft.costoProveedor),n,draft.factoresPlanes[n],mismatch || (other && !description.trim()) ? undefined : active,other);
  });
- return <div className="space-y-3 text-sm"><p>{draft.nombre} · {dirty?'Cambios pendientes de guardar':'Datos del editor'} · Categoría {draft.categoriaLogistica} · Revisión {revision} · {custom?'Simulación temporal · Cambios pendientes de guardar':effective?'Configuración particular guardada · revisión '+effective.revision+' · origen general '+effective.generalRevision:'Tarifa general vigente'}</p>
+ return <div className="space-y-3 text-sm"><p>{draft.nombre} · {dirty?'Cambios pendientes de guardar':'Datos del editor'} · Categoría {draft.categoriaLogistica} · Revisión {revision} · {custom?(process.env.NODE_ENV==='production'?'Simulación temporal':'Simulación temporal · Cambios pendientes de guardar'):effective?'Configuración particular guardada · revisión '+effective.revision+' · origen general '+effective.generalRevision:'Tarifa general vigente'}</p>
  <section aria-label="Elegibilidad económica"><h3 className="font-semibold">Elegibilidad de los planes habilitados</h3>
  {eligibility.map(r=><div key={r.count} className="my-2"><strong>{r.count} cuotas · {r.status}</strong>
  {r.status==='CERO'&&<p>Sin intereses compensatorios.</p>}
@@ -61,7 +61,7 @@ function Simulation({draft,tariff,revision,dirty,productId,saved,updated}:Persis
  {recommendation(eligibility)&&<p>{recommendation(eligibility)}</p>}</section>
  <button type="button" className="underline" onClick={()=>{setCustom(custom?null:{...active});setOther(effective?.extra.cents??0);setDescription(effective?.extra.description??'');setApplies(effective?.extra.appliesTo??'BOTH');}}>{custom?(effective?'Descartar simulación':'Restablecer tarifas generales'):'Personalizar tarifas de este producto'}</button>
  <div className="grid gap-2 sm:grid-cols-3">{keys.map(k=><label key={k}>{fields[k]} · General {pesos(tariff[k])} · Aplicada {pesos(active[k])}{custom&&<input form="private-economic-simulation" className="w-full border p-2" aria-label={fields[k]} type="number" min="0" step=".01" value={Number.isFinite(custom[k])?custom[k]/100:''} onChange={e=>setCustom({...custom,[k]:Math.round(e.target.valueAsNumber*100)})}/>}</label>)}</div>
- {(custom||effective||mismatch)&&productId&&<div className="space-y-2"><label>Motivo del ajuste <input form="private-economic-simulation" value={reason} onChange={e=>setReason(e.target.value)}/></label>
+ {process.env.NODE_ENV!=='production'&&(custom||effective||mismatch)&&productId&&<div className="space-y-2"><label>Motivo del ajuste <input form="private-economic-simulation" value={reason} onChange={e=>setReason(e.target.value)}/></label>
  {custom&&<button type="button" disabled={busy||!reason.trim()||!cash} onClick={()=>void persist('PARTICULAR')}>Guardar tarifas particulares</button>}
  {(effective||mismatch)&&<button type="button" disabled={busy||!reason.trim()} onClick={()=>void persist('GENERAL')}>Restablecer tarifas generales</button>}</div>}
  {message&&<p role="alert">{message}</p>}

@@ -1,4 +1,3 @@
-import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {archiveMandate} from './documentArchive/mandate';
 import {archiveProposal} from './documentArchive/proposal';
@@ -8,17 +7,45 @@ import {approvedEdition,archiveManifestSha} from './approvedDocumentEdition';
 import {renderFinalDocument} from './productionV2/pdf';
 import type {FinalSnapshot,FinalPackage,FinalDocumentKind} from './productionV2/catalog';
 
-function approvedPdf(parts:ContractBlock[][]){
- if(process.env.NODE_ENV==='production'||process.env.GCLOUD_PROJECT!=='demo-cuenta-hogar'||process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080'||process.env.FIREBASE_AUTH_EMULATOR_HOST!=='127.0.0.1:9099')throw Error('ARCHIVE_RENDER_LOCAL_ONLY');
- const out=spawnSync(process.env.CUENTA_HOGAR_DOCUMENT_PYTHON||'python3',['scripts/renderApprovedEdition.py'],{input:JSON.stringify(parts),maxBuffer:8000000,timeout:90000});
- if(out.status!==0||!out.stdout?.subarray(0,5).equals(Buffer.from('%PDF-')))throw Error('APPROVED_ARCHIVE_RENDER_FAILED');
- return out.stdout;
+const digest = (bytes: string | Buffer) => createHash('sha256').update(bytes).digest('hex');
+
+async function approvedPdf(kind: 'PROPOSAL' | FinalDocumentKind, parts: ContractBlock[][]) {
+ const audience = process.env.DOCUMENT_SERVICE_AUDIENCE;
+ if (!audience) throw Error('DOCUMENT_SERVICE_UNCONFIGURED');
+ const local = audience === 'http://127.0.0.1:18754' && process.env.NODE_ENV !== 'production' &&
+   !process.env.K_SERVICE && process.env.GCLOUD_PROJECT === 'demo-cuenta-hogar' &&
+   process.env.FIRESTORE_EMULATOR_HOST === '127.0.0.1:8080' && process.env.FIREBASE_AUTH_EMULATOR_HOST === '127.0.0.1:9099';
+ let token: string;
+ if (local) {
+   token = process.env.DOCUMENT_LOCAL_ID_TOKEN || '';
+ } else {
+   if (!/^https:\/\/[a-z0-9-]+\.[a-z0-9.-]*run\.app$/.test(audience) ||
+       !process.env.K_SERVICE || process.env.GCLOUD_PROJECT !== 'cuenta-hogar-doc-stg-574' ||
+       process.env.FIRESTORE_EMULATOR_HOST || process.env.FIREBASE_AUTH_EMULATOR_HOST) throw Error('DOCUMENT_SERVICE_CONTEXT_INVALID');
+   const identity = new URL('http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/identity');
+   identity.searchParams.set('audience', audience);
+   identity.searchParams.set('format', 'full');
+   const response = await fetch(identity, {headers:{'Metadata-Flavor':'Google'}, redirect:'error', cache:'no-store', signal:AbortSignal.timeout(4000)});
+   if (!response.ok || response.headers.get('Metadata-Flavor') !== 'Google') throw Error('DOCUMENT_SERVICE_IDENTITY_FAILED');
+   token = await response.text();
+ }
+ if (!token || token.length > 8192) throw Error('DOCUMENT_SERVICE_IDENTITY_FAILED');
+ const body = JSON.stringify({edition:approvedEdition,manifest:archiveManifestSha,kind,parts});
+ if (Buffer.byteLength(body)>262144) throw Error('DOCUMENT_REQUEST_TOO_LARGE');
+ const response = await fetch(audience+'/v1/render', {method:'POST',body,cache:'no-store',redirect:'error',signal:AbortSignal.timeout(72000),
+   headers:{Authorization:'Bearer '+token,'X-Serverless-Authorization':'Bearer '+token,'Content-Type':'application/json'}});
+ const size = Number(response.headers.get('content-length'));
+ if (!response.ok || response.headers.get('content-type') !== 'application/pdf' || response.headers.get('x-request-digest') !== digest(body) ||
+     !Number.isSafeInteger(size) || size<5 || size>4000000) throw Error('DOCUMENT_SERVICE_RENDER_FAILED');
+ const pdf = Buffer.from(await response.arrayBuffer());
+ if (pdf.length!==size || pdf.subarray(0,5).toString()!=='%PDF-' || response.headers.get('x-pdf-digest')!==digest(pdf)) throw Error('DOCUMENT_SERVICE_RESPONSE_INVALID');
+ return pdf;
 }
 export function approvedProposalPdf(p:ClientProposal,ref:string){
  if(!p.modalities||p.installments<1)throw Error('FINANCED_PROPOSAL_REQUIRED');
- return approvedPdf([archiveProposal(p,ref)]);
+ return approvedPdf('PROPOSAL',[archiveProposal(p,ref)]);
 }
-export function renderBoundDocument(s:FinalSnapshot,p:FinalPackage,kind:FinalDocumentKind,test:boolean){
+export async function renderBoundDocument(s:FinalSnapshot,p:FinalPackage,kind:FinalDocumentKind,test:boolean){
  const legacy=renderFinalDocument(s,p,kind,test); // Includes snapshot, package, renderer and document-kind checks.
  const params=s.documentContext.parameters;
  if(params.documentEdition===undefined)return legacy;
@@ -28,6 +55,6 @@ export function renderBoundDocument(s:FinalSnapshot,p:FinalPackage,kind:FinalDoc
   if(block.kind==='section')parts.push([]);
   parts.at(-1)!.push(block);
  }
- const bytes=approvedPdf(parts);
+ const bytes=await approvedPdf(kind,parts);
  return {bytes,sha256:createHash('sha256').update(bytes).digest('hex')};
 }

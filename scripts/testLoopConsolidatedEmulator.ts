@@ -87,6 +87,26 @@ async function main(){
  const runtime=process.argv.includes('--candidate')?catalogEconomicsTestRuntime(db,admin.auth(),[actor]):productionRuntimeForEmulator(db,admin.auth(),[p],[actor]),bucket=await getBudgetDocumentationBucket();
  await db.doc(productionPaths.counter).create({schemaVersion:'CONTRACT_NUMBER_COUNTER_V1',policyId:'CONTRACT_NUMBERING_V1',executionMode:'PRODUCTION',active:true,lastAllocatedSequence:'0',initializationAuthorizationReference:'SYNTHETIC_ONLY'});
  const request={commandId:randomUUID(),expectedRevision:(await f.r.draft.get()).data()!.revision,confirmed:true};
+ if (process.argv.includes('--interrupt-document-response')) {
+  const serviceFetch = globalThis.fetch;
+  let interrupted = false;
+  globalThis.fetch = async (...args) => {
+   const response = await serviceFetch(...args);
+   if (!interrupted && String(args[0]) === process.env.DOCUMENT_SERVICE_AUDIENCE + '/v1/render' && response.ok) {
+    interrupted = true;
+    await response.arrayBuffer();
+    throw Error('DOCUMENT_RESPONSE_LOST');
+   }
+   return response;
+  };
+  try {
+   await assert.rejects(issueContractEditor(runtime,bucket,f.id,1,request,actor),/DOCUMENT_RESPONSE_LOST/);
+   assert(interrupted);
+   assert.equal((await db.doc(productionPaths.counter).get()).get('lastAllocatedSequence'),'0');
+  } finally {
+   globalThis.fetch = serviceFetch;
+  }
+ }
  if(p3){
   const interrupted=new Proxy(bucket,{get(target,key){if(key==='file')return ()=>{throw Error('INTERRUPTED_STORAGE_TEST');};return Reflect.get(target,key,target);}});
   await assert.rejects(issueContractEditor(runtime,interrupted,f.id,1,request,actor),/INTERRUPTED_STORAGE_TEST/);

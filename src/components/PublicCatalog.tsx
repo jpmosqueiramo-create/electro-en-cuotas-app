@@ -420,7 +420,7 @@ export default function PublicCatalog() {
                         </h3>
 
                         <Link className="public-link" href={`/servicio-de-compra/${encodeURIComponent(prod.referenciaId)}`}>Ver ficha del producto</Link>
-                        <CatalogOffer name={prod.nombre} id={prod.referenciaId} {...prod.offer}/>
+                        <CatalogOffer name={prod.nombre} id={prod.referenciaId} publishedPlans={prod.planesPublicados} {...prod.offer}/>
                         {prod.descripcion && (
                           <details className="public-details"><summary>Características</summary><p>{prod.descripcion}</p></details>
                         )}

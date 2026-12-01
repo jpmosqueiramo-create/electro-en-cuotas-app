@@ -46,7 +46,7 @@ export async function prepareClientProposal(db:Firestore,id:string,version:numbe
   const terms=d.economicTerms!,pack=d.commercialPreparation!.loop!;
   const eligibility=catalogEligibility(terms.capitalAmount,terms.contractPlanCuotas,terms.factorSnapshot,pack.tariff,pack.otherServicesCents);
   if(eligibility.status!=='CERO'&&eligibility.status!=='POSITIVA')throw Error('El plan de la propuesta requiere revisión económica.');
-  const reference=`CH-PROP-${id}-V${version}-${digest.slice(0,16)}`,message=clientProposalMessage(projection,reference),pdf=editionBinding(d).documentEdition?approvedProposalPdf(projection,reference):renderClientProposal(projection,reference),pdfBase64=pdf.toString('base64');
+  const reference=`CH-PROP-${id}-V${version}-${digest.slice(0,16)}`,message=clientProposalMessage(projection,reference),pdf=editionBinding(d).documentEdition?await approvedProposalPdf(projection,reference):renderClientProposal(projection,reference),pdfBase64=pdf.toString('base64');
   if(pdf.length>500000)throw Error('La propuesta supera el tamaño permitido.');
   tx.create(receipt,{...privateEconomicSnapshot(d),schemaVersion:'CLIENT_PROPOSAL_V1',revision:d.revision,reference,digest,projection,message,pdfBase64,pdfSha256:createHash('sha256').update(pdf).digest('hex'),createdAt:new Date().toISOString(),createdBy:actor});
   return {commandId:cid,reference,message,pdfBase64};
