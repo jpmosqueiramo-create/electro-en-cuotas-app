@@ -3,6 +3,7 @@ import localFont from "next/font/local";
 import "./globals.css";
 import { AuthProvider } from "@/components/AuthProvider";
 import FloatingWhatsApp from "@/components/FloatingWhatsApp";
+import GoogleAnalytics from "@/components/GoogleAnalytics";
 
 const manrope = localFont({
   src: "./fonts/manrope/Manrope[wght].ttf",
@@ -132,6 +133,7 @@ export default function RootLayout({
       <body
         className="font-sans antialiased bg-[#F7F3EC] text-[#1F2928] selection:bg-[#173E3B] selection:text-white"
       >
+        <GoogleAnalytics />
         <AuthProvider>
           {children}
           <FloatingWhatsApp />
