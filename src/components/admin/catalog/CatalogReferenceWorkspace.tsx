@@ -21,6 +21,7 @@ import { CatalogEconomicPanel } from "./CatalogEconomicPanel";
 import type { LoopTariffConfiguration } from "@/lib/loopServiceTariffs";
 import { CatalogCashList } from "./CatalogCashList";
 import { CatalogPriceListExport } from "./CatalogPriceListExport";
+import { CatalogBulkPublishPlans } from "./CatalogBulkPublishPlans";
 import { CatalogBulkPlanEditor } from "./CatalogBulkPlanEditor";
 import { CatalogBulkImport } from "./CatalogBulkImport";
 import { catalogFilterOptions, catalogListRows, filterSortCatalog, type CatalogSort } from "@/lib/catalogAdminList";
@@ -79,6 +80,7 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
   const listRows=useMemo(()=>catalogListRows(productos),[productos]);
   const brands=useMemo(()=>catalogFilterOptions(listRows,'brand'),[listRows]);
   const kinds=useMemo(()=>catalogFilterOptions(listRows,'kind'),[listRows]);
+  const [publishPlanIds, setPublishPlanIds] = useState<string[] | null>(null);
   const [bulkPlansMode, setBulkPlansMode] = useState<"choose" | "all" | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [deletePreview, setDeletePreview] = useState<{rows:{id:string;name:string}[];digest:string}|null>(null);
@@ -245,6 +247,8 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
         onClick={() => setBulkPlansMode("all")}>Seleccionar todos los productos visibles ({visible.length})</button>
       <button type="button" className={secondary} disabled={selectionDisabled || !visible.length}
         onClick={() => setBulkPlansMode("choose")}>Editar planes y factores en lote</button>
+      <button type="button" className={secondary} disabled={selectionDisabled || !visible.length}
+        onClick={() => setPublishPlanIds(visible.map(product => product.id))}>Publicar retiro de planes en lote</button>
     </div>
     <LoopServiceTariffsEditor onRead={setTariffConfig} />
     {overrideError&&<p role="alert">{overrideError}</p>}
@@ -292,6 +296,7 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
         })}</div>
       </section>
     </div>
+    {publishPlanIds && <CatalogBulkPublishPlans ids={publishPlanIds} onClose={() => setPublishPlanIds(null)} onPublished={onRefresh} />}
     {bulkPlansMode && <CatalogBulkPlanEditor products={visible} selectAll={bulkPlansMode === "all"} onRefresh={onRefresh} onClose={() => setBulkPlansMode(null)} />}
     {editing && <CatalogDialog
       title={editing.id ? "Editar referencia" : "Nueva referencia"}

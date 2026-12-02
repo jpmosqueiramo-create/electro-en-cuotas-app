@@ -98,7 +98,7 @@ export function CatalogBulkPlanEditor({ products, selectAll, onRefresh, onClose 
 
   return <CatalogDialog title="Editar planes y factores en lote" onClose={onClose} closeDisabled={saving} wide>
     <form onSubmit={save} className="space-y-4">
-      <p className="text-sm text-text-secondary">Los cambios se guardan en las fichas privadas. Para aplicarlos al catálogo público, revisá y publicá cada referencia.</p>
+      <p className="text-sm text-text-secondary">Los cambios se guardan en las fichas privadas. Para retirar plazos deshabilitados del catálogo público, usá «Publicar retiro de planes en lote».</p>
       <fieldset disabled={saving} className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Plazo para filtrar productos">
