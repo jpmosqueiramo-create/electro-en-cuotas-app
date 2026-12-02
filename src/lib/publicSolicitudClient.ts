@@ -1,3 +1,4 @@
+import { trackSavedPublicSolicitud } from "./publicAnalytics";
 import type { PublicSolicitudInput } from "./publicSolicitud";
 import { getPublicSolicitudRecaptchaToken } from "./publicSolicitudRecaptchaClient";
 
@@ -20,6 +21,9 @@ export function createPublicSolicitudSender(channel: string, transport: typeof f
       const response=await transport('/api/public/solicitudes',{method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(15000),body:JSON.stringify({submissionId:pending.id,payload:pending.payload,recaptchaToken})}).catch(()=>{throw Error('No pudimos confirmar el registro. Revisá tu conexión y reintentá.');});
       const result=await response.json().catch(()=>{throw Error('No pudimos confirmar el registro. Reintentá.');});
       if(!response.ok||result.persisted!==true||result.sourceCollection!=='solicitudes_cuenta'||result.id!==`web_${pending.id}`)throw Error(result.error||'No pudimos confirmar el registro. Reintentá.');
+      if (result.replay === false) {
+        try { trackSavedPublicSolicitud(); } catch { /* The request is already saved. */ }
+      }
       return result as {id:string;persisted:true;notificationPending:boolean};
     } finally{busy=false;}
   };

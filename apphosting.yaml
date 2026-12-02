@@ -34,3 +34,7 @@ env:
     secret: SOLICITUD_RECAPTCHA_API_KEY
     availability:
       - RUNTIME
+  - variable: NEXT_PUBLIC_CUENTA_HOGAR_GA4_ID
+    value: G-TJFC24SVLH
+    availability:
+      - BUILD

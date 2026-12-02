@@ -1,3 +1,4 @@
+import { PublicAnalytics } from "@/components/PublicAnalytics";
 import type { Metadata } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
@@ -114,6 +115,7 @@ export default function RootLayout({
       >
         <AuthProvider>
           {children}
+          <PublicAnalytics />
           <FloatingWhatsApp />
         </AuthProvider>
       </body>
