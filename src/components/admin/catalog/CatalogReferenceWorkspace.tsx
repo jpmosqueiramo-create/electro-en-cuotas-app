@@ -20,6 +20,7 @@ import { CatalogEconomicPanel } from "./CatalogEconomicPanel";
 import type { LoopTariffConfiguration } from "@/lib/loopServiceTariffs";
 import { CatalogCashList } from "./CatalogCashList";
 import { CatalogPriceListExport } from "./CatalogPriceListExport";
+import { CatalogBulkPlanEditor } from "./CatalogBulkPlanEditor";
 import { CatalogBulkImport } from "./CatalogBulkImport";
 import { catalogFilterOptions, catalogListRows, filterSortCatalog, type CatalogSort } from "@/lib/catalogAdminList";
 import type { Producto } from "./catalogStockTypes";
@@ -77,6 +78,7 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
   const listRows=useMemo(()=>catalogListRows(productos),[productos]);
   const brands=useMemo(()=>catalogFilterOptions(listRows,'brand'),[listRows]);
   const kinds=useMemo(()=>catalogFilterOptions(listRows,'kind'),[listRows]);
+  const [bulkPlansOpen, setBulkPlansOpen] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [deletePreview, setDeletePreview] = useState<{rows:{id:string;name:string}[];digest:string}|null>(null);
   const deleteFlight = useRef(false);
@@ -241,6 +243,8 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
           <div className="flex flex-wrap items-end gap-2"><button type="button" className={secondary} aria-label="Invertir orden del catálogo" onClick={()=>setDescending(value=>!value)}>{sort==='cost'||sort==='installment12'?(descending?'Mayor a menor ↓':'Menor a mayor ↑'):(descending?'Z → A':'A → Z')}</button><button type="button" className={secondary} onClick={()=>{setSearch('');setBrandFilter('');setKindFilter('');setSort('name');setDescending(false);}}>Restablecer filtros</button></div>
           <p className="self-end text-xs text-text-secondary">Cuotas estimadas con el costo y los factores guardados. Los productos sin plan de 12 cuotas habilitado se muestran al final de ese orden.</p>
         </div>
+        <button type="button" className={secondary} disabled={selectionDisabled || !visible.length}
+          onClick={() => setBulkPlansOpen(true)}>Editar planes y factores en lote</button>
         <div data-testid="catalog-selection" className="flex min-w-0 flex-wrap items-center gap-3 rounded-xl border border-border-color bg-surface p-3">
           <label className="flex min-h-11 items-center gap-2 text-sm font-semibold"><input type="checkbox" className="size-5 shrink-0" disabled={selectionDisabled||!selectableVisible.length} checked={!!selectableVisible.length&&selectableVisible.every(p=>selected.includes(p.id))} onChange={e=>setSelectedIds(e.target.checked?selectableVisible.map(p=>p.id):selected.filter(id=>!selectableVisible.some(p=>p.id===id)))}/>Seleccionar visibles aptos (hasta 100)</label>
           <span role="status" className="text-sm">{selected.length} seleccionados</span>
@@ -270,6 +274,7 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
         })}</div>
       </section>
     </div>
+    {bulkPlansOpen && <CatalogBulkPlanEditor products={visible} onRefresh={onRefresh} onClose={() => setBulkPlansOpen(false)} />}
     {editing && <CatalogDialog
       title={editing.id ? "Editar referencia" : "Nueva referencia"}
       closeLabel="Cerrar editor"
