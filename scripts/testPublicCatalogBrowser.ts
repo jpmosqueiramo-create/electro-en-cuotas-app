@@ -39,6 +39,7 @@ export async function testPublicCatalogBrowser(){
       if(name==="mobile") assert.ok(await browser.evaluate("document.querySelectorAll('[data-public-reference]')[0].offsetTop===document.querySelectorAll('[data-public-reference]')[1].offsetTop"));
       await browser.evaluate(`${card}.scrollIntoView({block:'center'})`);await browser.overflow(`catalog ${name}`);await shot(`catalogo-${name}`);
       await navigate('/servicio-de-compra/'+ids[0]);
+      await browser.click("details.catalog-conditions > summary");
       await browser.until("document.body.innerText.includes('CFTEA') && document.body.innerText.includes('Servicios incluidos') && !!document.querySelector('a[href=\"/terms\"]')","legacy product disclosures");
       await navigate(`/solicitar?id=${ids[0]}&cuotas=3`);await browser.until("!!document.querySelector('select[aria-label=\"Plan publicado\"]')","request plan");assert.equal(await selectedPlan(),"3");assert.ok(await browser.evaluate("document.body.textContent.includes('42.190')"));await browser.overflow(`solicitar ${name}`);await shot(`solicitar-${name}`);
       await navigate(`/solicitar?id=${ids[0]}&cuotas=24`);await browser.until("!!document.querySelector('select[aria-label=\"Plan publicado\"]')","invalid plan fallback");assert.equal(await selectedPlan(),"12");

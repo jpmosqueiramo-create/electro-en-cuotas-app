@@ -59,7 +59,7 @@ export default function HomeTechCatalog() {
     e.preventDefault();
     if (qfSubmitting) return;
     setQfSubmitting(true);
-    
+
     setQfError("");
     try {
       qfSender.current ??= createPublicSolicitudSender('quick');
@@ -186,15 +186,14 @@ export default function HomeTechCatalog() {
                               event.currentTarget.src = "/logo-cuenta-hogar-oficial.png";
                             }
                           }} />
-                        <h3>{prod.nombre}</h3>
+                        <h3><Link href={`/servicio-de-compra/${encodeURIComponent(prod.referenciaId)}`}>{prod.nombre}</Link></h3>
+                        <CatalogOffer name={prod.nombre} id={prod.referenciaId} publishedPlans={prod.planesPublicados} {...prod.offer}/>
                         {prod.descripcion && (
                           <details className="public-details">
                             <summary>Características</summary>
                             <p>{prod.descripcion}</p>
                           </details>
                         )}
-                        <Link className="public-link" href={`/servicio-de-compra/${encodeURIComponent(prod.referenciaId)}`}>Ver ficha del producto</Link>
-                        <CatalogOffer name={prod.nombre} id={prod.referenciaId} publishedPlans={prod.planesPublicados} {...prod.offer}/>
                       </article>
                     );
                   })}

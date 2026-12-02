@@ -416,10 +416,10 @@ export default function PublicCatalog() {
                       {prod.imagenUrls.length > 1 && <div className="flex flex-wrap gap-2 px-4 pt-3">{prod.imagenUrls.map((url, index) => <button type="button" key={index} aria-label={`Imagen ${index + 1} de ${prod.nombre}`} onClick={() => setGalleryImages(value => ({ ...value, [prod.referenciaId]: url }))} className="min-h-11 min-w-11 rounded border border-[var(--public-line)] p-1"><img src={url} alt="" className="h-9 w-9 object-contain" /></button>)}</div>}
                       <div className="p-2 sm:p-3 space-y-2">
                         <h3 className="text-base font-bold text-[var(--public-ink)] leading-snug">
-                          {prod.nombre}
+                          <Link href={`/servicio-de-compra/${encodeURIComponent(prod.referenciaId)}`}>{prod.nombre}</Link>
                         </h3>
 
-                        <Link className="public-link" href={`/servicio-de-compra/${encodeURIComponent(prod.referenciaId)}`}>Ver ficha del producto</Link>
+
                         <CatalogOffer name={prod.nombre} id={prod.referenciaId} publishedPlans={prod.planesPublicados} {...prod.offer}/>
                         {prod.descripcion && (
                           <details className="public-details"><summary>Características</summary><p>{prod.descripcion}</p></details>
