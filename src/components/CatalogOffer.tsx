@@ -12,7 +12,7 @@ export function CatalogOffer({name,id,cash,plans=[],publishedPlans=[],cashEnable
     <details className="catalog-conditions public-details"><summary>Servicios y condiciones</summary><MandateServices mode="plan"/><p>Compra por mandato sujeta a disponibilidad y aceptación de la propuesta.</p>
     <Link className="public-link" href="/terms">Condiciones de contratación y cobertura</Link></details></>}
    {!detail && (plan?<p>{plan.cuotas} cuotas estimadas de <strong>{plan.cuotaEstimada.toLocaleString('es-AR',{style:'currency',currency:'ARS',maximumFractionDigits:0})}</strong></p>:<p>Consultá los planes disponibles</p>)}
-   {id&&<Link className="public-button public-button-dark" href={'/solicitar?id='+encodeURIComponent(id)+(plan?'&cuotas='+plan.cuotas:'')}>Solicitar compra</Link>}
+   {id&&<Link className="public-button public-product-button" href={'/solicitar?id='+encodeURIComponent(id)+(plan?'&cuotas='+plan.cuotas:'')}>Solicitar compra</Link>}
   </section>;
  }
  return <section aria-label={'Condiciones de '+name} className="catalog-offer space-y-2">
@@ -42,6 +42,6 @@ export function CatalogOffer({name,id,cash,plans=[],publishedPlans=[],cashEnable
    </div>
  </details>
  {cash!==undefined&&id&&<p className="catalog-legal-link">PARA MÁS INFORMACIÓN O LIMITACIONES APLICABLES CONSULTE EN <Link className="public-link" href={'/servicio-de-compra/'+encodeURIComponent(id)+'#condiciones'}>www.cuentahogar.com.ar</Link></p>}
- {!preview&&<p><a className="public-button public-button-dark" href={id?'/solicitar?id='+encodeURIComponent(id)+(plans.length===1?'&cuotas='+plans[0].count:''):'https://wa.me/5491125659686?text='+encodeURIComponent((cash!==undefined?'Quiero solicitar la compra por mandato de ':'Hola, quiero consultar las condiciones de ')+name+'.')}>{cash!==undefined?'Solicitar compra':'Consultar condiciones'}</a></p>}
+ {!preview&&<p><a className={cash!==undefined?'public-button public-product-button':'public-button public-button-dark'} href={id?'/solicitar?id='+encodeURIComponent(id)+(plans.length===1?'&cuotas='+plans[0].count:''):'https://wa.me/5491125659686?text='+encodeURIComponent((cash!==undefined?'Quiero solicitar la compra por mandato de ':'Hola, quiero consultar las condiciones de ')+name+'.')}>{cash!==undefined?'Solicitar compra':'Consultar condiciones'}</a></p>}
  </section>;
 }
