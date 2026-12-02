@@ -4,13 +4,14 @@ import {CatalogOffer} from '../../CatalogOffer';
 import type {OfferDetails} from '@/lib/catalogOfferProjection';
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Plus, Pencil, Eye, Package, ArrowUpRight } from "lucide-react";
-import { addDoc, collection, deleteDoc, doc, getDoc, updateDoc } from "firebase/firestore";
+import { addDoc, collection, deleteDoc, doc, getDoc, runTransaction, serverTimestamp } from "firebase/firestore";
 import { useAuth } from "@/components/AuthProvider";
 import { PageHeader } from "@/components/PageHeader";
 import { db } from "@/lib/firebase";
 import { referenceConfiguratorReducer } from "@/lib/referenceConfigurator";
 import { ReferenceConfigurator, Field, Section } from "../references/ReferenceConfigurator";
 import { buildCatalogReferencePrivatePatch, catalogPublicationLabel, createCatalogReferenceDraft, type CatalogPublicationPreview, type CatalogReferenceDraft } from "@/lib/catalogReferenceEditor";
+import { catalogCostChanged, formatCatalogPriceDate } from "@/lib/catalogPriceDate";
 import { uploadCatalogReferenceImage } from "@/lib/catalogReferenceImages";
 import { CatalogReferencePreview, money } from "./CatalogReferencePreview";
 import { CatalogDialog, ConfirmDialog } from "./CatalogDialog";
@@ -78,7 +79,7 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
   const listRows=useMemo(()=>catalogListRows(productos),[productos]);
   const brands=useMemo(()=>catalogFilterOptions(listRows,'brand'),[listRows]);
   const kinds=useMemo(()=>catalogFilterOptions(listRows,'kind'),[listRows]);
-  const [bulkPlansOpen, setBulkPlansOpen] = useState(false);
+  const [bulkPlansMode, setBulkPlansMode] = useState<"choose" | "all" | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [deletePreview, setDeletePreview] = useState<{rows:{id:string;name:string}[];digest:string}|null>(null);
   const deleteFlight = useRef(false);
@@ -149,9 +150,21 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
       const nextDraft = { ...draft, imagenUrls: [...urls, ...uploaded] };
       const patch = buildCatalogReferencePrivatePatch(nextDraft, editing.original ?? {});
       let id = editing.id;
-      if (id) await updateDoc(doc(db, "productos", id), patch);
-      else {
-        const created = await addDoc(collection(db, "productos"), { ...patch, activo: false, publicado: false, fechaCreacion: new Date() });
+      if (id) {
+        const reference = doc(db, "productos", id);
+        await runTransaction(db, async transaction => {
+          const current = (await transaction.get(reference)).data();
+          if (!current) throw new Error("La referencia ya no está disponible.");
+          const update = buildCatalogReferencePrivatePatch(nextDraft, current);
+          transaction.update(reference, {
+            ...update,
+            ...(catalogCostChanged(current, update.costoProveedor) ? { fechaActualizacionPrecio: serverTimestamp() } : {}),
+          });
+        });
+      } else {
+        const created = await addDoc(collection(db, "productos"), {
+          ...patch, activo: false, publicado: false, fechaCreacion: new Date(), fechaActualizacionPrecio: serverTimestamp(),
+        });
         id = created.id;
         // Conservar identidad confirmada aunque falle la lectura posterior al alta.
         setEditing({ id, original: { ...patch, id } });
@@ -227,6 +240,12 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
   return <div className="mx-auto max-w-[1500px] space-y-6 px-4 py-6 sm:px-7 sm:py-8">
     <PageHeader title="Catálogo de referencias" subtitle="Gestioná las referencias de bienes utilizadas para preparar propuestas de gestión de compra." actions={<div className="flex flex-wrap items-start gap-2"><CatalogPriceListExport products={productos} disabled={!!busy || !!editing || fetching || !!loadError} onBusyChange={setBulkBusy} /><button type="button" disabled={!!busy} className={primary} onClick={() => edit()}><Plus size={18} aria-hidden="true" />Nueva referencia</button></div>} />
     <p className="text-sm text-text-secondary">Referencias para gestión de compra mediante mandato. La disponibilidad se confirma durante la cotización.</p>
+    <div className="flex flex-wrap gap-2">
+      <button type="button" className={primary} disabled={selectionDisabled || !visible.length}
+        onClick={() => setBulkPlansMode("all")}>Seleccionar todos los productos visibles ({visible.length})</button>
+      <button type="button" className={secondary} disabled={selectionDisabled || !visible.length}
+        onClick={() => setBulkPlansMode("choose")}>Editar planes y factores en lote</button>
+    </div>
     <LoopServiceTariffsEditor onRead={setTariffConfig} />
     {overrideError&&<p role="alert">{overrideError}</p>}
     <CatalogCashList products={productos} config={overrides?tariffConfig:null} overrides={overrides??{}}/>
@@ -243,8 +262,6 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
           <div className="flex flex-wrap items-end gap-2"><button type="button" className={secondary} aria-label="Invertir orden del catálogo" onClick={()=>setDescending(value=>!value)}>{sort==='cost'||sort==='installment12'?(descending?'Mayor a menor ↓':'Menor a mayor ↑'):(descending?'Z → A':'A → Z')}</button><button type="button" className={secondary} onClick={()=>{setSearch('');setBrandFilter('');setKindFilter('');setSort('name');setDescending(false);}}>Restablecer filtros</button></div>
           <p className="self-end text-xs text-text-secondary">Cuotas estimadas con el costo y los factores guardados. Los productos sin plan de 12 cuotas habilitado se muestran al final de ese orden.</p>
         </div>
-        <button type="button" className={secondary} disabled={selectionDisabled || !visible.length}
-          onClick={() => setBulkPlansOpen(true)}>Editar planes y factores en lote</button>
         <div data-testid="catalog-selection" className="flex min-w-0 flex-wrap items-center gap-3 rounded-xl border border-border-color bg-surface p-3">
           <label className="flex min-h-11 items-center gap-2 text-sm font-semibold"><input type="checkbox" className="size-5 shrink-0" disabled={selectionDisabled||!selectableVisible.length} checked={!!selectableVisible.length&&selectableVisible.every(p=>selected.includes(p.id))} onChange={e=>setSelectedIds(e.target.checked?selectableVisible.map(p=>p.id):selected.filter(id=>!selectableVisible.some(p=>p.id===id)))}/>Seleccionar visibles aptos (hasta 100)</label>
           <span role="status" className="text-sm">{selected.length} seleccionados</span>
@@ -258,13 +275,14 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
         <div role="list" aria-label="Productos del catálogo" className="space-y-2">{visibleRows.map(row => {
           const product=row.product,state=statuses[product.id],saved=createCatalogReferenceDraft(product);
           const plans=Object.entries(saved.planesActivos).filter(([,active])=>active).map(([n])=>n);
+          const priceDate = formatCatalogPriceDate(product.fechaActualizacionPrecio);
           return <article role="listitem" key={product.id} data-reference-row={product.id} className="grid min-w-0 grid-cols-[24px_minmax(0,1fr)] items-start gap-3 rounded-xl border border-border-color bg-surface p-3 sm:p-4 lg:grid-cols-[24px_minmax(180px,1.5fr)_minmax(100px,.6fr)_minmax(100px,.6fr)_minmax(220px,1fr)]">
             <input type="checkbox" className="mt-2 size-5 shrink-0 accent-brand-primary" aria-label={`Seleccionar ${product.nombre}`} title={canDelete(product)?'Seleccionar producto':state?.hasPublicProjection||product.publicado||product.activo?'Despublicá antes de seleccionar':product.stock?.length?'Tiene unidades registradas':'Verificando disponibilidad'} disabled={selectionDisabled||!canDelete(product)||(!selected.includes(product.id)&&selected.length>=100)} checked={selected.includes(product.id)} onChange={e=>setSelectedIds(previous=>e.target.checked?[...new Set([...previous,product.id])].slice(0,100):previous.filter(id=>id!==product.id))}/>
             <div className="flex min-w-0 items-start gap-3"><div className="size-14 shrink-0 rounded-lg bg-background-main p-1">{/* eslint-disable-next-line @next/next/no-img-element */}
               <img loading="lazy" onError={event=>{if(!event.currentTarget.src.endsWith('/logo-cuenta-hogar-oficial.png'))event.currentTarget.src='/logo-cuenta-hogar-oficial.png';}} src={saved.imagenUrls[0]||'/logo-cuenta-hogar-oficial.png'} alt="" className="h-full w-full object-contain" /></div>
               <div className="min-w-0"><h3 className="break-words text-sm font-bold text-brand-primary">{product.nombre}</h3><p data-product-classification className="mt-1 break-words text-xs text-text-secondary">{row.brand||'Sin marca'} · {row.kind||'Sin clasificar'}</p><p data-publication-status className="mt-1 text-xs font-semibold text-text-secondary">{catalogPublicationLabel(state)}</p><p className="mt-1 text-xs text-text-secondary">Categoría de servicios: {saved.categoriaLogistica||'Sin asignar'} · Planes: {plans.join(', ')||'Ninguno habilitado'}</p></div>
             </div>
-            <div className="col-start-2 grid min-w-0 grid-cols-2 gap-3 lg:contents"><dl className="min-w-0 text-sm"><dt className="text-xs text-text-secondary">Costo producto · Admin</dt><dd data-catalog-cost className="mt-1 break-words font-semibold tabular-nums">{row.cost===null?'Sin configurar':money(row.cost)}</dd><dt className="mt-2 text-xs text-text-secondary">Proveedor</dt><dd className="break-words text-xs">{saved.proveedor||'Sin registrar'}</dd></dl>
+            <div className="col-start-2 grid min-w-0 grid-cols-2 gap-3 lg:contents"><dl className="min-w-0 text-sm"><dt className="text-xs text-text-secondary">Costo producto · Admin</dt><dd data-catalog-cost className="mt-1 break-words font-semibold tabular-nums">{row.cost===null?'Sin configurar':money(row.cost)}</dd><dd className="mt-1 text-xs text-text-secondary">Última actualización de precio: {priceDate ?? "Sin fecha registrada"}</dd><dt className="mt-2 text-xs text-text-secondary">Proveedor</dt><dd className="break-words text-xs">{saved.proveedor||'Sin registrar'}</dd></dl>
             <div className="min-w-0 text-sm"><p className="text-xs text-text-secondary">Cuota estimada × 12</p><p data-catalog-installment12 className="mt-1 break-words font-bold tabular-nums text-brand-primary">{row.installment12===null?'No disponible':money(row.installment12)}</p>{row.installment12===null&&<p className="mt-1 text-xs text-text-secondary">{saved.planesActivos[12]?'Revisá costo y factor':'Plan no habilitado'}</p>}</div></div>
             <div className="col-start-2 min-w-0 lg:col-start-auto"><div className="flex flex-wrap gap-2"><button type="button" className={secondary} disabled={!!busy} onClick={()=>edit(product)}><Pencil size={15} aria-hidden="true"/>Editar</button><button type="button" className={secondary} disabled={!!busy} onClick={()=>void openPreview(product.id)}><Eye size={15} aria-hidden="true"/>{publicationPreviewLabel(state)}</button>
               {state?.hasPublicProjection&&<button type="button" className={secondary} disabled={!!busy} onClick={()=>setConfirm({kind:'unpublish',product})}>Despublicar</button>}
@@ -274,7 +292,7 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
         })}</div>
       </section>
     </div>
-    {bulkPlansOpen && <CatalogBulkPlanEditor products={visible} onRefresh={onRefresh} onClose={() => setBulkPlansOpen(false)} />}
+    {bulkPlansMode && <CatalogBulkPlanEditor products={visible} selectAll={bulkPlansMode === "all"} onRefresh={onRefresh} onClose={() => setBulkPlansMode(null)} />}
     {editing && <CatalogDialog
       title={editing.id ? "Editar referencia" : "Nueva referencia"}
       closeLabel="Cerrar editor"

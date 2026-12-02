@@ -16,14 +16,15 @@ const batchSize = 100;
 type PlanFilter = "all" | "enabled" | "disabled";
 type PlanAction = "keep" | "enable" | "disable";
 
-export function CatalogBulkPlanEditor({ products, onRefresh, onClose }: {
+export function CatalogBulkPlanEditor({ products, selectAll, onRefresh, onClose }: {
   products: Producto[];
+  selectAll: boolean;
   onRefresh: () => Promise<void>;
   onClose: () => void;
 }) {
   const [filterTerm, setFilterTerm] = useState(8);
   const [filter, setFilter] = useState<PlanFilter>("all");
-  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [selected, setSelected] = useState(() => new Set(selectAll ? products.map(product => product.id) : []));
   const [terms, setTerms] = useState<number[]>([]);
   const [action, setAction] = useState<PlanAction>("keep");
   const [factorText, setFactorText] = useState("");
