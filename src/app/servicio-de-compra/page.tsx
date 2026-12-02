@@ -1,6 +1,7 @@
 import "../public-site.css";
 import { Metadata } from "next";
 import PublicCatalog from "@/components/PublicCatalog";
+import { catalogPreview } from "@/lib/publicSiteMetadata";
 
 export const metadata: Metadata = {
   title: { absolute: "Servicio de Compra | Cuenta Hogar" },
@@ -12,9 +13,7 @@ export const metadata: Metadata = {
     "plan de cuotas cuenta hogar",
     "recepcion en caba y envio al interior"
   ],
-  alternates: {
-    canonical: "https://cuenta-hogar.web.app/servicio-de-compra"
-  }
+  ...catalogPreview(),
 };
 
 export default function ServicioDeCompraPage() {

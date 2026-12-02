@@ -5,8 +5,15 @@ import {notFound} from 'next/navigation';
 import {CatalogOffer} from '@/components/CatalogOffer';
 import {admin} from '@/lib/firebaseAdmin';
 import {readPublicCatalogReference} from '@/lib/publicCatalogReader';
+import {catalogPreview} from '@/lib/publicSiteMetadata';
 
 export const dynamic='force-dynamic';
+
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  return catalogPreview(`/servicio-de-compra/${encodeURIComponent(id)}`);
+}
+
 export default async function ProductOfferPage({params}:{params:Promise<{id:string}>}){
  const {id}=await params;
  const product=await readPublicCatalogReference(admin.firestore(),id,true);
