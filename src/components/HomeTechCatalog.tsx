@@ -293,12 +293,18 @@ export default function HomeTechCatalog() {
             <h2>Dos marcas. Una misma forma de acompañarte.</h2>
             <div className="public-cards">
               <article className="public-card public-stack">
-                <h3>CUENTA HOGAR</h3>
+                <h3 className="sr-only">Cuenta Hogar</h3>
+                <div className="public-brand-logo">
+                  <Image src="/logo-cuenta-hogar-dos-marcas.png" alt="" width={2000} height={2000} />
+                </div>
                 <p className="public-copy">Soluciones destinadas a las personas y las familias.</p>
                 <p><strong>Tu hogar cuenta con nosotros.</strong></p>
               </article>
               <article className="public-card public-stack">
-                <h3>CUENTA NEGOCIO</h3>
+                <h3 className="sr-only">Cuenta Negocio</h3>
+                <div className="public-brand-logo">
+                  <Image src="/logo-cuenta-negocio-dos-marcas.png" alt="" width={2000} height={2000} />
+                </div>
                 <p className="public-copy">Soluciones destinadas a comerciantes, profesionales y emprendedores.</p>
                 <p><strong>Tu negocio cuenta con nosotros.</strong></p>
                 <a className="public-link justify-self-start" href="https://www.cuentanegocio.com.ar/">Conocé Cuenta Negocio</a>
