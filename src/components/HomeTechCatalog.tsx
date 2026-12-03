@@ -110,10 +110,6 @@ export default function HomeTechCatalog() {
   return (
     <div>
       <Header />
-      <nav aria-label="Documentos y derechos del consumidor" className="flex flex-wrap justify-center gap-x-5 gap-y-1 bg-white px-3 py-2 text-xs font-semibold text-[#173E3B] underline">
-        <a href="/modelos/mandato-contado-c1.pdf">Modelo de mandato de contado (PDF)</a>
-        <a href="/arrepentimiento">Botón de arrepentimiento</a>
-      </nav>
       <main id="contenido" className="public-site public-landing">
         <section className="public-hero public-warm">
           <div className="public-container public-split">
