@@ -9,19 +9,24 @@ export class CatalogBrowser {
   private socket!: WebSocket;
   private chrome!: ChildProcess;
   private profile='';
+  private origin='http://localhost:3000';
   private sequence=0;
   private pending=new Map<number,{resolve:(value:Record<string,unknown>)=>void;reject:(error:Error)=>void;timer:ReturnType<typeof setTimeout>}>();
   readonly externalFirebase:string[]=[];
   readonly publishBodies:unknown[]=[];
   storageWrites=0;
-  static async open() {
+  static async open(options: {origin?:string;debugPort?:number} = {}) {
     const browser=new CatalogBrowser();
+    const origin=new URL(options.origin??browser.origin),debugPort=options.debugPort??9227;
+    assert.ok(origin.protocol==='http:'&&['localhost','127.0.0.1'].includes(origin.hostname)&&!origin.username&&!origin.password,'Local browser origin required');
+    assert.ok(Number.isInteger(debugPort)&&debugPort>0&&debugPort<=65535,'Valid CDP port required');
+    browser.origin=origin.origin;
     browser.profile=mkdtempSync(join(tmpdir(),'catalog-c3-browser-'));
-    browser.chrome=spawn(resolveChrome(),['--headless=new',`--user-data-dir=${browser.profile}`,'--remote-debugging-port=9227','--disable-gpu','--no-first-run','--no-default-browser-check',...(process.platform==='linux'&&process.getuid?.()===0?['--no-sandbox']:[]),'about:blank'],{stdio:'ignore'});
+    browser.chrome=spawn(resolveChrome(),['--headless=new',`--user-data-dir=${browser.profile}`,`--remote-debugging-port=${debugPort}`,'--disable-gpu','--no-first-run','--no-default-browser-check',...(process.platform==='linux'&&process.getuid?.()===0?['--no-sandbox']:[]),'about:blank'],{stdio:'ignore'});
     try {
     let target:{webSocketDebuggerUrl:string}|undefined;
     for(let i=0;i<300&&!target;i++) {
-      try { const list=await(await fetch('http://127.0.0.1:9227/json/list')).json() as {type:string;webSocketDebuggerUrl:string}[]; target=list.find(item=>item.type==='page'); } catch { await browser.delay(200); }
+      try { const list=await(await fetch(`http://127.0.0.1:${debugPort}/json/list`)).json() as {type:string;webSocketDebuggerUrl:string}[]; target=list.find(item=>item.type==='page'); } catch { await browser.delay(200); }
     }
     assert.ok(target,'Chrome CDP target');
     browser.socket=new WebSocket(target.webSocketDebuggerUrl);
@@ -59,7 +64,7 @@ export class CatalogBrowser {
     throw new Error('DOM_NOT_READY');
   }
   async until(expression:string,label:string){const deadline=Date.now()+45000;while(Date.now()<deadline){if(await this.evaluate(expression))return;await this.delay(150);}throw new Error(`TIMEOUT ${label}`);}
-  async navigate(path:string){const result=await this.command('Page.navigate',{url:`http://localhost:3000${path}`});assert.ok(!result.errorText);await this.until("document.readyState!=='loading'&&!!document.body",`navigate ${path}`);}
+  async navigate(path:string){const result=await this.command('Page.navigate',{url:`${this.origin}${path}`});assert.ok(!result.errorText);await this.until("document.readyState!=='loading'&&!!document.body",`navigate ${path}`);}
   async click(selector:string){assert.ok(await this.evaluate(`(()=>{const element=document.querySelector(${JSON.stringify(selector)});if(!element||element.disabled)return false;element.scrollIntoView({block:'center'});element.click();return true;})()`),selector);}
   async clickText(text:string,scope='document'){assert.ok(await this.evaluate(`(()=>{const button=[...${scope}.querySelectorAll('button')].find(item=>item.textContent.trim()===${JSON.stringify(text)}&&item.getClientRects().length>0);if(!button||button.disabled)return false;button.scrollIntoView({block:'center'});button.click();return true;})()`),text);}
   async change(selector:string,value:string){await this.evaluate(`(()=>{const element=document.querySelector(${JSON.stringify(selector)});if(!element)throw Error('Missing input');const proto=element.tagName==='TEXTAREA'?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,'value').set.call(element,${JSON.stringify(value)});element.dispatchEvent(new Event('input',{bubbles:true}));})()`);}

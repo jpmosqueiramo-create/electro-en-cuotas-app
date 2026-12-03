@@ -76,12 +76,14 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
   const [files, setFiles] = useState<File[]>([]);
   const [search, setSearch] = useState("");
   const [brandFilter,setBrandFilter]=useState(''),[kindFilter,setKindFilter]=useState('');
+  const [supplierFilter,setSupplierFilter]=useState('');
   const [sort,setSort]=useState<CatalogSort>('name'),[descending,setDescending]=useState(false);
   const listRows=useMemo(()=>catalogListRows(productos),[productos]);
   const brands=useMemo(()=>catalogFilterOptions(listRows,'brand'),[listRows]);
   const kinds=useMemo(()=>catalogFilterOptions(listRows,'kind'),[listRows]);
   const [publishPlanIds, setPublishPlanIds] = useState<string[] | null>(null);
   const [bulkPlansMode, setBulkPlansMode] = useState<"choose" | "all" | null>(null);
+  const suppliers=useMemo(()=>catalogFilterOptions(listRows,'supplier'),[listRows]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [deletePreview, setDeletePreview] = useState<{rows:{id:string;name:string}[];digest:string}|null>(null);
   const deleteFlight = useRef(false);
@@ -231,7 +233,7 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
   const selected = selectedIds.filter(id=>productos.some(p=>p.id===id));
   const selectionDisabled = !!busy || !!editing || fetching || !!loadError;
   const canDelete = (p:Producto) => !!statuses[p.id] && !statuses[p.id].hasPublicProjection && p.publicado!==true && p.activo!==true && (!p.stock || (Array.isArray(p.stock)&&p.stock.length===0));
-  const visibleRows = filterSortCatalog(listRows,{search,brand:brandFilter,kind:kindFilter,sort,descending});
+  const visibleRows = filterSortCatalog(listRows,{search,brand:brandFilter,kind:kindFilter,supplier:supplierFilter,sort,descending});
   const visible = visibleRows.map(row=>row.product);
   const selectableVisible = visible.filter(canDelete).slice(0,100);
   const feedback = <>
@@ -262,8 +264,9 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
           <Field label="Buscar referencia"><input type="search" className={input} value={search} onChange={e => setSearch(e.target.value)} placeholder="Nombre, marca, tipo o SKU" /></Field>
           <Field label="Tipo de producto"><select className={input} value={kindFilter} onChange={e=>setKindFilter(e.target.value)}><option value="">Todos los tipos</option><option value="missing">Sin clasificar</option>{kinds.map(value=><option key={value} value={JSON.stringify(value)}>{value}</option>)}</select></Field>
           <Field label="Marca"><select className={input} value={brandFilter} onChange={e=>setBrandFilter(e.target.value)}><option value="">Todas las marcas</option><option value="missing">Sin marca</option>{brands.map(value=><option key={value} value={JSON.stringify(value)}>{value}</option>)}</select></Field>
+          <Field label="Proveedor"><select className={input} value={supplierFilter} onChange={e=>setSupplierFilter(e.target.value)}><option value="">Todos los proveedores</option><option value="missing">Sin proveedor</option>{suppliers.map(value=><option key={value} value={JSON.stringify(value)}>{value}</option>)}</select></Field>
           <Field label="Ordenar por"><select className={input} value={sort} onChange={e=>setSort(e.target.value as CatalogSort)}><option value="name">Nombre</option><option value="brand">Marca</option><option value="kind">Tipo de producto</option><option value="cost">Costo del producto</option><option value="installment12">Valor de la cuota en 12 pagos</option></select></Field>
-          <div className="flex flex-wrap items-end gap-2"><button type="button" className={secondary} aria-label="Invertir orden del catálogo" onClick={()=>setDescending(value=>!value)}>{sort==='cost'||sort==='installment12'?(descending?'Mayor a menor ↓':'Menor a mayor ↑'):(descending?'Z → A':'A → Z')}</button><button type="button" className={secondary} onClick={()=>{setSearch('');setBrandFilter('');setKindFilter('');setSort('name');setDescending(false);}}>Restablecer filtros</button></div>
+          <div className="flex flex-wrap items-end gap-2"><button type="button" className={secondary} aria-label="Invertir orden del catálogo" onClick={()=>setDescending(value=>!value)}>{sort==='cost'||sort==='installment12'?(descending?'Mayor a menor ↓':'Menor a mayor ↑'):(descending?'Z → A':'A → Z')}</button><button type="button" className={secondary} onClick={()=>{setSearch('');setBrandFilter('');setKindFilter('');setSupplierFilter('');setSort('name');setDescending(false);}}>Restablecer filtros</button></div>
           <p className="self-end text-xs text-text-secondary">Cuotas estimadas con el costo y los factores guardados. Los productos sin plan de 12 cuotas habilitado se muestran al final de ese orden.</p>
         </div>
         <div data-testid="catalog-selection" className="flex min-w-0 flex-wrap items-center gap-3 rounded-xl border border-border-color bg-surface p-3">
@@ -275,7 +278,7 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
         </div>
         {loadError && <div role="alert" className="rounded-xl border border-border-color bg-surface p-4 text-sm"><p>{loadError}</p><button type="button" className={`${secondary} mt-3`} onClick={() => void onRefresh()}>Reintentar carga</button></div>}
         {fetching && <p role="status" className="p-4 text-sm text-text-secondary">Cargando referencias…</p>}
-        {!fetching && !loadError && !visible.length && <div className="rounded-2xl border border-border-color bg-surface p-6"><p className="font-heading font-semibold text-brand-primary">{search ? "No hay coincidencias" : "Tu catálogo de referencias empieza acá"}</p><p className="mt-2 text-sm text-text-secondary">{search ? "Probá con otro nombre." : "Creá una ficha privada, configurá sus planes y publicala cuando esté lista."}</p></div>}
+        {!fetching && !loadError && !visible.length && <div className="rounded-2xl border border-border-color bg-surface p-6"><p className="font-heading font-semibold text-brand-primary">{search || brandFilter || kindFilter || supplierFilter ? "No hay coincidencias" : "Tu catálogo de referencias empieza acá"}</p><p className="mt-2 text-sm text-text-secondary">{search || brandFilter || kindFilter || supplierFilter ? "Probá con otro nombre o restablecé los filtros." : "Creá una ficha privada, configurá sus planes y publicala cuando esté lista."}</p></div>}
         <div role="list" aria-label="Productos del catálogo" className="space-y-2">{visibleRows.map(row => {
           const product=row.product,state=statuses[product.id],saved=createCatalogReferenceDraft(product);
           const plans=Object.entries(saved.planesActivos).filter(([,active])=>active).map(([n])=>n);
