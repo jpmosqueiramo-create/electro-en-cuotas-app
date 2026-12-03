@@ -9,7 +9,7 @@ import { observePublicCatalogNetwork } from "./helpers/publicCatalogNetwork";
 export async function testPublicCatalogBrowser(){
   const db=admin.firestore();const password="C4DemoOnly123!";
   for(const email of ["c4-client@example.test","c4-seller@example.test"]){try{await admin.auth().createUser({email,password,emailVerified:true});}catch(error){if((error as {code?:string}).code!=="auth/email-already-exists")throw error;}}
-  const ids=Array.from({length:8},(_,index)=>`c4-browser-${index}`);let publicWrites=0;
+  const ids=Array.from({length:10},(_,index)=>`c4-browser-${index}`);let publicWrites=0;
   for(const [index,id] of ids.entries()){
     const dto=publicFixture(id,`${index===0?"A Heladera":index===1?"B Sin doce":"C Referencia "+index} pública`);
     if(index===1)dto.planesPublicados=[{cuotas:3,cuotaEstimada:42190},{cuotas:18,cuotaEstimada:185090}];
@@ -24,18 +24,27 @@ export async function testPublicCatalogBrowser(){
   try{
     for(const [name,width,height] of [["desktop",1280,800],["mobile",390,844]] as const){
       await browser.command("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:width===390});
-      await navigate("/");await browser.until("document.querySelectorAll('[data-public-reference]').length===6","home references max6");
+      await navigate("/");await browser.until("document.querySelectorAll('[data-public-reference]').length===8","eight initial home references");
+      if(name==="desktop"){
+        const rowPositions=await browser.evaluate<number[]>("[...document.querySelectorAll('#catalogo-productos > article')].map(card=>card.offsetTop)");
+        assert.equal(new Set(rowPositions.slice(0,4)).size,1);
+        assert.equal(new Set(rowPositions.slice(4)).size,1);
+        assert.notEqual(rowPositions[0],rowPositions[4]);
+      }
+      await browser.clickText("Ver más");
+      await browser.until("document.querySelectorAll('#catalogo-productos > article').length===10","remaining home references");
+      assert.equal(await browser.evaluate("!document.querySelector('button[aria-controls=catalogo-productos]')"),true);
       const card=`document.querySelector('[data-public-reference="${ids[0]}"]')`,no12=`document.querySelector('[data-public-reference="${ids[1]}"]')`;
       assert.ok(await browser.evaluate(`${card}.textContent.includes('145.000')`));assert.ok(!(await browser.evaluate(`${no12}.textContent.includes('12 cuotas')`)));
       assert.equal(await browser.evaluate(`${no12}.querySelector('a[href^="/solicitar"]').getAttribute('href')`),`/solicitar?id=${ids[1]}`);
       await browser.evaluate(`${card}.scrollIntoView({block:'center'})`);await browser.overflow(`home ${name}`);await shot(`home-${name}`);
-      await navigate("/servicio-de-compra");await browser.until("document.querySelectorAll('[data-public-reference]').length===8","public catalog");
+      await navigate("/servicio-de-compra");await browser.until("document.querySelectorAll('[data-public-reference]').length===10","public catalog");
       await browser.evaluate(`${no12}.scrollIntoView({block:'center'})`);await shot(`sin-plan-12-${name}`);
       await browser.change('input[placeholder^="Buscar por"]',"Sin doce");await browser.until("document.querySelectorAll('[data-public-reference]').length===1","search name");
-      await browser.change('input[placeholder^="Buscar por"]',"planes publicados");await browser.until("document.querySelectorAll('[data-public-reference]').length===8","search description");
+      await browser.change('input[placeholder^="Buscar por"]',"planes publicados");await browser.until("document.querySelectorAll('[data-public-reference]').length===10","search description");
       await browser.change('input[placeholder^="Buscar por"]',"");await choose('select[aria-label="Filtrar por tipo de producto"]','Lavarropas');await browser.until("document.querySelectorAll('[data-public-reference]').length===2","filter by type");
       assert.ok(await browser.evaluate(card+" !== null"));
-      await choose('select[aria-label="Filtrar por tipo de producto"]',"");await browser.until("document.querySelectorAll('[data-public-reference]').length===8","restore catalog");
+      await choose('select[aria-label="Filtrar por tipo de producto"]',"");await browser.until("document.querySelectorAll('[data-public-reference]').length===10","restore catalog");
       if(name==="mobile") assert.ok(await browser.evaluate("document.querySelectorAll('[data-public-reference]')[0].offsetTop===document.querySelectorAll('[data-public-reference]')[1].offsetTop"));
       await browser.evaluate(`${card}.scrollIntoView({block:'center'})`);await browser.overflow(`catalog ${name}`);await shot(`catalogo-${name}`);
       await navigate('/servicio-de-compra/'+ids[0]);
@@ -52,7 +61,7 @@ export async function testPublicCatalogBrowser(){
       await navigate("/login");await browser.until("typeof window.__FIREBASE_SIGN_IN__==='function'","seller login");await browser.evaluate(`window.__FIREBASE_SIGN_IN__('c4-seller@example.test',${JSON.stringify(password)}).then(()=>true)`);
       await browser.evaluate("localStorage.setItem('userRole','afiliado')");await navigate("/afiliado");await browser.until("[...document.querySelectorAll('button')].some(b=>b.textContent.includes('Carga de Solicitudes'))","seller tabs");
       await browser.evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Carga de Solicitudes')).click()");
-      await browser.until("document.querySelector('select[aria-label=\"Referencia pública\"]')?.options.length===9","seller isolated public catalog");
+      await browser.until("document.querySelector('select[aria-label=\"Referencia pública\"]')?.options.length===11","seller isolated public catalog");
       await choose('select[aria-label="Referencia pública"]',ids[1]);await browser.until("document.querySelectorAll('[data-public-plan]').length===2","seller dynamic plans");assert.equal(await browser.evaluate("document.querySelectorAll('[data-public-plan=\"12\"]').length"),0);
       await browser.click('[data-public-plan="18"]');await browser.evaluate("document.querySelector('[data-public-plan]').scrollIntoView({block:'center'})");await browser.overflow(`affiliate ${name}`);await shot(`afiliado-${name}`);
       await browser.evaluate("(async()=>{localStorage.clear();await window.__FIREBASE_AUTH__.signOut();return true;})()");

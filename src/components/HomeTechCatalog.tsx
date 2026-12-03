@@ -15,10 +15,14 @@ import Link from "next/link";
 import { fetchPublicCatalog } from "@/lib/publicCatalogClient";
 import type { PublicOfferReference as CatalogReferencePublic } from "@/lib/catalogOfferProjection";
 import Image from "next/image";
+import { ChevronDown } from "lucide-react";
+
+const HOME_CATALOG_BATCH_SIZE = 8;
 
 export default function HomeTechCatalog() {
   const [homeCatalogVisible, setHomeCatalogVisible] = useState(false);
   const [productos, setProductos] = useState<CatalogReferencePublic[]>([]);
+  const [visibleProductCount, setVisibleProductCount] = useState(HOME_CATALOG_BATCH_SIZE);
   const [loading, setLoading] = useState(true);
   const [catalogError, setCatalogError] = useState("");
 
@@ -209,8 +213,8 @@ export default function HomeTechCatalog() {
               {catalogError ? <p role="alert">{catalogError}</p> : loading ? (
                 <p role="status">Cargando catálogo…</p>
               ) : productos.length ? (
-                <div className="catalog-product-grid">
-                  {productos.slice(0, 6).map(prod => {
+                <div id="catalogo-productos" className="catalog-product-grid">
+                  {productos.slice(0, visibleProductCount).map(prod => {
                     return (
                       <article key={prod.referenciaId} data-public-reference={prod.referenciaId} className="public-product">
                         <Image src={prod.imagenUrls[0] || "/logo-cuenta-hogar-oficial.png"} alt={prod.nombre}
@@ -233,6 +237,21 @@ export default function HomeTechCatalog() {
                   })}
                 </div>
               ) : <h3 role="status">Catálogo en actualización</h3>}
+              {!loading && !catalogError && productos.length > 0 && (
+                <p className="sr-only" role="status">
+                  Mostrando {Math.min(visibleProductCount, productos.length)} de {productos.length} productos.
+                </p>
+              )}
+              {visibleProductCount < productos.length && (
+                <button
+                  type="button"
+                  className="public-button public-catalog-more"
+                  aria-controls="catalogo-productos"
+                  onClick={() => setVisibleProductCount(count => count + HOME_CATALOG_BATCH_SIZE)}
+                >
+                  Ver más <ChevronDown size={18} aria-hidden="true" />
+                </button>
+              )}
               <p className="public-note">* Los importes son orientativos y están sujetos a cotización y condiciones contractuales. El plan contempla el reintegro del capital utilizado para la compra y los servicios asociados que correspondan.</p>
               <Link className="public-link justify-self-start" href="/servicio-de-compra#productos">Ver y filtrar todos los productos</Link>
               <a className="public-link justify-self-start" href="#contacto">Consultar por otro producto</a>
