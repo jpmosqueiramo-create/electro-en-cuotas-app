@@ -1,12 +1,14 @@
 "use client";
 
+import { catalogProductType } from "@/lib/catalogProductType";
+import {CatalogOffer} from "./CatalogOffer";
 import { useEffect, useState, useRef } from "react";
 import { createPublicSolicitudSender } from "@/lib/publicSolicitudClient";
 import { db } from "@/lib/firebase";
 import { collection, addDoc, serverTimestamp } from "firebase/firestore";
 import Link from "next/link";
 import { fetchPublicCatalog } from "@/lib/publicCatalogClient";
-import type { CatalogReferencePublic } from "@/lib/catalogReference";
+import type { PublicOfferReference as CatalogReferencePublic } from "@/lib/catalogOfferProjection";
 import Header from "@/components/Header";
 import PublicConsultationForm from "@/components/PublicConsultationForm";
 import Footer from "@/components/Footer";
@@ -27,14 +29,6 @@ import {
 
 
 
-function WhatsAppIcon({ className = "w-5 h-5" }: { className?: string }) {
-  return (
-    <svg className={className} fill="currentColor" viewBox="0 0 24 24">
-      <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.501-.669-.51l-.57-.01c-.198 0-.52.074-.792.372s-1.04 1.016-1.04 2.479 1.065 2.876 1.213 3.074c.149.198 2.095 3.2 5.076 4.487.709.306 1.263.489 1.694.626.712.226 1.36.194 1.872.118.571-.085 1.758-.719 2.006-1.413.248-.695.248-1.29.173-1.414-.074-.124-.272-.198-.57-.347m-5.421 7.419c-1.776 0-3.517-.476-5.044-1.377l-.362-.215-3.744.982.999-3.648-.236-.375c-.991-1.574-1.513-3.612-1.513-5.696 0-5.836 4.75-10.587 10.587-10.587 2.828 0 5.486 1.1 7.485 3.101 1.999 2 3.098 4.658 3.097 7.487 0 5.837-4.75 10.588-10.587 10.588m0-20.709c-6.726 0-12.2 5.474-12.2 12.2 0 2.147.56 4.246 1.624 6.091l-1.724 6.295 6.442-1.69c1.782.971 3.792 1.485 5.858 1.485 6.726 0 12.2-5.474 12.2-12.2 0-3.26-1.27-6.324-3.578-8.631-2.308-2.307-5.37-3.576-8.622-3.576" />
-    </svg>
-  );
-}
-
 export default function PublicCatalog() {
   const [productos, setProductos] = useState<CatalogReferencePublic[]>([]);
   const [galleryImages, setGalleryImages] = useState<Record<string, string>>({});
@@ -44,7 +38,7 @@ export default function PublicCatalog() {
 
   // Filtros de búsqueda
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedCuotas, setSelectedCuotas] = useState<number | "all">("all");
+  const [selectedType, setSelectedType] = useState("");
 
   // Quick Form State (#contacto)
   const [qfNombre, setQfNombre] = useState("");
@@ -113,10 +107,6 @@ export default function PublicCatalog() {
   }, []);
 
 
-  const formatPrice = (price: number) => {
-    return new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 0 }).format(price);
-  };
-
   const handleQuickFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (qfSubmitting) return;
@@ -158,14 +148,12 @@ export default function PublicCatalog() {
   };
 
   // Filtrado de catálogo
+  const tipos = Array.from(new Set(productos.map(catalogProductType))).sort((a, b) => a.localeCompare(b, "es"));
   const productosFiltrados = productos.filter(p => {
     const queryLower = searchQuery.toLowerCase().trim();
     const matchNombre = !queryLower || p.nombre.toLowerCase().includes(queryLower) || (p.descripcion && p.descripcion.toLowerCase().includes(queryLower));
 
-    if (!matchNombre) return false;
-    if (selectedCuotas === "all") return true;
-
-    return p.planesPublicados.some(plan => plan.cuotas === selectedCuotas);
+    return matchNombre && (!selectedType || catalogProductType(p) === selectedType);
   });
 
   return (
@@ -346,7 +334,7 @@ export default function PublicCatalog() {
       </section>
 
       {/* 4. OPCIONES DE COMPRA / CATALOG GRID */}
-      {catalogVisible && <section data-testid="service-public-catalog" className="public-section">
+      {catalogVisible && <section id="productos" data-testid="service-public-catalog" className="public-section">
         <div className="public-container space-y-8">
 
           <div className="text-center space-y-3 max-w-2xl mx-auto">
@@ -357,7 +345,7 @@ export default function PublicCatalog() {
               Opciones de Compra Orientativas
             </h2>
             <p className="text-[var(--public-muted)] text-sm font-sans">
-              Explorá algunos modelos frecuentes con planes de cuotas sugeridos. También podés solicitar cualquier otro equipo que no figure en la lista.
+              Explorá los modelos y consultá sus condiciones de contratación. También podés solicitar cualquier otro equipo que no figure en la lista.
             </p>
           </div>
 
@@ -379,12 +367,13 @@ export default function PublicCatalog() {
               <div className="sm:col-span-4 flex items-center gap-2">
                 <Filter className="w-4 h-4 text-[var(--public-ink)] shrink-0" />
                 <select
-                  value={selectedCuotas}
-                  onChange={(e) => setSelectedCuotas(e.target.value === "all" ? "all" : Number(e.target.value))}
+                  aria-label="Filtrar por tipo de producto"
+                  value={selectedType}
+                  onChange={event => setSelectedType(event.target.value)}
                   className="w-full bg-[var(--public-warm)] border border-[var(--public-control-border)] text-[var(--public-ink)] text-[.875rem] rounded-md p-3 outline-none font-medium cursor-pointer"
                 >
-                  <option value="all">Todos los planes</option>
-                  {Array.from({ length: 18 }, (_, index) => index + 1).map(cuotas => <option key={cuotas} value={cuotas}>Ver plan {cuotas} cuotas</option>)}
+                  <option value="">Todos los tipos de producto</option>
+                  {tipos.map(tipo => <option key={tipo} value={tipo}>{tipo}</option>)}
                 </select>
               </div>
 
@@ -408,15 +397,14 @@ export default function PublicCatalog() {
               </a>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+            <div className="catalog-product-grid">
               {productosFiltrados.map((prod) => {
-                const plan12 = prod.planesPublicados.find(p => p.cuotas === 12);
 
                 return (
                   <div data-public-reference={prod.referenciaId} key={prod.referenciaId} className="bg-[var(--public-warm)] border border-[var(--public-line)] rounded-md overflow-hidden hover:border-[var(--public-line)] flex flex-col justify-between group">
 
                     <div>
-                      <div className="relative aspect-4/3 bg-[var(--public-warm)] overflow-hidden flex items-center justify-center p-4">
+                      <div className="relative aspect-3/2 bg-[var(--public-warm)] overflow-hidden flex items-center justify-center p-4">
                         <img
                           src={galleryImages[prod.referenciaId] || prod.imagenUrls[0] || "/logo-cuenta-hogar-oficial.png"}
                           alt={prod.nombre}
@@ -426,44 +414,19 @@ export default function PublicCatalog() {
                       </div>
 
                       {prod.imagenUrls.length > 1 && <div className="flex flex-wrap gap-2 px-4 pt-3">{prod.imagenUrls.map((url, index) => <button type="button" key={index} aria-label={`Imagen ${index + 1} de ${prod.nombre}`} onClick={() => setGalleryImages(value => ({ ...value, [prod.referenciaId]: url }))} className="min-h-11 min-w-11 rounded border border-[var(--public-line)] p-1"><img src={url} alt="" className="h-9 w-9 object-contain" /></button>)}</div>}
-                      <div className="p-6 space-y-4">
+                      <div className="p-2 sm:p-3 space-y-2">
                         <h3 className="text-base font-bold text-[var(--public-ink)] leading-snug">
-                          {prod.nombre}
+                          <Link href={`/servicio-de-compra/${encodeURIComponent(prod.referenciaId)}`}>{prod.nombre}</Link>
                         </h3>
 
+
+                        <CatalogOffer name={prod.nombre} id={prod.referenciaId} publishedPlans={prod.planesPublicados} {...prod.offer}/>
                         {prod.descripcion && (
                           <details className="public-details"><summary>Características</summary><p>{prod.descripcion}</p></details>
                         )}
 
-                        <div className="bg-[var(--public-warm)] border border-[var(--public-line)] p-4 rounded-md space-y-1.5">
-                          <span className="text-[.875rem] font-bold text-[var(--public-ink)] block">
-                            Plan de cuotas orientativo
-                          </span>
-                          {plan12 ? (
-                            <div className="flex flex-wrap items-baseline gap-x-2 justify-between">
-                              <span className="text-[.875rem] font-bold text-[var(--public-ink)]">12 cuotas estimadas de</span>
-                              <span className="text-base font-semibold text-[var(--public-ink)]">
-                                {formatPrice(plan12.cuotaEstimada)}
-                              </span>
-                            </div>
-                          ) : (
-                            <div className="text-[.875rem] font-bold text-[var(--public-ink)]">
-                              Consultá los planes disponibles
-                            </div>
-                          )}
-                        </div>
                       </div>
-                    </div>
 
-                    <div className="p-6 pt-0">
-                      <a
-                        href={`/solicitar?id=${encodeURIComponent(prod.referenciaId)}${plan12 ? "&cuotas=12" : ""}`}
-
-                        className="w-full inline-flex items-center justify-center gap-2 bg-[var(--public-yellow)] hover:bg-[#f2c300] text-[var(--public-black)] font-semibold text-[.875rem] py-3 rounded-md"
-                      >
-                        <WhatsAppIcon className="w-4 h-4 text-[var(--public-ink)]" />
-                        <span>Solicitar gestión de compra</span>
-                      </a>
                     </div>
 
                   </div>
@@ -642,7 +605,7 @@ export default function PublicCatalog() {
               },
               {
                 q: "¿Quién se hace cargo de la garantía?",
-                a: "En productos nuevos, la garantía corresponde al vendedor del producto. Cuenta Hogar puede facilitar el traslado hasta el servicio técnico oficial correspondiente. En productos usados no existe garantía salvo que haya sido expresamente documentada en la operación."
+                a: "Los bienes alcanzados por la garantía legal conservan esa protección, incluidos los usados. Podés consultar las condiciones de garantía y los canales de reclamo en los términos de contratación. La asistencia logística técnica del mandato tiene el alcance indicado en cada modalidad."
               },
               {
                 q: "¿Qué incluye el acompañamiento técnico de Cuenta Hogar?",

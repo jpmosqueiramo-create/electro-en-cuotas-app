@@ -5,6 +5,7 @@ import {admin} from '../src/lib/firebaseAdmin';
 import {historicalSalesCommand,historicalSaleDetail,historicalSalesCollection,listHistoricalSales} from '../src/lib/historicalSalesServer';
 import {historicalMonthlySchedule} from '../src/lib/historicalSales';
 import {historicalFixture} from './testHistoricalSales';
+import {productionRuntimeForEmulator} from '../src/lib/productionV2/runtime';
 import {GET,POST} from '../src/app/api/admin/ventas-anteriores/route';
 async function main(){
  const db=admin.firestore(),id='old-sale-'+randomUUID(),actor='synthetic-admin';
@@ -27,6 +28,23 @@ async function main(){
  const batch=db.batch();for(let i=0;i<101;i++){const clone=structuredClone(d);const {summary:_,payments:__,nextPaymentCursor:___,...sale}=clone;void _;void __;void ___;sale.id='page-'+String(i).padStart(3,'0');batch.create(db.collection(historicalSalesCollection).doc(sale.id),sale);}await batch.commit();const page=await listHistoricalSales(db,null);assert.equal(page.items.length,100);assert.ok(page.nextCursor);assert.equal((await listHistoricalSales(db,page.nextCursor)).items.length,2);
  const owner=await admin.auth().getUserByEmail(process.env.NEXT_PUBLIC_ADMIN_EMAIL!);await admin.auth().updateUser(owner.uid,{emailVerified:false});assert.equal((await GET(new Request(path,{headers}))).status,403);await admin.auth().updateUser(owner.uid,{emailVerified:true});
  const many=historicalFixture();many.saleDate='2020-01-01';many.installments=historicalMonthlySchedule('2020-02-01',61,100).map(q=>({...q,paidCents:100,paidOn:'2025-03-01'}));const historyId='many-payments';await historicalSalesCommand(db,{saleId:historyId,commandId:'many',expectedRevision:0,action:'CREATE',data:many},actor);const first=await historicalSaleDetail(db,historyId,null);assert.equal(first!.payments.length,50);assert.ok(first!.nextPaymentCursor);const next=await historicalSaleDetail(db,historyId,first!.nextPaymentCursor);assert.equal(next!.payments.length,11);assert.equal(new Set([...first!.payments,...next!.payments].map(p=>p.id)).size,61);assert.ok(first!.lastPaidOnByInstallment.every(day=>day==='2025-03-01'));
+ const vendorId='historical-affiliate';
+ await db.collection('vendedores').doc(vendorId).set({activo:true,nombre:'Vendedor de prueba',email:'historical-affiliate@example.test'});
+ await db.collection('vendedores_configuraciones_comision').doc('historical-rate').set({id:'historical-rate',vendedorAfiliadoId:vendorId,porcentajeComisionBasisPoints:725,vigenteDesde:'2020-01-01T00:00:00.000Z'});
+ productionRuntimeForEmulator(db,admin.auth(),[],[owner.uid]);
+ const ledger=db.collection('ledger_comisiones_movimientos');
+ assert.equal((await ledger.get()).size,0,'historical payments never generate automatic commissions');
+ const commission={saleId:historyId,commandId:'commission-1',expectedRevision:1,action:'COMMISSION',data:{installmentNumber:1,vendorId}};
+ const issued=await Promise.all([1,2].map(()=>POST(new Request(path,{method:'POST',headers,body:JSON.stringify(commission)}))));
+ assert.deepEqual(issued.map(response=>response.status),[200,200]);
+ assert.deepEqual(await issued[0].json(),await issued[1].json());
+ const historicalWithCommission=(await historicalSaleDetail(db,historyId,null))!;
+ assert.equal(historicalWithCommission.vendorId,vendorId);
+ assert.equal(historicalWithCommission.commissionByInstallment?.[1].amountCents,7);
+ assert.equal((await ledger.get()).size,1);
+ await assert.rejects(historicalSalesCommand(db,{...commission,commandId:'duplicate',expectedRevision:2},owner.uid),/ya tiene una comisión/);
+ await assert.rejects(historicalSalesCommand(db,{...commission,commandId:'other-vendor',expectedRevision:2,data:{installmentNumber:2,vendorId:'wrong-affiliate'}},owner.uid),/ya tiene un vendedor/);
+ await assert.rejects(historicalSalesCommand(db,{saleId:historyId,commandId:'reverse-commissioned',expectedRevision:2,action:'REVERSE',data:{paymentId:'initial_001',reason:'Corrección de prueba'}},owner.uid),/ya generó una comisión/);
  console.log('HISTORICAL_SALES_EMULATOR_IDEMPOTENCY_CONCURRENCY_OVERPAY_REVERSAL_DATES_ISOLATION_AUTH_RULES_PAGINATION=PASS');await admin.app().delete();
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});

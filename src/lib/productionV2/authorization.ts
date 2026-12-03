@@ -1,3 +1,5 @@
+import {editionBinding} from '../approvedDocumentEdition';
+import {v9PackageId} from '../productionV9Policy';
 import {loopAnnexFields} from './loopAnnexFields';
 import {validateContractCommercial} from '../contractCommercialPreparation';
 import { originalFormalFields, originalFormalParameters, usesClientPaymentAddress } from './originalBindings';
@@ -98,6 +100,7 @@ export async function approvedPackage(runtime: ProductionRuntime, tx: Transactio
     return { package: p, approval: a, approvalHash: contractValueHash(a) };
 }
 export function legalContext(p: FinalPackage, approvalId: string, formal: unknown, draft: ContractDraftV2) {
+    if(Boolean(editionBinding(draft).documentEdition)!==(p.id===v9PackageId))throw Error('DOCUMENT_EDITION_ORIGIN_INVALID');
     const f = exact(formal, ['contractIssueDate', 'contractIssuePlace', 'promissoryNoteIssueDate', 'promissoryNoteIssuePlace', ...(p.originalsPolicy ? originalFormalFields : []),...(p.templates.MANDATE.layout==='LOOP_CONSOLIDATED_V2'?['loopConformityEvidence']:[])]);
     calendarDate(f.contractIssueDate);
     calendarDate(f.promissoryNoteIssueDate);

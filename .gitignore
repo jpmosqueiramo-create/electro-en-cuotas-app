@@ -41,3 +41,6 @@ yarn-error.log*
 next-env.d.ts
 
 .npm-cache/
+
+# Lotes editoriales privados generados fuera del artefacto web
+/privado/catalogo-editorial/

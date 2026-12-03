@@ -1,8 +1,10 @@
+import { PublicAnalytics } from "@/components/PublicAnalytics";
 import type { Metadata } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
 import { AuthProvider } from "@/components/AuthProvider";
 import FloatingWhatsApp from "@/components/FloatingWhatsApp";
+import { publicSiteOrigin, publicSitePreview } from "@/lib/publicSiteMetadata";
 
 const manrope = localFont({
   src: "./fonts/manrope/Manrope[wght].ttf",
@@ -20,54 +22,33 @@ const sourceSans = localFont({
 
 export const metadata: Metadata = {
   icons: {
-    icon: "/logo-cuenta-hogar-oficial.png",
-    shortcut: "/logo-cuenta-hogar-oficial.png",
-    apple: "/logo-cuenta-hogar-oficial.png"
+    icon: { url: "/icono-cuenta-hogar.png", type: "image/png", sizes: "192x192" },
+    apple: { url: "/icono-cuenta-hogar.png", sizes: "192x192" },
   },
-  metadataBase: new URL("https://cuenta-hogar.web.app"),
+  metadataBase: new URL(publicSiteOrigin),
   title: {
     default: "Cuenta Hogar | Envíos Low Cost y Servicio de Compra",
     template: "%s | Cuenta Hogar"
   },
-  description: "Servicio de Envíos Low Cost desde Buenos Aires hacia el interior, recepción de compras en CABA (Caracas 1101), mandatos de compra y financiación propia en cuotas sin tarjeta.",
+  description: "Servicio de Envíos Low Cost desde Buenos Aires hacia el interior, recepción de compras en CABA (Caracas 1101), gestión de compras en nombre y por cuenta del cliente.",
   keywords: [
     "Envíos Low Cost CABA",
     "transporte propio buenos aires",
     "compras en once envio al interior",
     "mandato de compra caba",
     "electrodomesticos en cuotas sin tarjeta",
-    "financiacion propia interior",
+    "mandato de compra en el interior",
     "Cuenta Hogar",
     "Loop Gestión Integral SRL"
   ],
   authors: [{ name: "LOOP GESTIÓN INTEGRAL S.R.L." }],
   creator: "LOOP GESTIÓN INTEGRAL S.R.L.",
   publisher: "LOOP GESTIÓN INTEGRAL S.R.L.",
-  alternates: {
-    canonical: "https://cuenta-hogar.web.app"
-  },
-  openGraph: {
-    title: "Cuenta Hogar | Envíos Low Cost y Cuotas sin Tarjeta",
-    description: "Recepción de compras en CABA, transporte propio a localidades de cobertura y financiación propia a sola firma.",
-    url: "https://cuenta-hogar.web.app",
-    siteName: "Cuenta Hogar",
-    images: [
-      {
-        url: "https://www.cuentahogar.com.ar/logo-cuenta-hogar-oficial.png",
-        width: 800,
-        height: 600,
-        alt: "Cuenta Hogar Logo"
-      }
-    ],
-    locale: "es_AR",
-    type: "website"
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "Cuenta Hogar | Envíos Low Cost CABA al Interior",
-    description: "Recepción en CABA, transporte propio y financiación a sola firma.",
-    images: ["https://www.cuentahogar.com.ar/logo-cuenta-hogar-oficial.png"]
-  },
+  ...publicSitePreview(
+    "/",
+    "Cuenta Hogar | Envíos y servicio de compra",
+    "Recepción de compras en CABA, transporte al interior y gestión de compras por mandato.",
+  ),
   robots: {
     index: true,
     follow: true,
@@ -85,8 +66,8 @@ const jsonLd = {
   "@context": "https://schema.org",
   "@type": "LocalBusiness",
   "name": "Cuenta Hogar - Loop Gestión Integral S.R.L.",
-  "image": "https://www.cuentahogar.com.ar/logo-cuenta-hogar-oficial.png",
-  "url": "https://cuenta-hogar.web.app",
+  "image": `${publicSiteOrigin}/vista-previa-cuenta-hogar.png`,
+  "url": publicSiteOrigin,
   "telephone": "+5491125659686",
   "address": {
     "@type": "PostalAddress",
@@ -108,7 +89,7 @@ const jsonLd = {
     "closes": "20:00"
   },
   "priceRange": "$$",
-  "description": "Envíos Low Cost desde CABA al interior, recepción en Caracas 1101, transporte propio y financiación a sola firma."
+  "description": "Envíos Low Cost desde CABA al interior, recepción en Caracas 1101, transporte propio y gestión de compras por mandato."
 };
 
 export default function RootLayout({
@@ -134,6 +115,7 @@ export default function RootLayout({
       >
         <AuthProvider>
           {children}
+          <PublicAnalytics />
           <FloatingWhatsApp />
         </AuthProvider>
       </body>

@@ -1,0 +1,16 @@
+{
+  "edicion": "V9-cb6a203ac641",
+  "origen": "loop-consolidated-v9-modalidades",
+  "huellaOrigen": "be18ec760b14864306a1c75258f651230303c906b22797cdafbef0ccc512d123",
+  "fuentes": {
+    "src/lib/documentArchive/content.ts": "b66921e79ec4d8a6ecd0a6d937f5644a2156a08a5b4ae907a63aa1bcd13c02d2",
+    "src/lib/documentArchive/mandate.ts": "f6bd3f4408f61ed04d3fda7f9d185e7789237a229c96bd61f9aecb42054e8c06",
+    "src/lib/documentArchive/modalities.ts": "c15b6aec0bdf54fddc904954694d713365330d8f5710dac4304996733cafc336",
+    "src/lib/documentArchive/proposal.ts": "4863dfbe1eee5f418eeb4e508d22b50099950f3b2764a67a8c6b7dded995b982",
+    "scripts/buildContractArchiveP55.py": "21e6ca03341a94e18e06e5297a3fc1a6a9bae81346457676df3a30132a473334",
+    "scripts/exportContractArchiveP55.ts": "2c21d3a09fb995dafa3f8852962306aab219572ee772b624c774187272ad7d29",
+    "docs/catalogo-economico/paquete-v9-candidato.json": "7aa28373bf80d57f331f1e2f7444ff19240b9a5b700877e039adf41bce5d9498",
+    "src/lib/productionV2/proposedPackages/loop-consolidated-20261030.json": "64e16bbff5f62129b0d2aacab101617b96b2912231052dc1cbd83268ad3cfd3f",
+    "public/logo-cuenta-hogar-oficial.png": "f4da4d3be0517fa40e169d771590ca450c8b2c5824a77b11f5333c619188647b"
+  }
+}

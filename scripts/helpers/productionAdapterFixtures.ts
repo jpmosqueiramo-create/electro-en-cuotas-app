@@ -16,8 +16,8 @@ export function syntheticFinalPackage(): FinalPackage {
     const p = { id: 'synthetic-final-package', version: 'TEST_V1', issuer: { ...issuer, profileHash: contractValueHash(issuer) }, jurisdiction: 'Jurisdicción ficticia de prueba, sin aprobación jurídica', templates, rendererHash: FINAL_RENDERER_HASH, resourcesHash: FINAL_RESOURCES_HASH };
     return { ...p, sha256: packageHash(p) };
 }
-export async function productionReadyFixture(actor: string, originals = false, skipCredit = false) {
-    const db = admin.firestore(), f = await deliveryFixture(), root = { uid: actor, admin: true };
+export async function productionReadyFixture(actor: string, originals = false, skipCredit = false,productId?:string) {
+    const db = admin.firestore(), f = await deliveryFixture(productId), root = { uid: actor, admin: true };
     // Create the original synthetic request explicitly; never look up a person by name.
     const source = db.collection(f.b.sourceCollection).doc(f.b.solicitudId);
     if (!(await source.get()).exists)

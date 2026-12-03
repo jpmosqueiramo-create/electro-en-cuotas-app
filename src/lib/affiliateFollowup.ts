@@ -37,14 +37,14 @@ export function matchesFollowup(f: AffiliateFollowup | undefined, status: Follow
   });
   return followupStatus(f) === status;
 }
-export function selectAffiliateFollowup<T extends { client: string; locality: string; saleDate?: string | null; operationId: string; followup?: AffiliateFollowup }>(rows: T[], filters: FollowupFilters): T[] {
+export function selectAffiliateFollowup<T extends { client: string; locality: string; product?: string; saleDate?: string | null; operationId: string; followup?: AffiliateFollowup }>(rows: T[], filters: FollowupFilters): T[] {
   const tokens = normalizedSearch(filters.query).split(/\s+/).filter(Boolean);
   const priority = (r: T) => ({ UNKNOWN: 0, OVERDUE: 1, TODAY: 2, CURRENT: 3, INACTIVE: 4, PAID: 5, ALL: 6, SOON: 3 })[followupStatus(r.followup)];
   const due = (r: T) => r.followup?.installments.find(i => i.balanceCents > 0)?.dueDate ?? '9999';
   return rows.filter(r => {
     const age = followupAge(r.followup);
     const bounds = filters.age.split(':').map(Number);
-    return tokens.every(t => normalizedSearch(`${r.client} ${r.locality} ${r.followup?.contractNumber ?? ''}`).includes(t)) && matchesFollowup(r.followup, filters.status) &&
+    return tokens.every(t => normalizedSearch(`${r.client} ${r.locality} ${r.product ?? ''} ${r.followup?.contractNumber ?? ''}`).includes(t)) && matchesFollowup(r.followup, filters.status) &&
       (!filters.age || age >= bounds[0] && age <= bounds[1]) && (!filters.from || !!r.saleDate && r.saleDate >= filters.from) && (!filters.to || !!r.saleDate && r.saleDate <= filters.to);
   }).sort((a, b) => (filters.sort === 'NAME' ? a.client.localeCompare(b.client, 'es') : filters.sort === 'SALE' ? (b.saleDate ?? '').localeCompare(a.saleDate ?? '') : filters.sort === 'AGE' ? followupAge(b.followup) - followupAge(a.followup) : filters.sort === 'DUE' ? due(a).localeCompare(due(b)) : priority(a) - priority(b) || followupAge(b.followup) - followupAge(a.followup) || due(a).localeCompare(due(b))) || a.operationId.localeCompare(b.operationId));
 }

@@ -18,8 +18,8 @@ import { contractCommand } from '../src/lib/contractV2Server';
 import { deliveryHandler } from '../src/lib/operationDeliveryV2Http';
 const db=admin.firestore();
 export const syntheticPng=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6+QAAAABJRU5ErkJggg==','base64');
-export async function deliveryFixture(){
- const f=await custodyFixture(),root={uid:f.adminUid,admin:true};
+export async function deliveryFixture(productId?:string){
+ const f=await custodyFixture(productId),root={uid:f.adminUid,admin:true};
  await contractCommand(db,f.id,1,{action:'OPEN_OR_CREATE',commandId:'open-demo'},f.adminUid);
  let fs=(await readFulfillment(db,f.id,1)).state;
  for(const [action,data] of [['UPDATE_ORDER',{providerName:'SECRET_PROVIDER',providerReference:'INTERNAL',estimatedAvailabilityDate:'2026-01-01',notes:'SECRET_NOTES'}],['PLACE_ORDER',{orderDate:'2026-01-01'}],['CONFIRM_ORDER',{actualCost:610000,confirmedAvailabilityDate:'2026-01-01'}],['READY_FOR_PICKUP',{}],['RECORD_PICKUP',{actualPickupDate:'2026-01-02',pickupResponsible:'Conductor sintético'}],['RECEIVE',{actualReceiptDate:'2026-01-03',custodyLocation:'Depósito demo',custodian:'Responsable demo',visualCondition:'SIN_DANOS_VISIBLES',notes:''}],['PLAN_TRIP',{tripReference:'TRIP-DEMO',plannedTripDate:'2026-01-04',carrier:'Conductor demo'}],['PLAN_DELIVERY',{destinationLocality:'Lincoln',estimatedDeliveryDate:'2026-01-05',deliveryResponsible:'Afiliado demo'}]] as const)fs=(await fulfillmentCommand(db,f.id,1,{action,data,commandId:randomUUID(),operationId:f.identity.operationId,expectedRevision:fs.revision},f.adminUid)).state;

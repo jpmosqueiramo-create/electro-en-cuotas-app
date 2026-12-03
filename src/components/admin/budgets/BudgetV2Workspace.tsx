@@ -119,7 +119,7 @@ export function BudgetV2Workspace(){
       const key=JSON.stringify({action,budget:payloadBudget,privateIds,createManualSource});if(pending.current?.key!==key)pending.current={key,body:JSON.stringify({action,budget:payloadBudget,privateOptionIds:privateIds,expectedRevision:budget.revision,commandId:crypto.randomUUID(),...(createManualSource?{createManualSource:true}:{})})};
       const data=await request(pending.current.body);
       if(createManualSource){const c=payloadBudget.clienteSnapshot;setSources(previous=>previous.some(s=>s.sourceCollection===payloadBudget.sourceCollection&&s.id===payloadBudget.solicitudId)?previous:[...previous,{sourceCollection:payloadBudget.sourceCollection,id:payloadBudget.solicitudId,nombre:c.nombre,dni:c.dni,cuil:c.cuil,whatsapp:c.whatsapp,localidad:c.localidad,necesidad:payloadBudget.options.map(o=>o.referenceSnapshot.nombre).join(" / ")}]);}
-      setBudget(data.budget);pending.current=null;setMessage(action==="ISSUE"?"Presupuesto emitido y archivado. Versión inmutable.":action==="REVISE"?"Nueva revisión editable creada.":"Presupuesto V2 guardado.");await refresh();
+      setBudget(data.budget);if(data.warnings?.length)setError("Simulación administrativa · "+data.warnings.join(" / "));pending.current=null;setMessage(action==="ISSUE"?"Presupuesto emitido y archivado. Versión inmutable.":action==="REVISE"?"Nueva revisión editable creada.":"Presupuesto V2 guardado.");await refresh();
     }catch(e){setError((e as Error).message);}finally{flight.current=false;setBusy(false);}
   }
   const emitted=budget?.estado==="EMITIDO";

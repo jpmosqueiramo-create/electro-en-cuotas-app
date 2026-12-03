@@ -43,7 +43,7 @@ service cloud.firestore {
 
     // Sólo proyecciones reconciliadas. Admin SDK publica fuera de Rules.
     match /catalogo_publico/{referenceId} {
-      allow read: if isAdmin() || resource.data.publicado == true;
+      allow read: if isAdmin();
       allow write: if false;
     }
 
@@ -192,7 +192,8 @@ service cloud.firestore {
 
     // Reglas por defecto para el resto de colecciones de la aplicación: Default Fail-Closed (Admin only)
     match /{collection}/{document=**} {
-      allow read, write: if collection != "catalogo_publico"
+      allow read, write: if collection != "catalogo_tarifas_particulares"
+        && collection != "catalogo_publico"
         && collection != "presupuestos_v2"
         && collection != "operationsLabV1"
         && !isContractServerOnlyRoot(collection)

@@ -1,0 +1,46 @@
+import './helpers/requireSafeEmulatorEnvironment';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {admin} from '../src/lib/firebaseAdmin';
+import {persistReviewedBudget} from '../src/lib/budgetEligibilityServer';
+import {budgetFixture} from './helpers/budgetV2Fixtures';
+import {buildBudgetOptionV2} from '../src/lib/budgetReferenceV2';
+import {createCatalogReferenceDraft,buildCatalogReferencePrivatePatch} from '../src/lib/catalogReferenceEditor';
+import {loopReferenceTariffs} from '../src/lib/loopServiceTariffs';
+import {loopTariffsPath} from '../src/lib/loopServiceTariffsServer';
+import {prepareBudgetSharing} from '../src/lib/budgetPdfNumbering';
+import {previewCatalogReferencePublication} from '../src/lib/catalogPublicationService';
+
+async function main(){
+ const db=admin.firestore(),b=budgetFixture('prueba-p54',1);
+ const draft={...createCatalogReferenceDraft(),categoriaLogistica:'C' as const,nombre:'Sintético',descripcion:'Prueba',imagenUrls:['/entrega1.jpg'],proveedor:'Sintético',costoProveedor:'30000'};
+ draft.planesActivos[8]=draft.planesActivos[12]=true;
+ draft.factoresPlanes[8]=2;draft.factoresPlanes[12]=8;
+ const id='p54-referencia',ref=db.doc('productos/'+id);
+ await ref.set(buildCatalogReferencePrivatePatch(draft));
+ await db.doc('solicitudes/'+b.solicitudId).set({estado:'PENDIENTE'});
+ await db.doc(loopTariffsPath).set({schemaVersion:'LOOP_SERVICE_TARIFFS_V1',revision:1,tariffs:loopReferenceTariffs});
+ const option=()=>buildBudgetOptionV2('option-0',{draft,fechaCotizacion:b.createdAt,source:'EXISTING_REFERENCE',referenceId:id});
+ b.options=[option()];
+ const command=(budget:typeof b,action:'SAVE'|'ISSUE')=>({budget,action,expectedRevision:budget.revision,privateOptionIds:[],commandId:randomUUID()});
+ const run=(c:ReturnType<typeof command>)=>persistReviewedBudget(db,c,'admin-demo');
+ const saved=await run(command(b,'SAVE'));assert.match(saved.warnings.join(),/8 cuotas · NEGATIVA/);
+ await assert.rejects(run(command(saved.budget,'ISSUE')),/NEGATIVA/);
+ await assert.rejects(prepareBudgetSharing(db,b.id,1,'admin-demo'));
+ draft.planesActivos[8]=false;
+ const fixed=await run(command({...saved.budget,options:[option()]},'SAVE'));
+ assert.deepEqual(fixed.warnings,[]);
+ const issue=command(fixed.budget,'ISSUE'),issued=await run(issue);
+ assert.equal(issued.budget.estado,'EMITIDO');
+ const client=await prepareBudgetSharing(db,b.id,1,'admin-demo');assert.deepEqual(client.options[0].planesOfrecidos.map(p=>p.cuotas),[12]);
+ await ref.update({'planesActivos.12':false,'planesActivos.8':false});
+ assert.deepEqual(await run(issue),issued);
+ assert.deepEqual(await prepareBudgetSharing(db,b.id,1,'admin-demo'),client);
+ const preview=await previewCatalogReferencePublication(db,id);
+ assert.deepEqual(preview.review?.planStatus,{});
+ assert(!preview.review?.offer?.plans.length);
+ const separate=await run(command({...b,id:'p54-nuevo',options:[option()]},'SAVE'));
+ await assert.rejects(run(command(separate.budget,'ISSUE')),/habilitación/);
+ console.log('P5.4 PASS: simulación, emisión, proyección cliente, reintento, histórico y plan deshabilitado.');
+}
+main().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>admin.app().delete());

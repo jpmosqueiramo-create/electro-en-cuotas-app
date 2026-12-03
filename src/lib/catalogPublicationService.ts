@@ -1,4 +1,8 @@
-import type { Firestore } from "firebase-admin/firestore";
+import {localEconomicEnvironment} from "./productTariffServer";
+import {createCatalogReferenceDraft} from './catalogReferenceEditor';
+import {reviewCatalogOffer} from './catalogOfferReviewServer';
+import {contractValueHash} from './contractIntegrityV2';
+import type { Firestore,Transaction } from "firebase-admin/firestore";
 import {
   assertCatalogReferenceId,
   CatalogPublicationError,
@@ -8,6 +12,28 @@ import {
 
 type PublicationStore = Pick<Firestore, "doc" | "runTransaction">;
 
+export async function prepareOffer(db:PublicationStore,tx:Transaction,id:string,raw:FirebaseFirestore.DocumentData){
+ const base=prepareCatalogPublication(id,raw);
+ const production=process.env.CATALOG_OFFER_PUBLICATION==='APPROVED_V1' &&
+   process.env.NODE_ENV==='production' && process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID==='negocio-facil-page' &&
+   (db as PublicationStore & {projectId?:string}).projectId==='negocio-facil-page' &&
+   !process.env.FIRESTORE_EMULATOR_HOST && !process.env.FIREBASE_AUTH_EMULATOR_HOST;
+ if(!localEconomicEnvironment(db as Firestore)&&!production)return {...base,review:undefined};
+ const review=await reviewCatalogOffer(db,tx,id,raw);
+ let dto=base.dto;
+ if(!dto && base.validation.errors.length===1 && base.validation.errors[0]==='planesActivos: se requiere al menos un plan' && (review.offer?.cashEnabled || review.consultation)){
+  const {nombre,descripcion,imagenUrls}=createCatalogReferenceDraft(raw);
+  dto={referenciaId:id,nombre,descripcion,imagenUrls,publicado:true,schemaVersion:1,planesPublicados:[]};
+ }
+ if(dto&&review.consultation){
+  const projected={...dto,planesPublicados:[]};
+  return {dto:projected,validation:{valid:true,errors:[]},fingerprint:contractValueHash({source:review.source,projected}),review};
+ }
+ if(!dto||!review.offer)return {...base,review};
+ const projected={...dto,offer:review.offer,planesPublicados:review.offer.plans.map(p=>({cuotas:p.count,cuotaEstimada:p.payment/100}))};
+ return {dto:projected,validation:{valid:true,errors:[]},fingerprint:contractValueHash({source:review.source,projected}),review};
+}
+
 /** Infraestructura servidor; callers HTTP deben autorizar mediante verifyAdminAuth. */
 export async function previewCatalogReferencePublication(db: PublicationStore, id: string) {
   assertCatalogReferenceId(id);
@@ -15,12 +41,12 @@ export async function previewCatalogReferencePublication(db: PublicationStore, i
     const privateSnapshot = await transaction.get(db.doc(`productos/${id}`));
     if (!privateSnapshot.exists) throw new CatalogPublicationError(404, "REFERENCE_NOT_FOUND");
     const current = await transaction.get(db.doc(`catalogo_publico/${id}`));
-    const prepared = prepareCatalogPublication(id, privateSnapshot.data()!);
+    const prepared = await prepareOffer(db,transaction,id,privateSnapshot.data()!);
     return {
       referenciaId: id,
       ...prepared,
       hasPublicProjection: current.exists,
-      hasUnpublishedChanges: !prepared.dto || !isCurrentCatalogProjection(current.data(), prepared.dto),
+      hasUnpublishedChanges: !prepared.dto || (prepared.review?.offer ? !current.exists || contractValueHash(current.data())!==contractValueHash(prepared.dto) : !isCurrentCatalogProjection(current.data(), prepared.dto)),
     };
   });
 }
@@ -35,7 +61,7 @@ export async function publishCatalogReference(
   return db.runTransaction(async transaction => {
     const privateSnapshot = await transaction.get(db.doc(`productos/${id}`));
     if (!privateSnapshot.exists) throw new CatalogPublicationError(404, "REFERENCE_NOT_FOUND");
-    const prepared = prepareCatalogPublication(id, privateSnapshot.data()!);
+    const prepared = await prepareOffer(db,transaction,id,privateSnapshot.data()!);
     if (!prepared.dto || !prepared.fingerprint) {
       throw new CatalogPublicationError(400, "INVALID_REFERENCE_FOR_PUBLICATION");
     }
@@ -44,9 +70,11 @@ export async function publishCatalogReference(
     }
     const publicRef = db.doc(`catalogo_publico/${id}`);
     const current = await transaction.get(publicRef);
-    if (isCurrentCatalogProjection(current.data(), prepared.dto)) {
+    if (prepared.review && !prepared.review.offer && !prepared.review.consultation)throw new CatalogPublicationError(409,"FINANCED_PUBLICATION_DISCLOSURES_INCOMPLETE");
+    if (prepared.review ? current.exists && contractValueHash(current.data())===contractValueHash(prepared.dto) : isCurrentCatalogProjection(current.data(), prepared.dto)) {
       return { status: "ALREADY_CURRENT" as const, referenciaId: id, fingerprint: prepared.fingerprint };
     }
+    if(!prepared.review?.offer&&!prepared.review?.consultation)throw new CatalogPublicationError(409,'OFFER_PUBLICATION_REVIEW_REQUIRED');
     // Reemplazo completo: sin merge, versiones paralelas ni metadata adicional.
     transaction.set(publicRef, prepared.dto);
     return { status: "PUBLISHED" as const, referenciaId: id, fingerprint: prepared.fingerprint };

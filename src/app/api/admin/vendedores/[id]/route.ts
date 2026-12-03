@@ -82,6 +82,8 @@ async function read(req: Request, context: { params: Promise<{ id: string }> }) 
       }
     }
 
+    const resets=await db.collection('vendedores').doc(canonicalVendorId).collection('settlementCommands').where('action','==','RESET_COMMISSION').get();
+    const commissionResets=resets.docs.map(d=>({id:d.id,actor:d.data().actor,...d.data().result})).sort((a,b)=>String(b.at).localeCompare(String(a.at)));
     const profile=(await db.collection('vendedores').doc(canonicalVendorId).get()).data();
     const assignments=typeof profile?.authUid==='string'&&profile.authUid?await affiliateIndex(db,profile.authUid).get():null;
     const operations=[];
@@ -99,6 +101,7 @@ async function read(req: Request, context: { params: Promise<{ id: string }> }) 
       liquidaciones,
       rendiciones,
       historialPorcentajes,
+      commissionResets,
       configuracionVigente
     });
   } catch (err: unknown) {

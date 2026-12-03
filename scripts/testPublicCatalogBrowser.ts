@@ -13,7 +13,7 @@ export async function testPublicCatalogBrowser(){
   for(const [index,id] of ids.entries()){
     const dto=publicFixture(id,`${index===0?"A Heladera":index===1?"B Sin doce":"C Referencia "+index} pública`);
     if(index===1)dto.planesPublicados=[{cuotas:3,cuotaEstimada:42190},{cuotas:18,cuotaEstimada:185090}];
-    await db.collection("catalogo_publico").doc(id).set({...dto,costoProveedor:580000,proveedor:"SECRET",stock:[]});publicWrites++;
+    await db.collection("catalogo_publico").doc(id).set({...dto,tipoProducto:index<2?"Lavarropas":"Heladera",costoProveedor:580000,proveedor:"SECRET",stock:[]});publicWrites++;
   }
   const browser=await CatalogBrowser.open();const network=await observePublicCatalogNetwork();
   const root="/tmp/cuenta-hogar-catalogo-c4";mkdirSync(root,{recursive:true});
@@ -33,10 +33,14 @@ export async function testPublicCatalogBrowser(){
       await browser.evaluate(`${no12}.scrollIntoView({block:'center'})`);await shot(`sin-plan-12-${name}`);
       await browser.change('input[placeholder^="Buscar por"]',"Sin doce");await browser.until("document.querySelectorAll('[data-public-reference]').length===1","search name");
       await browser.change('input[placeholder^="Buscar por"]',"planes publicados");await browser.until("document.querySelectorAll('[data-public-reference]').length===8","search description");
-      await browser.change('input[placeholder^="Buscar por"]',"");await choose('select',"12");await browser.until("document.querySelectorAll('[data-public-reference]').length===7","filter only explicit12");
-      assert.equal(await browser.evaluate("document.querySelectorAll('option[value=\"24\"]').length"),0);
-      await choose('select',"3");await browser.until("document.querySelectorAll('[data-public-reference]').length===8","filter3");
+      await browser.change('input[placeholder^="Buscar por"]',"");await choose('select[aria-label="Filtrar por tipo de producto"]','Lavarropas');await browser.until("document.querySelectorAll('[data-public-reference]').length===2","filter by type");
+      assert.ok(await browser.evaluate(card+" !== null"));
+      await choose('select[aria-label="Filtrar por tipo de producto"]',"");await browser.until("document.querySelectorAll('[data-public-reference]').length===8","restore catalog");
+      if(name==="mobile") assert.ok(await browser.evaluate("document.querySelectorAll('[data-public-reference]')[0].offsetTop===document.querySelectorAll('[data-public-reference]')[1].offsetTop"));
       await browser.evaluate(`${card}.scrollIntoView({block:'center'})`);await browser.overflow(`catalog ${name}`);await shot(`catalogo-${name}`);
+      await navigate('/servicio-de-compra/'+ids[0]);
+      await browser.click("details.catalog-conditions > summary");
+      await browser.until("document.body.innerText.includes('CFTEA') && document.body.innerText.includes('Servicios incluidos') && !!document.querySelector('a[href=\"/terms\"]')","legacy product disclosures");
       await navigate(`/solicitar?id=${ids[0]}&cuotas=3`);await browser.until("!!document.querySelector('select[aria-label=\"Plan publicado\"]')","request plan");assert.equal(await selectedPlan(),"3");assert.ok(await browser.evaluate("document.body.textContent.includes('42.190')"));await browser.overflow(`solicitar ${name}`);await shot(`solicitar-${name}`);
       await navigate(`/solicitar?id=${ids[0]}&cuotas=24`);await browser.until("!!document.querySelector('select[aria-label=\"Plan publicado\"]')","invalid plan fallback");assert.equal(await selectedPlan(),"12");
       await navigate(`/solicitar?id=${ids[1]}&cuotas=12`);await browser.until("!!document.querySelector('select[aria-label=\"Plan publicado\"]')","no12 explicit selection");assert.equal(await selectedPlan(),"");

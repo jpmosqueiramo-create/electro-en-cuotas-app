@@ -1,3 +1,5 @@
+import {approvedEdition,editionBinding} from './approvedDocumentEdition';
+import {contractValueHash as hashAcceptedOrigin} from './contractIntegrityV2';
 import {AUTOMATIC_CFT_POLICY} from './loopContractDisclosure';
 import {isLoopCategory} from './loopServiceTariffs';
 import {parseLoopTariffConfiguration,loopTariffsPath} from './loopServiceTariffsServer';
@@ -15,10 +17,13 @@ import { FieldValue, type Firestore, type DocumentData } from 'firebase-admin/fi
 import { validateBudgetV2 } from './budgetV2';
 import { privateBudgetReferenceId } from './budgetV2Persistence';
 import type { BudgetAcceptanceV2 } from './budgetAcceptanceV2';
-import {proposalDigest} from './clientProposalServer';
+import {documentDatabaseProject,v9PackageId} from './productionV9Policy';
+import {productTariffRoot,localEconomicEnvironment} from './productTariffServer';
+import {activeProductTariff,type ProductTariffRevision} from './productTariff';
+import {proposalMatchesDraft} from './clientProposalServer';
 import {DATA_AUTHORIZATION_VERSION,DATA_AUTHORIZATION_TEXT,dataAuthorizationPayload} from './clientFlowMessages';
 import { productDetails,personalVersion,calendarDate,contractEconomics,contractSchedule,dataFields,dueDay,employmentFields,exact,newContractDraft,opaque,personalFields,reject,submissionPayload,type ClientDataSubmissionV2,type ContractClientDataRequestV2,type ContractDraftV2,stable } from './contractV2';
-export function clientTermsDigest(d:ContractDraftV2){return digest({economicTerms:d.economicTerms,firstInstallmentDueDate:d.firstInstallmentDueDate,preferredMonthlyDueDay:d.preferredMonthlyDueDay,paymentScheduleDraft:d.paymentScheduleDraft,...(d.commercialPreparation===undefined?{}:{commercialPreparation:d.commercialPreparation}),...(d.productDetails===undefined?{}:{productDetails:d.productDetails})});}
+export function clientTermsDigest(d:ContractDraftV2 & {pricingSource?:Record<string,unknown>}){return digest({...editionBinding(d),...(d.pricingSource?{pricingSource:d.pricingSource}:{}),economicTerms:d.economicTerms,firstInstallmentDueDate:d.firstInstallmentDueDate,preferredMonthlyDueDay:d.preferredMonthlyDueDay,paymentScheduleDraft:d.paymentScheduleDraft,...(d.commercialPreparation===undefined?{}:{commercialPreparation:d.commercialPreparation}),...(d.productDetails===undefined?{}:{productDetails:d.productDetails})});}
 export function clientConformityIsCurrent(d:ContractDraftV2,c:PaymentAddressConformity & {confirmedDigest?:string|null}){return c.confirmedDigest===clientTermsDigest(d)&&recordedPaymentAddressIsCurrent(d.personalData,c);}
 function submissionBody(s:ClientDataSubmissionV2){return {personalData:s.personalData,employmentData:s.employmentData,...(s.preferredMonthlyDueDay===undefined?{}:{preferredMonthlyDueDay:s.preferredMonthlyDueDay})};}
 const digest=(o:unknown)=>createHash('sha256').update(stable(o)).digest('hex');
@@ -65,7 +70,7 @@ export async function getContract(db:Firestore,id:string,v:number){
   });
 }
 const actionKeys:Record<string,string[]>={SAVE_CONTRACT_EDITOR:['personalData','employmentData','productDetails','contractPlanCuotas','firstInstallmentDueDate','preferredMonthlyDueDay','issuePlace'],OPEN_OR_CREATE:[],RECORD_CLIENT_CONFORMITY:['evidence'],MARK_READY_TO_FORMALIZE:[],RETURN_TO_DRAFT:['reason'],UPDATE_PRODUCT_DETAILS:['productDetails'],UPDATE_PERSONAL_DATA:['personalData'],UPDATE_EMPLOYMENT_DATA:['employmentData'],SET_CONTRACT_PLAN:['contractPlanCuotas'],SET_PAYMENT_DATES:['firstInstallmentDueDate','preferredMonthlyDueDay'],CREATE_CLIENT_DATA_REQUEST:[],REVOKE_CLIENT_DATA_REQUEST:[],APPLY_CLIENT_SUBMISSION:['submissionId']};
-export async function contractCommand(db:Firestore,id:string,v:number,input:unknown,actor:string) {
+export async function contractCommand(db:Firestore,id:string,v:number,input:unknown,actor:string):Promise<{draft:ContractDraftV2;replayed:boolean;requestId?:string;secret?:string}> {
   const raw=input as Record<string,unknown>,action=raw?.action;
   if(typeof action!=='string'||!Object.hasOwn(actionKeys,action))reject('NEW_PROPOSAL_REQUIRED: operación no permitida.');
   const o=exact(input,['action','commandId',...(action==='OPEN_OR_CREATE'?[]:['expectedRevision']),...actionKeys[action],...(action==='SAVE_CONTRACT_EDITOR'&&Object.hasOwn(raw,'loopServices')?['loopServices']:[]),...(action==='RECORD_CLIENT_CONFORMITY'&&Object.hasOwn(raw,'proposalCommandId')?['proposalCommandId']:[])]);
@@ -82,7 +87,17 @@ export async function contractCommand(db:Firestore,id:string,v:number,input:unkn
     if(!b.exists||!a.exists)reject('Primero registrá la aceptación.');
     const budget=b.data();validateBudgetV2(budget,privateBudgetReferenceId);
     const now=new Date().toISOString();
-    let d:ContractDraftV2=old.exists?old.data() as ContractDraftV2:newContractDraft(budget,a.data() as BudgetAcceptanceV2,actor,now);
+    let d:ContractDraftV2 & {documentEdition?:string; developmentPackageId?:string; pricingSource?:Record<string,unknown>}=old.exists?old.data() as ContractDraftV2:newContractDraft(budget,a.data() as BudgetAcceptanceV2,actor,now);
+    if(!old.exists && (localEconomicEnvironment(db) || documentDatabaseProject(db)==='negocio-facil-page')){
+      const policy=await tx.get(r.draft.collection('documentPolicy').doc('origin'));
+      if(policy.exists){
+        if(!['loop-consolidated-v8-catalog-economics','loop-consolidated-v9-modalidades'].includes(String(policy.get('packageId')))||policy.get('acceptanceHash')!==hashAcceptedOrigin(a.data()))reject('Origen documental incompatible.');
+        if(!localEconomicEnvironment(db) && (policy.get('packageId')!==v9PackageId || policy.get('documentEdition')!==approvedEdition))reject('Origen documental productivo incompatible.');
+        d.developmentPackageId=policy.get('packageId');
+        if(policy.get('documentEdition')!==undefined){d.documentEdition=policy.get('documentEdition');editionBinding(d);}
+      }
+    }
+    if(action==='RECORD_CLIENT_CONFORMITY'&&editionBinding(d).documentEdition&&d.commercialPreparation?.loop&&!o.proposalCommandId)reject('Seleccioná la propuesta de la edición aprobada.');
     if(d.schemaVersion!=='CONTRACT_DRAFT_V2'||!['DRAFT','READY_TO_FORMALIZE'].includes(d.status)||d.budgetId!==id||d.budgetVersion!==v)reject();
     if(action!=='OPEN_OR_CREATE'&&(!old.exists||o.expectedRevision!==d.revision))reject('Conflicto de revisión. Recargá el borrador.');
     personalVersion(d.personalDataVersion);
@@ -100,7 +115,7 @@ export async function contractCommand(db:Firestore,id:string,v:number,input:unkn
     // Accepted origin, complete saved data, conformity and READY integrity remain mandatory.
     if(action==='RECORD_CLIENT_CONFORMITY'&&o.proposalCommandId!==undefined){
       const proposal=await tx.get(r.draft.collection('clientProposals').doc(opaque(o.proposalCommandId)));
-      if(!proposal.exists||proposal.data()!.digest!==proposalDigest(d))reject('Las condiciones cambiaron. Prepará y enviá una nueva propuesta para aceptar.');
+      if(!proposal.exists||!proposalMatchesDraft(proposal.data()!,d))reject('Las condiciones cambiaron. Prepará y enviá una nueva propuesta para aceptar.');
     }
     const before=structuredClone(d);
     const conformityRef=r.draft.collection('conformity').doc('current');
@@ -140,6 +155,7 @@ export async function contractCommand(db:Firestore,id:string,v:number,input:unkn
     }
     if(action==='SAVE_CONTRACT_EDITOR'){
       if(typeof o.contractPlanCuotas!=='number')reject();
+      if(editionBinding(d).documentEdition && o.contractPlanCuotas<=1)reject('Esta edición requiere una operación financiada.');
       const economicTerms=contractEconomics({...d.acceptedReferenceSnapshot,imagenUrls:[]},Number(o.contractPlanCuotas));
       const firstInstallmentDueDate=calendarDate(o.firstInstallmentDueDate),preferredMonthlyDueDay=dueDay(o.preferredMonthlyDueDay);
       if(d.commercialPreparation?.loop&&o.loopServices===undefined)reject('Recargá el panel para conservar el desglose del nuevo contrato.');
@@ -148,9 +164,26 @@ export async function contractCommand(db:Firestore,id:string,v:number,input:unkn
         const x=exact(o.loopServices,[...(Object.hasOwn(o.loopServices as object,'cftPolicy')?['cftPolicy']:[]),'category','tariffRevision','otherServicesCents','cftAnnualPercent','cftBasis','supplierTaxId','notePaymentPlace','noteDueDate','acceptanceChannel','proposalSentAt','clientAcceptedAt']);
         if(!isLoopCategory(x.category)||!Number.isSafeInteger(x.tariffRevision))reject('Seleccioná una categoría y tarifas guardadas.');
         const config=parseLoopTariffConfiguration((await tx.get(db.doc(loopTariffsPath))).data()),saved=d.commercialPreparation?.loop;
-        const tariff=saved&&saved.category===x.category&&saved.tariffRevision===x.tariffRevision?saved.tariff:config.revision===x.tariffRevision?config.tariffs?.[x.category]:null;
+        let tariff=saved&&saved.category===x.category&&saved.tariffRevision===x.tariffRevision?saved.tariff:config.revision===x.tariffRevision?config.tariffs?.[x.category]:null;
         if(!tariff)reject('Las tarifas cambiaron. Revisá y aplicá las tarifas vigentes.');
-        commercialPreparation=prepareLoopContractCommercial(economicTerms,o.issuePlace as string,{cftPolicy:AUTOMATIC_CFT_POLICY,supplierTaxId:x.supplierTaxId as string,notePaymentPlace:x.notePaymentPlace as string,noteDueDate:x.noteDueDate as string,acceptanceChannel:x.acceptanceChannel as string,proposalSentAt:x.proposalSentAt as string,clientAcceptedAt:x.clientAcceptedAt as string,category:x.category,tariffRevision:x.tariffRevision as number,tariff,otherServicesCents:x.otherServicesCents as number,cftAnnualPercent:null,cftBasis:''},contractSchedule(economicTerms,firstInstallmentDueDate,preferredMonthlyDueDay));
+        let other=x.otherServicesCents as number;
+        const emulator=localEconomicEnvironment(db);
+        if(d.developmentPackageId && (emulator || editionBinding(d).documentEdition===approvedEdition)){
+          const productId=d.acceptedReferenceSnapshot.referenceId;
+          const reuse=!!saved && saved.category===x.category && saved.tariffRevision===x.tariffRevision && !!d.pricingSource;
+          if(!reuse){
+            if(productId && d.acceptedReferenceSnapshot.source==='EXISTING_REFERENCE'){
+              const product=await tx.get(db.collection('productos').doc(productId));
+              if(!product.exists || product.get('categoriaLogistica')!==x.category)reject('La categoría no coincide con el producto aceptado.');
+            }
+            const record=emulator && productId?(await tx.get(db.collection(productTariffRoot).doc(productId))).data() as ProductTariffRevision|undefined:undefined;
+            const particular=activeProductTariff(record,x.category);
+            if(particular){tariff=particular.tariff;other=particular.extra.cents;}else if(emulator && productId){other=0;}
+            d.pricingSource={mode:particular?'PARTICULAR':'GENERAL',productId:productId??null,revision:particular?.revision??0,generalRevision:particular?.generalRevision??config.revision,
+              extra:particular?.extra??null,modality:'INSTALLMENTS',category:x.category,tariff};
+          }else if(productId)other=saved!.otherServicesCents;
+        }
+        commercialPreparation=prepareLoopContractCommercial(economicTerms,o.issuePlace as string,{cftPolicy:AUTOMATIC_CFT_POLICY,supplierTaxId:x.supplierTaxId as string,notePaymentPlace:x.notePaymentPlace as string,noteDueDate:x.noteDueDate as string,acceptanceChannel:x.acceptanceChannel as string,proposalSentAt:x.proposalSentAt as string,clientAcceptedAt:x.clientAcceptedAt as string,category:x.category,tariffRevision:(d.pricingSource?.generalRevision??x.tariffRevision) as number,tariff,otherServicesCents:other,cftAnnualPercent:null,cftBasis:''},contractSchedule(economicTerms,firstInstallmentDueDate,preferredMonthlyDueDay));
       }
       d={...d,personalDataVersion:PERSONAL_ADDRESS_VERSION,personalData:dataFields(o.personalData,personalFields),employmentData:dataFields(o.employmentData,employmentFields),productDetails:productDetails(o.productDetails),economicTerms,firstInstallmentDueDate,preferredMonthlyDueDay,paymentScheduleDraft:contractSchedule(economicTerms,firstInstallmentDueDate,preferredMonthlyDueDay),commercialPreparation};
     }

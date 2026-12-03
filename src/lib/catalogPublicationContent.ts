@@ -3,8 +3,10 @@ import {
   adaptarReferenciaCatalogoLegacy,
   toCatalogReferencePublic,
   validarReferenciaParaPublicacion,
-  type CatalogReferencePublic,
+  type CatalogReferencePublic as BaseReference,
 } from "./catalogReference";
+
+type CatalogReferencePublic = BaseReference & {tipoProducto?: string};
 
 export class CatalogPublicationError extends Error {
   constructor(public readonly status: 400 | 404 | 409, public readonly code: string) {
@@ -41,6 +43,7 @@ export function serializeCatalogReferencePublic(dto: CatalogReferencePublic): st
   return canonicalJson({
     referenciaId: dto.referenciaId,
     nombre: dto.nombre,
+    ...(dto.tipoProducto ? {tipoProducto: dto.tipoProducto} : {}),
     descripcion: dto.descripcion,
     imagenUrls: dto.imagenUrls,
     planesPublicados: dto.planesPublicados.map(plan => ({
@@ -70,6 +73,9 @@ export function prepareCatalogPublication(id: string, raw: Readonly<Record<strin
   // C2: existencia de la proyección manda. No redefinir ni escribir flags legacy.
   reference.publicado = true;
   const validation = validarReferenciaParaPublicacion(reference);
-  const dto = validation.valid ? toCatalogReferencePublic(reference) : null;
+  const dto: CatalogReferencePublic | null = validation.valid ? toCatalogReferencePublic(reference) : null;
+  if (dto && typeof raw.tipoProducto === "string" && raw.tipoProducto.trim()) {
+    dto.tipoProducto = raw.tipoProducto.trim().slice(0, 100);
+  }
   return { dto, validation, fingerprint: dto ? fingerprintCatalogReference(dto) : null };
 }

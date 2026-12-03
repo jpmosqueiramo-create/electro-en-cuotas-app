@@ -21,7 +21,7 @@ export async function persistAuthorizedSolicitud(db:Firestore,id:string,input:Pu
     if(existing.exists){if(existing.data()?.publicSubmissionHash!==hash)throw Error('REQUEST_CONFLICT');return true;}
     if(input.productoId){
       const doc=await tx.get(db.collection('catalogo_publico').doc(input.productoId));
-      const dto=doc.exists?parsePublicCatalogReference(doc.id,doc.data()):null;
+      const dto=doc.exists?parsePublicCatalogReference(doc.id,doc.data(),!ownerUid):null;
       const plan=dto?.planesPublicados.find(p=>String(p.cuotas)===input.planElegido);
       if(!dto||dto.nombre!==input.productoNombre||(input.planElegido?plan?.cuotaEstimada!==input.montoCuota:input.tipo!=='consulta_v2'||input.montoCuota!==undefined))throw Error('CATALOG_SELECTION_CHANGED');
     }

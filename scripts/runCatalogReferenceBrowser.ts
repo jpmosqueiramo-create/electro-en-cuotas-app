@@ -21,7 +21,9 @@ async function main() {
       await new Promise(resolve => setTimeout(resolve, 500));
     }
     if (!ready) throw new Error("NEXT_DEV_NOT_READY");
-    await testCatalogReferenceBrowser();
+    if(process.argv.includes("--p4"))await (await import("./testCatalogOffersP4")).testCatalogOffersP4();
+    else if(process.argv.includes("--economics")) await (await import("./testCatalogEconomicBrowser")).testCatalogEconomicBrowser();
+    else await testCatalogReferenceBrowser();
   } finally {
     stop();
     await new Promise<void>(resolve => { if (server.exitCode !== null || server.signalCode !== null) resolve(); else server.once("close", () => resolve()); });

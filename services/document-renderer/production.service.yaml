@@ -1,0 +1,33 @@
+apiVersion: serving.knative.dev/v1
+kind: Service
+metadata:
+  name: ch-documentos-prod
+  namespace: "299069933840"
+  annotations:
+    run.googleapis.com/ingress: all
+    run.googleapis.com/invoker-iam-disabled: "false"
+spec:
+  template:
+    metadata:
+      annotations:
+        autoscaling.knative.dev/minScale: "0"
+        autoscaling.knative.dev/maxScale: "1"
+        run.googleapis.com/cpu-throttling: "true"
+        run.googleapis.com/startup-cpu-boost: "false"
+    spec:
+      serviceAccountName: ch-doc-runtime@negocio-facil-page.iam.gserviceaccount.com
+      containerConcurrency: 1
+      timeoutSeconds: 80
+      containers:
+        - image: us-central1-docker.pkg.dev/negocio-facil-page/ch-documentos-prod/conversor@sha256:17c68fe393e64bda502aa7a51a6a9ada3489b1bb7bec1616a754e0bff30988b3
+          resources:
+            limits:
+              cpu: "1"
+              memory: 512Mi
+          env:
+            - name: DOCUMENT_AUDIENCE
+              value: https://ch-documentos-prod-299069933840.us-central1.run.app
+            - name: DOCUMENT_INVOKER_EMAIL
+              value: firebase-app-hosting-compute@negocio-facil-page.iam.gserviceaccount.com
+            - name: DOCUMENT_INVOKER_SUB
+              value: "104970356939427895112"

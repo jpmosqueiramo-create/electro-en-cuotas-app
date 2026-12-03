@@ -1,0 +1,11 @@
+FROM us-central1-docker.pkg.dev/serverless-runtimes/google-22-full/run/base@sha256:45681c9c4c91ce585541ebe3e316aaa0139012adc3a73fa4437f8ba605804291
+USER root
+COPY paquetes-linux.lock wheels.sha256 /opt/locks/
+COPY wheels /opt/wheels
+RUN sed -i 's|http://|https://|g' /etc/apt/sources.list && apt-get update && \
+    xargs -a /opt/locks/paquetes-linux.lock env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends && \
+    cd /opt/wheels && sha256sum -c /opt/locks/wheels.sha256 && \
+    python3 -c "import glob,zipfile; [zipfile.ZipFile(p).extractall('/opt/document-python') for p in glob.glob('*.whl')]"
+COPY document-runtime /opt/document-runtime
+ENV PYTHONPATH=/opt/document-python HOME=/tmp
+USER 33:33

@@ -1,3 +1,4 @@
+import {readOffer,type PublicOfferReference} from './catalogOfferProjection';
 import type { CatalogReferencePublic } from "./catalogReference";
 
 export function isPublicReferenceId(id: unknown): id is string {
@@ -7,14 +8,14 @@ export function isPublicReferenceId(id: unknown): id is string {
 }
 
 /** Nueva allowlist en cada frontera: no transporta campos privados. */
-export function parsePublicCatalogReference(id: string, input: unknown): CatalogReferencePublic | null {
+export function parsePublicCatalogReference(id: string, input: unknown, allowConsultation=false): PublicOfferReference | null {
   if (!isPublicReferenceId(id) || !input || typeof input !== "object" || Array.isArray(input)) return null;
   const raw = input as Record<string, unknown>;
   if (raw.referenciaId !== id || raw.publicado !== true || raw.schemaVersion !== 1 ||
       typeof raw.nombre !== "string" || !raw.nombre.trim() || typeof raw.descripcion !== "string" ||
       !Array.isArray(raw.imagenUrls) || raw.imagenUrls.length < 1 || raw.imagenUrls.length > 4 ||
       raw.imagenUrls.some(url => typeof url !== "string" || !url.trim()) ||
-      !Array.isArray(raw.planesPublicados) || !raw.planesPublicados.length) return null;
+      !Array.isArray(raw.planesPublicados) || (!allowConsultation && !raw.planesPublicados.length)) return null;
   const seen = new Set<number>();
   const planesPublicados: CatalogReferencePublic["planesPublicados"] = [];
   for (const entry of raw.planesPublicados) {
@@ -25,8 +26,14 @@ export function parsePublicCatalogReference(id: string, input: unknown): Catalog
     seen.add(plan.cuotas);
     planesPublicados.push({ cuotas: plan.cuotas, cuotaEstimada: plan.cuotaEstimada });
   }
-  return { referenciaId: id, nombre: raw.nombre, descripcion: raw.descripcion,
-    imagenUrls: raw.imagenUrls.map(url => String(url)), planesPublicados: planesPublicados.sort((a,b) => a.cuotas-b.cuotas),
+  const offer=allowConsultation?readOffer(raw.offer):undefined;
+  // Existing publications retain their already-disclosed estimates during the partial rollout.
+  // An expired or invalid reviewed offer must never fall back to estimated installments.
+  const mode = process.env.NEXT_PUBLIC_CATALOG_RELEASE_MODE;
+  const legacy = raw.offer === undefined && (mode === 'preserve-published' ||
+    (!mode && process.env.NODE_ENV === 'production'));
+  return { ...(typeof raw.tipoProducto === "string" && raw.tipoProducto.trim() ? {tipoProducto: raw.tipoProducto.trim().slice(0, 100)} : {}), ...(offer?{offer}:{}), referenciaId: id, nombre: raw.nombre, descripcion: raw.descripcion,
+    imagenUrls: raw.imagenUrls.map(url => String(url)), planesPublicados: allowConsultation && !legacy?(offer?.plans??[]).map(p=>({cuotas:p.count,cuotaEstimada:p.payment/100})):planesPublicados.sort((a,b) => a.cuotas-b.cuotas),
     publicado: true, schemaVersion: 1 };
 }
 
