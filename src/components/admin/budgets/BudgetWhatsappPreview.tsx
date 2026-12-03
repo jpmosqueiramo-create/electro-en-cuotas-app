@@ -3,9 +3,9 @@ import {useEffect,useRef,useState} from 'react';
 import type {NumberedBudgetClientV2} from '@/lib/budgetSharingV2';
 import {budgetPdfFilename,budgetWhatsappMessage,budgetWhatsappUrl} from '@/lib/budgetSharingV2';
 const button='inline-flex min-h-11 items-center justify-center rounded-xl border border-border-color bg-surface px-4 py-2 text-sm font-semibold text-brand-primary';
-export function BudgetWhatsappPreview({budget}:{budget:NumberedBudgetClientV2}){
+export function BudgetWhatsappPreview({budget,dataLink}:{budget:NumberedBudgetClientV2;dataLink?:string}){
  const region=useRef<HTMLElement>(null),[notice,setNotice]=useState('');
- const message=budgetWhatsappMessage(budget),url=budgetWhatsappUrl(budget.cliente.whatsapp,message);
+ const message=budgetWhatsappMessage(budget,dataLink),url=budgetWhatsappUrl(budget.cliente.whatsapp,message);
  useEffect(()=>{region.current?.focus({preventScroll:true});region.current?.scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});},[]);
  return <section ref={region} tabIndex={-1} aria-label="Presupuesto preparado para WhatsApp" className="min-w-0 space-y-3 rounded-xl focus-visible:outline-2 focus-visible:outline-brand-primary" data-testid="budget-whatsapp-preview">
  <h3 className="font-heading text-lg font-bold">Presupuesto listo para WhatsApp</h3>

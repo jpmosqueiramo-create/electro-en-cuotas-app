@@ -48,7 +48,7 @@ export async function getContract(db:Firestore,id:string,v:number){
         pendingProcesses:['COBRANZA']};
     } else if (os.exists || snapshot.exists) reject('Falta aceptación de origen.');
     const identityReview=bs.exists?await readOperationIdentity(db,tx,id,v):null;
-    if(!snapshot.exists)return {administrativeState,identityReview,draft:null,budget:bs.data() as BudgetV2,requests:[],submissions:[],readiness:null,operation};
+    if(!snapshot.exists)return {administrativeState,identityReview,draft:null,budget:bs.data() as BudgetV2,requests:[],submissions:(await tx.get(r.draft.collection("submissions"))).docs.map(doc=>doc.data() as ClientDataSubmissionV2),readiness:null,operation};
     const draft=snapshot.data() as ContractDraftV2;
     const consent=await tx.get(r.draft.collection('conformity').doc('current'));
     const addressHash=paymentAddressHashOrNull(draft.personalData);
@@ -188,6 +188,35 @@ export async function contractCommand(db:Firestore,id:string,v:number,input:unkn
 }
 export const unavailable='El enlace no está disponible.';
 // Durable per-request limiting includes invalid credentials; no IP or token logs.
+export async function createQuoteDataRequest(db:Firestore,id:string,version:number,actor:string){
+  const refs=contractRefs(db,id,version);
+  const requestId=randomBytes(18).toString('base64url');
+  const secret=randomBytes(32).toString('base64url');
+  const current=refs.draft.collection('quoteIntake').doc('current');
+  await db.runTransaction(async tx=>{
+    const budget=(await tx.get(refs.budget)).data();
+    validateBudgetV2(budget,privateBudgetReferenceId);
+    if(budget.id!==id||budget.version!==version||budget.estado!=='EMITIDO'||(await tx.get(refs.acceptance)).exists)reject();
+    await assertAdministrativeRecordActive(db,tx,{kind:'BUDGET',id});
+    await assertAdministrativeRecordActive(db,tx,{kind:'REQUEST',source:budget.sourceCollection,id:budget.solicitudId});
+    if(!(await tx.get(db.collection(budget.sourceCollection).doc(budget.solicitudId))).exists)reject();
+    const prior=(await tx.get(current)).data();
+    if(prior){
+      const previous=refs.draft.collection('requests').doc(opaque(prior.requestId));
+      if((await tx.get(previous)).data()?.status==='ACTIVE')tx.update(previous,{status:'REVOKED',revokedAt:new Date().toISOString()});
+    }
+    tx.set(current,{requestId});
+    tx.create(refs.draft.collection('requests').doc(requestId),{
+      schemaVersion:'CONTRACT_CLIENT_DATA_REQUEST_V2',requestId,contractDraftId:refs.draft.id,budgetId:id,budgetVersion:version,
+      dataScope:'PERSONAL_EMPLOYMENT_ONLY',personalDataVersion:PERSONAL_ADDRESS_VERSION,dataAuthorizationVersion:DATA_AUTHORIZATION_VERSION,
+      tokenHash:hash(secret),status:'ACTIVE',createdAt:new Date().toISOString(),createdBy:actor,
+      expiresAt:new Date(Date.now()+7*86400000).toISOString(),submittedAt:null,revokedAt:null,submissionDigest:null,
+    });
+    tx.create(db.collection('contractClientDataRequests').doc(requestId),{budgetId:id,version,origin:'ISSUED_QUOTE'});
+  });
+  return {requestId,secret};
+}
+
 async function limit(db:Firestore,requestId:string) {
   const ref=db.collection('contractClientDataLimits').doc(`request_${requestId}`),global=db.collection('contractClientDataLimits').doc('global'),now=Date.now();
   await db.runTransaction(async tx=>{
@@ -205,27 +234,41 @@ export async function publicContractData(db:Firestore,requestId:string,token:str
   const refs=contractRefs(db,index.data()!.budgetId,index.data()!.version),rr=refs.draft.collection('requests').doc(requestId);
   return db.runTransaction(async tx=>{
     await assertAdministrativeRecordActive(db,tx,{kind:'CONTRACT',id:index.data()!.budgetId,version:index.data()!.version});
-    const [rs,ds]=await Promise.all([tx.get(rr),tx.get(refs.draft)]);if(!rs.exists||!ds.exists)reject(unavailable);
+    const [rs,ds]=await Promise.all([tx.get(rr),tx.get(refs.draft)]);const quote=index.data()!.origin==='ISSUED_QUOTE';
+    if(!rs.exists||(!quote&&!ds.exists))reject(unavailable);
+    const budget=(await tx.get(refs.budget)).data() as BudgetV2|undefined;
+    if(!budget||budget.id!==index.data()!.budgetId||budget.version!==index.data()!.version)reject(unavailable);
+    if(quote){
+      await assertAdministrativeRecordActive(db,tx,{kind:'BUDGET',id:budget.id});
+      await assertAdministrativeRecordActive(db,tx,{kind:'REQUEST',source:budget.sourceCollection,id:budget.solicitudId});
+      if((await tx.get(refs.acceptance)).exists||budget.estado!=='EMITIDO'||(await tx.get(refs.draft.collection('quoteIntake').doc('current'))).data()?.requestId!==requestId)reject(unavailable);
+    }
     const r=rs.data() as ContractClientDataRequestV2,d=ds.data() as ContractDraftV2;
     const actual=Buffer.from(hash(token),'hex'),expected=Buffer.from(r.tokenHash,'hex');
-    if(actual.length!==expected.length||!timingSafeEqual(actual,expected)||d.status!=='DRAFT'||Date.parse(r.expiresAt)<=Date.now()||r.status==='REVOKED'||r.status==='EXPIRED')reject(unavailable);
-    if(input===undefined){if(r.status!=='ACTIVE')reject(unavailable);return {available:true,personalDataVersion:personalVersion(r.personalDataVersion),...(r.dataScope==='PERSONAL_EMPLOYMENT_ONLY'?{dataScope:r.dataScope}:{})};}
+    if(actual.length!==expected.length||!timingSafeEqual(actual,expected)||(!quote&&d.status!=='DRAFT')||Date.parse(r.expiresAt)<=Date.now()||r.status==='REVOKED'||r.status==='EXPIRED')reject(unavailable);
+    if(input===undefined){if(r.status!=='ACTIVE')reject(unavailable);return {available:true,...(quote?{products:budget.options.map(option=>option.referenceSnapshot.nombre)}:{}),personalDataVersion:personalVersion(r.personalDataVersion),...(r.dataScope==='PERSONAL_EMPLOYMENT_ONLY'?{dataScope:r.dataScope}:{})};}
     const version=personalVersion(r.personalDataVersion);
+    let monthlyIncome:string|undefined;
+    if(quote&&input&&typeof input==='object'&&'monthlyIncome' in input){
+      const {monthlyIncome:value,...fields}=input;
+      if(typeof value!=='string'||!/^\d{1,12}([.,]\d{1,2})?$/.test(value))reject('Revisá los ingresos mensuales.');
+      monthlyIncome=value;
+      input=fields;
+    }
     const authorization=dataAuthorizationPayload(input,rs.data()!.dataAuthorizationVersion!==undefined);
-    const p=submissionPayload(authorization.payload,version,r.dataScope==='PERSONAL_EMPLOYMENT_ONLY'),dg=authorization.authorized?digest({data:p,dataAuthorizationVersion:DATA_AUTHORIZATION_VERSION}):digest(p);
+    const p=submissionPayload(authorization.payload,version,r.dataScope==='PERSONAL_EMPLOYMENT_ONLY'),dg=authorization.authorized?digest({data:p,...(monthlyIncome?{monthlyIncome}:{}),dataAuthorizationVersion:DATA_AUTHORIZATION_VERSION}):digest(p);
     if(r.status==='SUBMITTED'){if(r.submissionDigest===dg)return {received:true};reject(unavailable);}
-    if(r.status!=='ACTIVE'||d.activeClientDataRequestId!==requestId)reject(unavailable);
-    const budget=(await tx.get(refs.budget)).data() as BudgetV2|undefined;
-    if(!budget||budget.id!==d.budgetId||budget.version!==d.budgetVersion)reject(unavailable);
+    if(r.status!=='ACTIVE'||(!quote&&d.activeClientDataRequestId!==requestId))reject(unavailable);
+
     const clientName=String(budget.clienteSnapshot.nombre||'El cliente').slice(0,200);
-    const s:ClientDataSubmissionV2={schemaVersion:'CLIENT_DATA_SUBMISSION_V2',...(version==='LEGACY_SIX'?{}:{personalDataVersion:version}),submissionId:requestId,requestId,contractDraftId:d.contractDraftId,submittedAt:new Date().toISOString(),...p,...(authorization.authorized?{dataAuthorization:{version:DATA_AUTHORIZATION_VERSION,text:DATA_AUTHORIZATION_TEXT,accepted:true,acceptedAt:new Date().toISOString(),source:'client-data-link'}}:{})};
+    const s:ClientDataSubmissionV2={schemaVersion:'CLIENT_DATA_SUBMISSION_V2',...(version==='LEGACY_SIX'?{}:{personalDataVersion:version}),submissionId:requestId,requestId,contractDraftId:refs.draft.id,submittedAt:new Date().toISOString(),...p,...(monthlyIncome?{monthlyIncome}:{}),...(authorization.authorized?{dataAuthorization:{version:DATA_AUTHORIZATION_VERSION,text:DATA_AUTHORIZATION_TEXT,accepted:true,acceptedAt:new Date().toISOString(),source:'client-data-link'}}:{})};
     tx.create(refs.draft.collection('submissions').doc(requestId),s);tx.update(rr,{status:'SUBMITTED',submittedAt:s.submittedAt,submissionDigest:dg});
     // Atomic with receipt: retries return above and never recreate or unread an existing alert.
     tx.create(db.collection('alertas_admin').doc(`client_data_${requestId}`),{
-      schemaVersion:'CLIENT_DATA_RECEIVED_ALERT_V1',tipo:'DATOS_CLIENTE_RECIBIDOS',
+      schemaVersion:'CLIENT_DATA_RECEIVED_ALERT_V1',tipo:'DATOS_CLIENTE_RECIBIDOS',...(quote?{origin:'ISSUED_QUOTE'}:{}),
       mensaje:`${clientName} completó sus datos personales. Revisalos para continuar con la operación.`,
       fechaCreacion:FieldValue.serverTimestamp(),leida:false,
-      budgetId:d.budgetId,budgetVersion:d.budgetVersion,
+      budgetId:budget.id,budgetVersion:budget.version,
       sourceCollection:budget.sourceCollection,solicitudId:budget.solicitudId,submissionId:requestId,
     });
     // Deliberately no Draft update on receipt.
