@@ -13,6 +13,7 @@ import { referenceConfiguratorReducer } from "@/lib/referenceConfigurator";
 import { createBudgetReferenceDraft } from "@/lib/budgetReferenceDraft";
 import { buildBudgetOptionV2 } from "@/lib/budgetReferenceV2";
 import { uploadCatalogReferenceImage } from "@/lib/catalogReferenceImages";
+import {QuoteReply} from './QuoteReply';
 import {BudgetWhatsappPreview} from "./BudgetWhatsappPreview";
 import { duplicateBudgetOption, referenceSnapshotToDraft, replaceBudgetOption, type BudgetV2 } from "@/lib/budgetV2";
 import type {NumberedBudgetClientV2} from "@/lib/budgetSharingV2";
@@ -23,7 +24,7 @@ import type {AdminRecordStatus} from '@/lib/adminRecordRemoval';
 import { BudgetV2Deletion } from "./BudgetV2Deletion";
 import { BudgetAcceptanceDocumentation } from "./BudgetAcceptanceDocumentation";
 
-type Source={sourceCollection:BudgetV2["sourceCollection"];id:string;nombre:string;dni:string;cuil:string;whatsapp:string;localidad:string;necesidad:string};
+type Source={sourceCollection:BudgetV2["sourceCollection"];id:string;nombre:string;dni:string;cuil:string;whatsapp:string;localidad:string;necesidad:string;catalogId?:string|null};
 type Reference=Record<string,unknown>&{id:string;nombre:string};
 const button="min-h-11 rounded-xl border border-border-color bg-surface px-4 py-2 text-sm font-semibold text-brand-primary disabled:opacity-40";
 const input="min-h-11 w-full min-w-0 rounded-xl border border-border-color bg-surface px-3 py-2";
@@ -57,7 +58,7 @@ export function BudgetV2Workspace(){
       let cursors:RequestPageCursors={};const list:Source[]=[];
       do{
         const page=await loadAuthorizedRequestPage(user!,cursors,abort.signal);
-        for(const i of page.items)list.push({sourceCollection:i.sourceCollection,id:i.documentId,nombre:i.nombreCliente??'',dni:i.dni??'',cuil:i.cuil??'',whatsapp:i.telefono??'',localidad:i.localidad??'',necesidad:i.productoONecesidad??''});
+        for(const i of page.items)list.push({sourceCollection:i.sourceCollection,id:i.documentId,nombre:i.nombreCliente??'',dni:i.dni??'',cuil:i.cuil??'',whatsapp:i.telefono??'',localidad:i.localidad??'',necesidad:i.productoONecesidad??'',catalogId:i.referenciaCatalogo});
         if(current)setSources([...list]);
         if(Object.keys(page.errors).length){report('No se pudieron cargar todas las solicitudes de origen.');break;}
         cursors=page.cursors;
@@ -139,6 +140,10 @@ export function BudgetV2Workspace(){
 <img alt="Referencia propuesta" src={o.referenceSnapshot.imagenUrls[0]} className="mt-3 size-24 rounded-lg object-contain"/></>}<p className="mt-2 whitespace-pre-wrap break-words text-sm">{o.referenceSnapshot.descripcion}</p><ul className="my-3 space-y-1">{o.referenceSnapshot.planesOfrecidos.map(p=><li key={p.cuotas}>{p.cuotas} cuotas estimadas de ${p.cuotaEstimada.toLocaleString("es-AR")}</li>)}</ul>
         {!emitted&&<div className="flex flex-wrap gap-2"><button className={button} disabled={busy} onClick={()=>{setOptionId(o.optionId);setDraft(referenceSnapshotToDraft(o.referenceSnapshot));setReferenceId(o.referenceSnapshot.referenceId);setOptionSource(o.referenceSnapshot.source);setSavePrivate(privateIds.includes(o.optionId));setFiles([]);setUrl("");}}>Editar opción {i+1}</button><button className={button} disabled={busy} onClick={()=>setBudget({...budget,options:[...budget.options,duplicateBudgetOption(o,crypto.randomUUID())]})}>Duplicar opción {i+1}</button><button className={button} disabled={busy} onClick={()=>{setBudget({...budget,options:budget.options.filter(x=>x.optionId!==o.optionId)});setPrivateIds(ids=>ids.filter(id=>id!==o.optionId));}}>Eliminar opción {i+1}</button></div>}
       </article>)}</div>
+      {!emitted&&sources.filter(s=>s.sourceCollection===budget.sourceCollection&&s.id===budget.solicitudId&&s.necesidad).map(s=>{
+        const reference=references.find(r=>r.id===s.catalogId);
+        return <div key={s.id}><strong>Producto solicitado: {s.necesidad}</strong>{reference&&!budget.options.length&&<button className={button} onClick={()=>beginOption(reference)}>Cotizar producto solicitado</button>}</div>;
+      })}
       {!emitted&&<div className="flex flex-wrap items-end gap-3"><Field label="Agregar referencia existente"><select className={input} value="" disabled={busy} onChange={e=>{const reference=references.find(r=>r.id===e.target.value);if(reference)beginOption(reference);}}><option value="">Elegí una referencia privada</option>{references.map(r=><option key={r.id} value={r.id}>{r.nombre}</option>)}</select></Field><button className={button} disabled={busy} onClick={()=>beginOption()}>Nueva referencia para presupuesto</button></div>}
       {draft&&!emitted&&<fieldset disabled={busy} data-testid="budget-reference-configurator" className="min-w-0 space-y-4 rounded-xl bg-background-main p-3"><p className="text-sm">Los cambios de esta opción se aplican sólo a este presupuesto.</p>
         <ReferenceConfigurator context="BUDGET" draft={draft} onChange={patch=>setDraft(d=>d?referenceConfiguratorReducer(d,{type:"patch",patch}):d)} files={files} externalUrl={url} onExternalUrlChange={setUrl} onRemoveFile={i=>setFiles(f=>f.filter((_,n)=>n!==i))} onAddFiles={selected=>{if(draft.imagenUrls.length+files.length+selected.length+(url.trim()?1:0)>4)setError("Usá hasta 4 imágenes.");else setFiles(f=>[...f,...selected]);}} onAddUrl={()=>{if(!url.trim()||draft.imagenUrls.includes(url.trim()))return;if(draft.imagenUrls.length+files.length>=4){setError("Usá hasta 4 imágenes.");return;}setDraft({...draft,imagenUrls:[...draft.imagenUrls,url.trim()]});setUrl("");}}/>
@@ -147,6 +152,7 @@ export function BudgetV2Workspace(){
       </fieldset>}
       <div className="flex flex-wrap gap-3">{!emitted?<><button className={button} disabled={busy} onClick={()=>void command("SAVE")}>Guardar presupuesto</button><button className={button} disabled={busy||budget.revision===0} onClick={()=>{if(window.confirm("¿Emitir y archivar esta versión? Ya no podrá editarse."))void command("ISSUE");}}>Emitir y archivar presupuesto</button></>:<><p className="w-full text-sm">Versión emitida de sólo lectura. Los importes provienen de sus snapshots.{sharing?.key===`${budget.id}:${budget.version}`&&<> Número: {sharing.budget.documentNumber}.</>}</p><button className={button} disabled={busy} onClick={()=>void prepareSharing(true)}>PDF del presupuesto</button><button className={button} disabled={busy} onClick={()=>void prepareSharing(false)}>Preparar WhatsApp</button><button className={button} disabled={busy} onClick={()=>void command("REVISE")}>Crear nueva revisión</button></>}</div>
       {emitted&&<BudgetAcceptanceDocumentation key={`${budget.id}:${budget.version}`} budget={budget} onChanged={refresh}/>}
+      {emitted&&<QuoteReply key={budget.id+":"+budget.version} id={budget.id} version={budget.version}/>}
       {emitted&&whatsapp===`${budget.id}:${budget.version}`&&sharing?.key===whatsapp&&<BudgetWhatsappPreview key={`${budget.id}:${budget.version}`} budget={sharing.budget}/>}
     </section>}
     {budget&&administrativeStates[budget.id]&&administrativeStates[budget.id].state!=='ACTIVE'&&<section className="space-y-3 rounded-xl border p-4"><p>Este presupuesto está retirado de la bandeja. Sus registros originales se conservan.</p><AdminRecordRemoval subject={{kind:'BUDGET',id:budget.id}} removed onChanged={refresh}/></section>}

@@ -385,6 +385,7 @@ export function resolveAlertAction(alerta: AlertaAdminItem): AlertAction | null 
 
   if(tipo==='DATOS_CLIENTE_RECIBIDOS'){
     if(alerta.schemaVersion!=='CLIENT_DATA_RECEIVED_ALERT_V1'||typeof alerta.budgetId!=='string'||!/^[A-Za-z0-9_-]{1,100}$/.test(alerta.budgetId)||!Number.isSafeInteger(alerta.budgetVersion)||Number(alerta.budgetVersion)<1)return null;
+    if(alerta.origin==='ISSUED_QUOTE'&&(alerta.sourceCollection==='solicitudes'||alerta.sourceCollection==='solicitudes_cuenta')&&typeof alerta.solicitudId==='string'&&alerta.solicitudId)return {label:'Revisar datos de la consulta',href:`/admin/solicitudes/${alerta.sourceCollection}/${encodeURIComponent(alerta.solicitudId)}`,type:'other'};
     return {label:'Revisar datos del cliente',href:`/admin/operaciones/${encodeURIComponent(alerta.budgetId)}/${alerta.budgetVersion}?section=client`,type:'other'};
   }
 
