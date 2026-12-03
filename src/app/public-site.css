@@ -153,3 +153,24 @@
 .catalog-conditions > div { margin-block: .5rem; }
 .catalog-conditions p { line-height: 1.4; }
 .catalog-legal-link { font-weight: 650; }
+
+.public-landing :is(section, main)[id] { scroll-margin-top: 120px; }
+.public-landing .public-hero h1 { max-width: 15ch; font-size: clamp(2.75rem, 6vw, 5rem); }
+.public-landing .public-hero .public-split { align-items: center; }
+.public-landing .public-button-outline {
+  background: transparent; border: 1px solid var(--public-control-border);
+}
+.public-landing .public-button-outline:hover { background: var(--public-paper); }
+.public-cards { display: grid; gap: 20px; margin-top: 28px; }
+.public-card {
+  align-content: start; min-width: 0; padding: clamp(20px, 3vw, 34px);
+  background: white; border: 1px solid var(--public-line); border-radius: 6px;
+}
+.public-service-list { list-style: disc; padding-inline-start: 1.25rem; }
+.public-service-list li::marker { color: var(--public-muted); }
+.public-brand-story { background: var(--public-black); color: var(--public-paper); }
+.public-brand-story strong { color: var(--public-yellow); }
+
+@media (min-width: 768px) {
+  .public-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

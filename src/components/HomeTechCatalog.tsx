@@ -103,16 +103,17 @@ export default function HomeTechCatalog() {
         <a href="/modelos/mandato-contado-c1.pdf">Modelo de mandato de contado (PDF)</a>
         <a href="/arrepentimiento">Botón de arrepentimiento</a>
       </nav>
-      <main id="contenido" className="public-site">
+      <main id="contenido" className="public-site public-landing">
         <section className="public-hero public-warm">
           <div className="public-container public-split">
             <div className="public-stack">
-              <p className="public-kicker">Servicio de compra</p>
-              <h1>Gestionamos tu compra en Capital y la llevamos a tu casa.</h1>
-              <p className="public-copy">Adquirimos productos en tu nombre y por tu cuenta mediante nuestro servicio de mandato de compra.</p>
+              <p className="public-kicker">CUENTA HOGAR · Un aliado para las familias</p>
+              <h1>Tu hogar cuenta con nosotros.</h1>
+              <p className="public-copy">Soluciones integrales para las personas y familias del interior que necesitan gestionar sus compras, recibir sus pedidos y resolver gestiones en Capital Federal.</p>
+              <p className="public-copy">Te acercamos alternativas, coordinamos tus compras y organizamos el traslado hasta tu domicilio, dentro de nuestra zona de cobertura.</p>
               <div className="public-actions">
-                <a className="public-button" href="https://wa.me/5491125659686?text=Hola%2C%20estuve%20viendo%20la%20web%20de%20Cuenta%20Hogar%20y%20quiero%20recibir%20una%20propuesta.%0A%0ANecesito%20comprar%20un%20producto%20y%20quisiera%20conocer%20las%20alternativas%2C%20c%C3%B3mo%20gestionan%20la%20compra%20y%20la%20entrega%20en%20mi%20localidad.%0A%0A%F0%9F%93%8D%20Mi%20localidad%20es%3A%0A%F0%9F%9B%92%20Producto%20que%20busco%3A%0A%0A%C2%BFMe%20pueden%20orientar%3F" target="_blank" rel="noopener noreferrer">Quiero recibir una propuesta</a>
-                <a className="public-link" href="#modelo">Conocé cómo funciona</a>
+                <a className="public-button" href="https://wa.me/5491125659686?text=Hola%2C%20estuve%20viendo%20la%20web%20de%20Cuenta%20Hogar%20y%20quiero%20recibir%20una%20propuesta.%0A%0ANecesito%20comprar%20un%20producto%20y%20quisiera%20conocer%20las%20alternativas%2C%20c%C3%B3mo%20gestionan%20la%20compra%20y%20la%20entrega%20en%20mi%20localidad.%0A%0A%F0%9F%93%8D%20Mi%20localidad%20es%3A%0A%F0%9F%9B%92%20Producto%20que%20busco%3A%0A%0A%C2%BFMe%20pueden%20orientar%3F" target="_blank" rel="noopener noreferrer">Solicitá una compra</a>
+                <Link className="public-button public-button-outline" href="/envios">Conocé Envíos Low Cost</Link>
               </div>
               <p className="public-note">Consulta sin compromiso por WhatsApp.</p>
             </div>
@@ -126,27 +127,60 @@ export default function HomeTechCatalog() {
           </div>
         </section>
 
-        <section className="public-section">
+        <section className="public-section" id="soluciones" aria-labelledby="soluciones-titulo">
           <div className="public-container">
-            <h2>¿Qué necesitás resolver hoy?</h2>
-            <div className="public-pair">
-              <article className="public-stack">
-                <h3>Necesitás ayuda para gestionar una compra</h3>
-                <p className="public-copy">Si buscás más alternativas en Capital, te ayudamos a encontrarlas y te presentamos las condiciones de la operación antes de que decidas. Si avanzás, gestionamos la compra por mandato y coordinamos la entrega.</p>
-                <a className="public-link" href="#contacto">Pedir una propuesta</a>
+            <div className="public-stack">
+              <h2 id="soluciones-titulo">Distintas necesidades. Un mismo aliado.</h2>
+              <p className="public-copy">Cuenta Hogar te acompaña antes, durante y después de tus compras.</p>
+            </div>
+            <div className="public-cards">
+              <article className="public-card public-stack">
+                <p className="public-kicker">Gestión de compras</p>
+                <h3>Todavía no compraste. Te ayudamos a resolverlo.</h3>
+                <p className="public-copy">Buscamos alternativas, te presentamos una propuesta y, una vez aceptadas las condiciones, gestionamos la adquisición en tu nombre y por tu cuenta mediante un mandato de compra.</p>
+                <ul className="public-service-list">
+                  <li>Búsqueda de alternativas.</li>
+                  <li>Gestión de compras por mandato.</li>
+                  <li>Presentación de las modalidades de pago disponibles.</li>
+                  <li>Recepción y traslado del producto.</li>
+                  <li>Entrega a domicilio.</li>
+                </ul>
+                <a className="public-link justify-self-start" href="#contacto">Solicitá una propuesta</a>
               </article>
-              <article className="public-stack">
-                <h3>Ya compraste y necesitás el traslado</h3>
-                <p className="public-copy">Con Envíos Low Cost recibimos tu compra en CABA y coordinamos el traslado a tu domicilio dentro de la cobertura.</p>
-                <Link className="public-link" href="/envios">Conocer Envíos Low Cost</Link>
+              <article className="public-card public-stack">
+                <p className="public-kicker">Envíos Low Cost</p>
+                <h3>Ya compraste. Nosotros organizamos el traslado.</h3>
+                <p className="public-copy">Si realizaste una compra en Capital Federal, coordinamos previamente su recepción en nuestro centro logístico y organizamos el traslado hasta tu domicilio dentro de nuestra cobertura.</p>
+                <ul className="public-service-list">
+                  <li>Recepción coordinada en CABA.</li>
+                  <li>Resguardo temporal.</li>
+                  <li>Organización de mercadería.</li>
+                  <li>Transporte propio.</li>
+                  <li>Entrega a domicilio.</li>
+                </ul>
+                <Link className="public-link justify-self-start" href="/envios">Conocé Envíos Low Cost</Link>
               </article>
+            </div>
+          </div>
+        </section>
+
+        <section className="public-section public-brand-story">
+          <div className="public-container public-split">
+            <h2>Tu hogar cuenta. Y cuenta con nosotros.</h2>
+            <div className="public-stack">
+              <p>Sabemos que vivir en el interior no siempre significa tener acceso a las mismas oportunidades de compra que existen en las grandes ciudades.</p>
+              <p>Por eso, en Cuenta Hogar trabajamos para acercarte alternativas, acompañarte en tus decisiones y resolver las gestiones que necesitás realizar en Capital Federal.</p>
+              <p>Queremos que tengas un lugar al que recurrir, alguien a quien consultar y un equipo con quien contar.</p>
+              <p>Más que resolver una compra o un envío, buscamos construir relaciones de confianza que nos permitan acompañar las necesidades de tu hogar.</p>
+              <p><strong>Cuenta Hogar. Un aliado para las familias.</strong></p>
             </div>
           </div>
         </section>
 
         <section className="public-section public-warm" id="modelo">
           <div className="public-container">
-            <h2>¿Cómo funciona Cuenta Hogar?</h2>
+            <h2>Cómo funciona el servicio de compra</h2>
+            <p className="public-copy mt-3">Estos son los pasos del servicio de gestión de compra por mandato.</p>
             <ol className="public-rows" role="list">
               {[
                 ["Elegís el producto", "Podés indicarnos el modelo o compartir un enlace."],
@@ -170,8 +204,8 @@ export default function HomeTechCatalog() {
         {(homeCatalogVisible || catalogError) && (
           <section id="catalogo" className="public-section">
             <div className="public-container public-stack">
-              <h2>Productos de referencia</h2>
-              <p className="public-copy">Explorá opciones orientativas o consultanos por otro producto.</p>
+              <h2>¿Qué necesitás para tu hogar?</h2>
+              <p className="public-copy">Explorá productos de referencia cuya compra podemos gestionar para vos, o consultanos por cualquier otro producto que necesites.</p>
               {catalogError ? <p role="alert">{catalogError}</p> : loading ? (
                 <p role="status">Cargando catálogo…</p>
               ) : productos.length ? (
@@ -242,13 +276,35 @@ export default function HomeTechCatalog() {
           </div>
         </section>
 
-        <section className="public-section public-warm" id="envios-low-cost">
+        <section className="public-section public-warm">
           <div className="public-container public-split">
+            <h2>Una empresa que conecta necesidades con soluciones.</h2>
             <div className="public-stack">
-              <h2>¿Las compras son para tu comercio?</h2>
-              <p className="public-copy">Conocé Cuenta Negocio, nuestra propuesta para acompañar las compras y la logística de comercios del interior.</p>
+              <p className="public-copy">Cuenta Hogar es una identidad comercial desarrollada por LOOP GESTIÓN INTEGRAL S.R.L., una sociedad argentina dedicada a la gestión integral de servicios, la intermediación comercial y la logística.</p>
+              <p className="public-copy">Trabajamos para acercar las oportunidades de Capital Federal a las familias del interior, mediante una propuesta que combina gestión de compras, infraestructura propia, transporte y atención cercana.</p>
+              <p className="public-copy">Nuestra filosofía se basa en la confianza, el acompañamiento y el compromiso con las necesidades de cada cliente.</p>
+              <Link className="public-link justify-self-start" href="/nosotros">Conocé más sobre nosotros</Link>
             </div>
-            <a className="public-button public-button-dark justify-self-start self-center" href="https://www.cuentanegocio.com.ar/">Conocer Cuenta Negocio</a>
+          </div>
+        </section>
+
+        <section className="public-section" id="envios-low-cost">
+          <div className="public-container">
+            <h2>Dos marcas. Una misma forma de acompañarte.</h2>
+            <div className="public-cards">
+              <article className="public-card public-stack">
+                <h3>CUENTA HOGAR</h3>
+                <p className="public-copy">Soluciones destinadas a las personas y las familias.</p>
+                <p><strong>Tu hogar cuenta con nosotros.</strong></p>
+              </article>
+              <article className="public-card public-stack">
+                <h3>CUENTA NEGOCIO</h3>
+                <p className="public-copy">Soluciones destinadas a comerciantes, profesionales y emprendedores.</p>
+                <p><strong>Tu negocio cuenta con nosotros.</strong></p>
+                <a className="public-link justify-self-start" href="https://www.cuentanegocio.com.ar/">Conocé Cuenta Negocio</a>
+              </article>
+            </div>
+            <p className="public-note mt-6">Ambas iniciativas forman parte del proyecto empresarial de LOOP GESTIÓN INTEGRAL S.R.L.</p>
           </div>
         </section>
 
