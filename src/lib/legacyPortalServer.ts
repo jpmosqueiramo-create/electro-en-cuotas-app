@@ -10,7 +10,9 @@ export async function portalIdentity(req:Request):Promise<PortalIdentity>{
 }
 export async function activePortalAffiliate(db:Firestore,actor:PortalIdentity,tx?:Transaction){
  const query=db.collection('vendedores').where('authUid','==',actor.uid).limit(2),found=tx?await tx.get(query):await query.get();
- if(!actor.emailVerified||found.size!==1||found.docs[0].data().activo!==true)fail();return {id:found.docs[0].id,uid:actor.uid,email:actor.email};
+ if(!actor.emailVerified||found.size!==1||found.docs[0].data().activo!==true)fail();
+ const profile=found.docs[0],data=profile.data(),cutoff=data.commissionHistoryAfter;
+ return {id:profile.id,uid:actor.uid,email:actor.email,commissionHistoryAfter:typeof cutoff==='string'?cutoff:null};
 }
 const record=(v:unknown):Record<string,unknown>=>v&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:{};
 const text=(v:unknown)=>typeof v==='string'?v.trim():'';
@@ -59,7 +61,9 @@ export async function readLegacyPortal(db:Firestore,a:PortalIdentity,role:'CLIEN
  const notificaciones:Record<string,unknown>[]=[];
  if(affiliate){const notifQueries=[...affiliateUidFields.map(field=>({field,value:a.uid})),...affiliateIdFields.map(field=>({field,value:affiliate.id})),...emails.map(value=>({field:'afiliadoEmail',value}))];
   const notifications=await Promise.allSettled(notifQueries.map(q=>read(db.collection('notificaciones').where(q.field,'==',q.value).limit(201))));const seen=new Set<string>();
-  for(const result of notifications){if(result.status==='rejected'){warnings.push('No se pudo consultar una parte de las notificaciones.');continue;}if(result.value.size>200)warnings.push('Notificaciones parciales: consultá a Administración.');for(const doc of result.value.docs.slice(0,200)){const d=doc.data();if(!seen.has(doc.id)&&ownsAffiliate(d,a,affiliate.id)){seen.add(doc.id);notificaciones.push({id:doc.id,...pick(d,['mensaje','leida','comisionAsociada','estadoPago']),fecha:date(d.fecha)});}}}
+  for(const result of notifications){if(result.status==='rejected'){warnings.push('No se pudo consultar una parte de las notificaciones.');continue;}if(result.value.size>200)warnings.push('Notificaciones parciales: consultá a Administración.');for(const doc of result.value.docs.slice(0,200)){const d=doc.data();if(!seen.has(doc.id)&&ownsAffiliate(d,a,affiliate.id)){seen.add(doc.id);
+    if(affiliate.commissionHistoryAfter&&(typeof d.comisionAsociada==='number'||/comisi[oó]n/i.test(String(d.mensaje??'')))&&(date(d.fecha)??'')<=affiliate.commissionHistoryAfter)continue;
+    notificaciones.push({id:doc.id,...pick(d,['mensaje','leida','comisionAsociada','estadoPago']),fecha:date(d.fecha)});}}}
  }
  return {solicitudes:[...records.values()].sort((x,y)=>Date.parse(y.fechaCreacion||'')-Date.parse(x.fechaCreacion||'')||x.recordKey.localeCompare(y.recordKey)),notificaciones,warnings:[...new Set(warnings)],legacyWritesEnabled:false};
 }
