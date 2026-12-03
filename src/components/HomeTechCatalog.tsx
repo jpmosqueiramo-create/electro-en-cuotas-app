@@ -336,7 +336,7 @@ export default function HomeTechCatalog() {
                 <a className="public-link justify-self-start" href="https://www.cuentanegocio.com.ar/">Conocé Cuenta Negocio</a>
               </article>
             </div>
-            <p className="public-note mt-6">Ambas iniciativas forman parte del proyecto empresarial de LOOP GESTIÓN INTEGRAL S.R.L.</p>
+            <p className="public-note mt-6">LOOP GESTIÓN INTEGRAL S.R.L. opera bajo las marcas Cuenta Hogar y Cuenta Negocio.</p>
           </div>
         </section>
 
