@@ -34,6 +34,7 @@
 .public-site h3 { font-size: clamp(1.18rem, 2vw, 1.4rem); }
 .public-site :is(p, li) { line-height: 1.7; overflow-wrap: anywhere; }
 .public-site :is(section, main)[id] { scroll-margin-top: 24px; }
+.public-site :is(#productos, #como-funciona) { scroll-margin-top: 120px; }
 .public-container { width: min(1120px, calc(100% - 44px)); margin-inline: auto; }
 .public-section { padding-block: var(--public-section); border-bottom: 1px solid var(--public-line); }
 .public-warm { background: var(--public-warm); }

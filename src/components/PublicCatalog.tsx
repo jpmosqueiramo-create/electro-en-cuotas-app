@@ -170,7 +170,8 @@ export default function PublicCatalog() {
               <h1>Gestionamos tu compra en Capital desde tu localidad.</h1>
               <p className="public-copy">Contanos qué estás buscando. Buscamos alternativas y te presentamos una propuesta con las condiciones de la operación. Si decidís avanzar, gestionamos la compra por mandato y coordinamos la recepción y la entrega.</p>
               <div className="public-actions">
-                <a className="public-button" href="#contacto">Quiero recibir una propuesta</a>
+                {catalogVisible && <a className="public-button" href="#productos">Ver catálogo</a>}
+                <a className={catalogVisible ? "public-link" : "public-button"} href="#contacto">Quiero recibir una propuesta</a>
                 <a className="public-link" href="#como-funciona">Conocé cómo funciona</a>
               </div>
               <p className="public-note">Desde el 25 de noviembre ampliamos la capacidad para trasladar heladeras, sommiers, muebles y otros productos de gran volumen.</p>
@@ -179,167 +180,13 @@ export default function PublicCatalog() {
           </div>
         </section>
 
-      {/* 2. CÓMO FUNCIONA EL SERVICIO DE COMPRA EN 6 PASOS (#COMO-FUNCIONA) */}
-      <section id="como-funciona" className="public-section scroll-mt-20">
-        <div className="public-container space-y-12">
-
-          <div className="text-center space-y-3 max-w-2xl mx-auto">
-            <span className="inline-block bg-[var(--public-warm)] border border-[var(--public-line)] text-[var(--public-ink)] text-[.875rem] font-bold px-3.5 py-1.5 rounded-md">
-              PROCESO TRANSPARENTE
-            </span>
-            <h2 className="text-3xl sm:text-4xl font-heading font-semibold text-[var(--public-ink)]">
-              Cómo funciona el Servicio de Compra
-            </h2>
-            <p className="text-[var(--public-muted)] text-sm sm:text-base font-sans">
-              Un recorrido ordenado de 6 pasos para resolver tu adquisición desde el interior.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {[
-              {
-                num: "01",
-                titulo: "Nos contás qué producto buscás",
-                desc: "Nos indicás el equipo, modelo o marca que necesitás o la necesidad de tu hogar u oficina."
-              },
-              {
-                num: "02",
-                titulo: "Gestionamos la compra y la recepción",
-                desc: "Con el mandato formalizado, gestionamos la adquisición solicitada. Luego recibimos e identificamos el producto en CABA y lo preparamos para su traslado."
-              },
-              {
-                num: "03",
-                titulo: "Te presentamos la propuesta",
-                desc: "Te enviamos las condiciones de la gestión y el importe de las cuotas fijas de esa operación."
-              },
-              {
-                num: "04",
-                titulo: "Formalización del Mandato",
-                desc: "Aceptada la propuesta, nos otorgás el mandato para realizar la compra en tu nombre en Buenos Aires."
-              },
-              {
-                num: "05",
-                titulo: "Recepción y Control Logístico",
-                desc: "Recibimos e identificamos el producto en CABA (Caracas 1101) y lo preparamos para su traslado."
-              },
-              {
-                num: "06",
-                titulo: "Traslado y Entrega en Domicilio",
-                desc: "Transportamos el producto programadamente y te lo entregamos en la puerta de tu casa."
-              }
-            ].map((paso, idx) => (
-              <div key={idx} className="bg-[var(--public-warm)] border border-[var(--public-line)] p-6 rounded-md space-y-3 hover:border-[var(--public-line)]">
-                <div className="flex items-center justify-between">
-                  <span className="w-9 h-9 rounded-md bg-transparent border border-[var(--public-line)] text-[var(--public-ink)] font-black text-sm flex items-center justify-center">
-                    {paso.num}
-                  </span>
-                  <span className="text-[.875rem] text-[var(--public-muted)] font-bold">Etapa 0{idx+1}</span>
-                </div>
-                <h3 className="text-base font-bold text-[var(--public-ink)] leading-snug">{paso.titulo}</h3>
-                <p className="text-[.875rem] text-[var(--public-muted)] font-sans leading-relaxed">{paso.desc}</p>
-              </div>
-            ))}
-          </div>
-
-        </div>
-      </section>
-
-      {/* 3. BENEFICIOS CONCRETOS DEL SERVICIO DE COMPRA */}
-      <section className="public-section">
-        <div className="public-container space-y-10">
-
-          <div className="text-center max-w-3xl mx-auto space-y-3">
-            <span className="inline-block bg-[var(--public-warm)] border border-[var(--public-line)] text-[var(--public-ink)] text-[.875rem] font-bold px-3.5 py-1.5 rounded-md">
-              TODO RESUELTO EN UNA SOLA GESTIÓN
-            </span>
-            <h2 className="text-3xl sm:text-4xl font-semibold text-[var(--public-ink)] tracking-tight">
-              De la búsqueda a la entrega, en una sola gestión.
-            </h2>
-            <p className="text-sm sm:text-base text-[var(--public-ink)] font-sans leading-relaxed">
-              Desde la búsqueda hasta la entrega, coordinamos cada etapa para que puedas resolver tu compra desde el interior sin viajar a Capital.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-8 items-stretch">
-
-            {/* TARJETA 01 */}
-            <div className="bg-[var(--public-warm)] border border-[var(--public-line)] hover:border-[var(--public-line)] p-6 rounded-md space-y-4 duration-200 flex flex-col justify-between">
-              <div className="space-y-3.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-[.875rem] font-bold text-[var(--public-ink)] bg-[var(--public-warm)] border border-[var(--public-line)] px-2.5 py-1 rounded-md">
-                    01 · MÁS OPCIONES SIN VIAJAR
-                  </span>
-                  <div className="w-9 h-9 bg-[var(--public-warm)] border border-[var(--public-line)] rounded-md flex items-center justify-center text-[var(--public-ink)]">
-                    <Search className="w-4.5 h-4.5" />
-                  </div>
-                </div>
-
-                <h3 className="text-lg sm:text-xl font-bold text-[var(--public-ink)] leading-snug">
-                  Encontrá lo que necesitás en CABA
-                </h3>
-
-                <p className="text-[.875rem] sm:text-sm text-[var(--public-ink)] font-sans leading-relaxed pt-1 border-t border-[var(--public-line)]">
-                  Buscamos alternativas según lo que necesitás y te presentamos una propuesta para que puedas evaluarla antes de avanzar.
-                </p>
-              </div>
-            </div>
-
-            {/* TARJETA 02 (PROTAGONISMO DESTACADO LIGERAMENTE MAYOR) */}
-            <div className="border-2 border-[var(--public-line)] p-6 rounded-md space-y-4 duration-200 flex flex-col justify-between relative overflow-hidden">
-              <div className="space-y-3.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-[.875rem] font-bold text-[var(--public-ink)] bg-[var(--public-warm)] border border-[var(--public-line)] px-2.5 py-1 rounded-md">
-                    02 · PROPUESTA DE COMPRA
-                  </span>
-                  <div className="w-9 h-9 bg-[var(--public-yellow)] text-[var(--public-black)] rounded-md flex items-center justify-center font-bold">
-                    <CreditCard className="w-4.5 h-4.5" />
-                  </div>
-                </div>
-
-                <h3 className="text-lg sm:text-xl font-semibold text-[var(--public-ink)] leading-snug">
-                  Sabés cómo queda antes de decidir
-                </h3>
-
-                <p className="text-[.875rem] sm:text-sm text-[var(--public-ink)] font-sans leading-relaxed pt-1 border-t border-[var(--public-line)]">
-                  Te presentamos las condiciones y el plan de cuotas fijas de la operación antes de formalizar la gestión.
-                </p>
-              </div>
-            </div>
-
-            {/* TARJETA 03 */}
-            <div className="bg-[var(--public-warm)] border border-[var(--public-line)] hover:border-[var(--public-line)] p-6 rounded-md space-y-4 duration-200 flex flex-col justify-between">
-              <div className="space-y-3.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-[.875rem] font-bold text-[var(--public-ink)] bg-[var(--public-warm)] border border-[var(--public-line)] px-2.5 py-1 rounded-md">
-                    03 · ENTREGA EN TU DOMICILIO
-                  </span>
-                  <div className="w-9 h-9 bg-[var(--public-warm)] border border-[var(--public-line)] rounded-md flex items-center justify-center text-[var(--public-ink)]">
-                    <Truck className="w-4.5 h-4.5" />
-                  </div>
-                </div>
-
-                <h3 className="text-lg sm:text-xl font-bold text-[var(--public-ink)] leading-snug">
-                  Nos ocupamos de que llegue
-                </h3>
-
-                <p className="text-[.875rem] sm:text-sm text-[var(--public-ink)] font-sans leading-relaxed pt-1 border-t border-[var(--public-line)]">
-                  Coordinamos la recepción, el traslado y la entrega en tu domicilio dentro de las localidades de cobertura.
-                </p>
-              </div>
-            </div>
-
-          </div>
-
-        </div>
-      </section>
-
-      {/* 4. OPCIONES DE COMPRA / CATALOG GRID */}
+      {/* 2. CATÁLOGO / OPCIONES DE COMPRA */}
       {catalogVisible && <section id="productos" data-testid="service-public-catalog" className="public-section">
         <div className="public-container space-y-8">
 
           <div className="text-center space-y-3 max-w-2xl mx-auto">
             <span className="inline-block bg-[var(--public-warm)] border border-[var(--public-line)] text-[var(--public-ink)] text-[.875rem] font-bold px-3.5 py-1.5 rounded-md">
-              ALGUNAS OPCIONES QUE PODEMOS GESTIONAR
+              CATÁLOGO
             </span>
             <h2 className="text-3xl sm:text-4xl font-heading font-semibold text-[var(--public-ink)]">
               Opciones de Compra Orientativas
@@ -437,6 +284,160 @@ export default function PublicCatalog() {
 
         </div>
       </section>}
+
+      {/* 3. CÓMO FUNCIONA EL SERVICIO DE COMPRA EN 6 PASOS (#COMO-FUNCIONA) */}
+      <section id="como-funciona" className="public-section scroll-mt-20">
+        <div className="public-container space-y-12">
+
+          <div className="text-center space-y-3 max-w-2xl mx-auto">
+            <span className="inline-block bg-[var(--public-warm)] border border-[var(--public-line)] text-[var(--public-ink)] text-[.875rem] font-bold px-3.5 py-1.5 rounded-md">
+              PROCESO TRANSPARENTE
+            </span>
+            <h2 className="text-3xl sm:text-4xl font-heading font-semibold text-[var(--public-ink)]">
+              Cómo funciona el Servicio de Compra
+            </h2>
+            <p className="text-[var(--public-muted)] text-sm sm:text-base font-sans">
+              Un recorrido ordenado de 6 pasos para resolver tu adquisición desde el interior.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {[
+              {
+                num: "01",
+                titulo: "Nos contás qué producto buscás",
+                desc: "Nos indicás el equipo, modelo o marca que necesitás o la necesidad de tu hogar u oficina."
+              },
+              {
+                num: "02",
+                titulo: "Gestionamos la compra y la recepción",
+                desc: "Con el mandato formalizado, gestionamos la adquisición solicitada. Luego recibimos e identificamos el producto en CABA y lo preparamos para su traslado."
+              },
+              {
+                num: "03",
+                titulo: "Te presentamos la propuesta",
+                desc: "Te enviamos las condiciones de la gestión y el importe de las cuotas fijas de esa operación."
+              },
+              {
+                num: "04",
+                titulo: "Formalización del Mandato",
+                desc: "Aceptada la propuesta, nos otorgás el mandato para realizar la compra en tu nombre en Buenos Aires."
+              },
+              {
+                num: "05",
+                titulo: "Recepción y Control Logístico",
+                desc: "Recibimos e identificamos el producto en CABA (Caracas 1101) y lo preparamos para su traslado."
+              },
+              {
+                num: "06",
+                titulo: "Traslado y Entrega en Domicilio",
+                desc: "Transportamos el producto programadamente y te lo entregamos en la puerta de tu casa."
+              }
+            ].map((paso, idx) => (
+              <div key={idx} className="bg-[var(--public-warm)] border border-[var(--public-line)] p-6 rounded-md space-y-3 hover:border-[var(--public-line)]">
+                <div className="flex items-center justify-between">
+                  <span className="w-9 h-9 rounded-md bg-transparent border border-[var(--public-line)] text-[var(--public-ink)] font-black text-sm flex items-center justify-center">
+                    {paso.num}
+                  </span>
+                  <span className="text-[.875rem] text-[var(--public-muted)] font-bold">Etapa 0{idx+1}</span>
+                </div>
+                <h3 className="text-base font-bold text-[var(--public-ink)] leading-snug">{paso.titulo}</h3>
+                <p className="text-[.875rem] text-[var(--public-muted)] font-sans leading-relaxed">{paso.desc}</p>
+              </div>
+            ))}
+          </div>
+
+        </div>
+      </section>
+
+      {/* 4. BENEFICIOS CONCRETOS DEL SERVICIO DE COMPRA */}
+      <section className="public-section">
+        <div className="public-container space-y-10">
+
+          <div className="text-center max-w-3xl mx-auto space-y-3">
+            <span className="inline-block bg-[var(--public-warm)] border border-[var(--public-line)] text-[var(--public-ink)] text-[.875rem] font-bold px-3.5 py-1.5 rounded-md">
+              TODO RESUELTO EN UNA SOLA GESTIÓN
+            </span>
+            <h2 className="text-3xl sm:text-4xl font-semibold text-[var(--public-ink)] tracking-tight">
+              De la búsqueda a la entrega, en una sola gestión.
+            </h2>
+            <p className="text-sm sm:text-base text-[var(--public-ink)] font-sans leading-relaxed">
+              Desde la búsqueda hasta la entrega, coordinamos cada etapa para que puedas resolver tu compra desde el interior sin viajar a Capital.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-8 items-stretch">
+
+            {/* TARJETA 01 */}
+            <div className="bg-[var(--public-warm)] border border-[var(--public-line)] hover:border-[var(--public-line)] p-6 rounded-md space-y-4 duration-200 flex flex-col justify-between">
+              <div className="space-y-3.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[.875rem] font-bold text-[var(--public-ink)] bg-[var(--public-warm)] border border-[var(--public-line)] px-2.5 py-1 rounded-md">
+                    01 · MÁS OPCIONES SIN VIAJAR
+                  </span>
+                  <div className="w-9 h-9 bg-[var(--public-warm)] border border-[var(--public-line)] rounded-md flex items-center justify-center text-[var(--public-ink)]">
+                    <Search className="w-4.5 h-4.5" />
+                  </div>
+                </div>
+
+                <h3 className="text-lg sm:text-xl font-bold text-[var(--public-ink)] leading-snug">
+                  Encontrá lo que necesitás en CABA
+                </h3>
+
+                <p className="text-[.875rem] sm:text-sm text-[var(--public-ink)] font-sans leading-relaxed pt-1 border-t border-[var(--public-line)]">
+                  Buscamos alternativas según lo que necesitás y te presentamos una propuesta para que puedas evaluarla antes de avanzar.
+                </p>
+              </div>
+            </div>
+
+            {/* TARJETA 02 (PROTAGONISMO DESTACADO LIGERAMENTE MAYOR) */}
+            <div className="border-2 border-[var(--public-line)] p-6 rounded-md space-y-4 duration-200 flex flex-col justify-between relative overflow-hidden">
+              <div className="space-y-3.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[.875rem] font-bold text-[var(--public-ink)] bg-[var(--public-warm)] border border-[var(--public-line)] px-2.5 py-1 rounded-md">
+                    02 · PROPUESTA DE COMPRA
+                  </span>
+                  <div className="w-9 h-9 bg-[var(--public-yellow)] text-[var(--public-black)] rounded-md flex items-center justify-center font-bold">
+                    <CreditCard className="w-4.5 h-4.5" />
+                  </div>
+                </div>
+
+                <h3 className="text-lg sm:text-xl font-semibold text-[var(--public-ink)] leading-snug">
+                  Sabés cómo queda antes de decidir
+                </h3>
+
+                <p className="text-[.875rem] sm:text-sm text-[var(--public-ink)] font-sans leading-relaxed pt-1 border-t border-[var(--public-line)]">
+                  Te presentamos las condiciones y el plan de cuotas fijas de la operación antes de formalizar la gestión.
+                </p>
+              </div>
+            </div>
+
+            {/* TARJETA 03 */}
+            <div className="bg-[var(--public-warm)] border border-[var(--public-line)] hover:border-[var(--public-line)] p-6 rounded-md space-y-4 duration-200 flex flex-col justify-between">
+              <div className="space-y-3.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[.875rem] font-bold text-[var(--public-ink)] bg-[var(--public-warm)] border border-[var(--public-line)] px-2.5 py-1 rounded-md">
+                    03 · ENTREGA EN TU DOMICILIO
+                  </span>
+                  <div className="w-9 h-9 bg-[var(--public-warm)] border border-[var(--public-line)] rounded-md flex items-center justify-center text-[var(--public-ink)]">
+                    <Truck className="w-4.5 h-4.5" />
+                  </div>
+                </div>
+
+                <h3 className="text-lg sm:text-xl font-bold text-[var(--public-ink)] leading-snug">
+                  Nos ocupamos de que llegue
+                </h3>
+
+                <p className="text-[.875rem] sm:text-sm text-[var(--public-ink)] font-sans leading-relaxed pt-1 border-t border-[var(--public-line)]">
+                  Coordinamos la recepción, el traslado y la entrega en tu domicilio dentro de las localidades de cobertura.
+                </p>
+              </div>
+            </div>
+
+          </div>
+
+        </div>
+      </section>
 
       {/* 5. COBERTURA DE ENTREGAS */}
       <section className="public-section">
