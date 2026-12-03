@@ -20,6 +20,13 @@ import { ChevronDown } from "lucide-react";
 const HOME_CATALOG_BATCH_SIZE = 8;
 
 export default function HomeTechCatalog() {
+  useEffect(() => {
+    if (window.location.hash !== "#modelo#modelo") return;
+
+    window.history.replaceState(window.history.state, "", "#modelo");
+    document.getElementById("modelo")?.scrollIntoView();
+  }, []);
+
   const [homeCatalogVisible, setHomeCatalogVisible] = useState(false);
   const [productos, setProductos] = useState<CatalogReferencePublic[]>([]);
   const [visibleProductCount, setVisibleProductCount] = useState(HOME_CATALOG_BATCH_SIZE);

@@ -2,6 +2,7 @@
 import { CuentaHogarLogo } from '@/components/CuentaHogarLogo';
 
 import Link from "next/link";
+import HomeSectionLink from "@/components/HomeSectionLink";
 import { MapPin, RotateCcw, MessageCircle } from "lucide-react";
 
 function InstagramIcon({ className = "w-4 h-4" }: { className?: string }) {
@@ -49,7 +50,7 @@ export default function Footer() {
               Navegación
             </h4>
             <ul className="space-y-2 text-xs text-[#9CA3AF]">
-              <li><Link href="/#modelo" className="hover:text-white transition-colors">Cómo Funciona</Link></li>
+              <li><HomeSectionLink section="modelo" className="hover:text-white transition-colors">Cómo Funciona</HomeSectionLink></li>
               <li><Link href="/servicio-de-compra" className="hover:text-white transition-colors">Servicio de Compra</Link></li>
               <li><Link href="/envios" className="hover:text-white transition-colors">Envíos Low Cost CABA</Link></li>
               <li><Link href="/nosotros" className="hover:text-white transition-colors">Sobre Nosotros</Link></li>

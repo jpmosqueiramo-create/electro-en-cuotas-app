@@ -2,6 +2,7 @@
 import { CuentaHogarLogo } from '@/components/CuentaHogarLogo';
 
 import Link from "next/link";
+import HomeSectionLink from "@/components/HomeSectionLink";
 import { useState } from "react";
 import { usePathname } from "next/navigation";
 import { Menu, X, ArrowRight, UserCheck } from "lucide-react";
@@ -49,7 +50,8 @@ export default function Header() {
 
         {/* MENÚ DE NAVEGACIÓN DESKTOP */}
         <nav className="hidden lg:flex items-center gap-2 text-xs font-bold uppercase tracking-wider">
-          <Link href="/#modelo" className={getLinkStyle("/#modelo")}>Cómo Funciona</Link>
+          <HomeSectionLink section="modelo" className={getLinkStyle("/#modelo")}>Cómo Funciona</HomeSectionLink>
+          <HomeSectionLink section="soluciones" className={`${getLinkStyle("/#soluciones")} hidden xl:flex`}>Nuestras soluciones</HomeSectionLink>
           <Link href="/servicio-de-compra" className={getLinkStyle("/servicio-de-compra")}>Servicio de compra</Link>
           <Link href="/envios" className={getLinkStyle("/envios")}>Envíos Low Cost</Link>
           <Link href="/nosotros" className={getLinkStyle("/nosotros")}>Nosotros</Link>
@@ -66,13 +68,13 @@ export default function Header() {
             <span>Afiliados</span>
           </Link>
 
-          <Link 
-            href="/#contacto" 
+          <HomeSectionLink
+            section="contacto"
             className="inline-flex items-center gap-1.5 bg-[#FFD21A] hover:bg-[#FFE052] text-[#111318] text-xs font-extrabold uppercase tracking-wider px-3.5 sm:px-5 py-2.5 rounded-xl transition-all shadow-md shadow-[#FFD21A]/20 transform active:scale-95"
           >
             <span>Solicitar Compra</span>
             <ArrowRight className="w-4 h-4" />
-          </Link>
+          </HomeSectionLink>
 
           {/* MOBILE HAMBURGER BUTTON */}
           <button 
@@ -89,9 +91,12 @@ export default function Header() {
       {/* MOBILE MENU DROPDOWN */}
       {mobileMenuOpen && (
         <div className="lg:hidden bg-[#161922] border-b border-[#222530] p-6 flex flex-col gap-3 shadow-2xl text-white">
-          <Link href="/#modelo" onClick={() => setMobileMenuOpen(false)} className={getMobileLinkStyle("/#modelo")}>
+          <HomeSectionLink section="modelo" onClick={() => setMobileMenuOpen(false)} className={getMobileLinkStyle("/#modelo")}>
             Cómo Funciona
-          </Link>
+          </HomeSectionLink>
+          <HomeSectionLink section="soluciones" onClick={() => setMobileMenuOpen(false)} className={getMobileLinkStyle("/#soluciones")}>
+            Nuestras soluciones
+          </HomeSectionLink>
           <Link href="/servicio-de-compra" onClick={() => setMobileMenuOpen(false)} className={getMobileLinkStyle("/servicio-de-compra")}>
             Servicio de compra
           </Link>
