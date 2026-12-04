@@ -7,8 +7,8 @@ export type HistoricalInstallment = Omit<FinancialInstallment,'dueDate'> & {dueD
 export interface HistoricalSaleInput {currency?:"ARS"|"USD";vendorId?:string;clientName:string;clientDocument:string;phone:string;product:string;saleDate:string;originalReference:string;notes:string;installments:(HistoricalInstallment&{paidCents:number;paidOn:string|null;receivedArsCents?:number})[];}
 /** Optional V1 receipt written only by the explicit ADMIN commission command. Old sales need no migration. */
 export interface HistoricalCommission {vendorId:string; vendorName:string; amountCents:number; baseCents:number; basisPoints:number; configurationId:string; movementId:string; recordedAt:string; recordedBy:string;}
-export interface HistoricalSale {currency?:"ARS"|"USD";schemaVersion:typeof HISTORICAL_SALES_VERSION;id:string;revision:number;clientName:string;clientDocument:string;phone:string;product:string;saleDate:string;originalReference:string;notes:string;installments:HistoricalInstallment[];paidByInstallment:number[];lastPaidOnByInstallment:(string|null)[];createdAt:string;createdBy:string;updatedAt:string;updatedBy:string;vendorId?:string;vendorName?:string;commissionByInstallment?:Record<string,HistoricalCommission>;}
-export interface HistoricalPayment {receivedArsCents?:number;id:string;installmentNumber:number;amountCents:number;paidOn:string;kind:'HISTORICAL'|'FOLLOW_UP';reference:string;recordedAt:string;recordedBy:string;reversedAt:string|null;reversedBy:string|null;reversalReason:string|null;}
+export interface HistoricalSale {collectionCount?:number[];currency?:"ARS"|"USD";schemaVersion:typeof HISTORICAL_SALES_VERSION;id:string;revision:number;clientName:string;clientDocument:string;phone:string;product:string;saleDate:string;originalReference:string;notes:string;installments:HistoricalInstallment[];paidByInstallment:number[];lastPaidOnByInstallment:(string|null)[];createdAt:string;createdBy:string;updatedAt:string;updatedBy:string;vendorId?:string;vendorName?:string;commissionByInstallment?:Record<string,HistoricalCommission>;}
+export interface HistoricalPayment {collectionNumber?:number;paymentGroup?:string;receivedArsCents?:number;id:string;installmentNumber:number;amountCents:number;paidOn:string;kind:'HISTORICAL'|'FOLLOW_UP';reference:string;recordedAt:string;recordedBy:string;reversedAt:string|null;reversedBy:string|null;reversalReason:string|null;}
 export class HistoricalSaleError extends Error{}
 export function historicalFail(message='Revisá los datos de la venta anterior.'):never{throw new HistoricalSaleError(message);}
 export function historicalObject(value:unknown,keys:string[]){if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).sort().join('|')!==[...keys].sort().join('|'))historicalFail();return value as Record<string,unknown>;}
@@ -31,8 +31,40 @@ export function parseHistoricalSale(value:unknown,today=argentinaBusinessDate())
 /** Calendar suggestion only; imported monetary amounts are never repriced. Rows remain editable. */
 export function historicalMonthlySchedule(first:string,count:number,amountCents:number){calendarDate(first);if(!Number.isInteger(count)||count<1||count>120)historicalFail('Elegí entre 1 y 120 cuotas.');historicalAmount(amountCents);const [y,m,d]=first.split('-').map(Number);return Array.from({length:count},(_,i)=>{const month=y*12+m-1+i,year=Math.floor(month/12),mm=month%12+1;if(year>9998)historicalFail('Fecha fuera de rango.');const day=Math.min(d,new Date(Date.UTC(year,mm,0)).getUTCDate());return {number:i+1,dueDate:`${year}-${String(mm).padStart(2,'0')}-${String(day).padStart(2,'0')}`,amountCents,paidCents:0,paidOn:null as string|null};});}
 /** Reuse the existing installment balance engine; no factors, rates, taxes or new financial engine. */
-export function historicalSummary(s:Pick<HistoricalSale,'installments'|'paidByInstallment'>,asOf=argentinaBusinessDate()){
+export function historicalSummary(s:Pick<HistoricalSale,'installments'|'paidByInstallment'|'collectionCount'>,asOf=argentinaBusinessDate()){
  if(s.installments.length!==s.paidByInstallment.length)historicalFail('Saldo histórico inconsistente.');
- return financialSummary({installments:s.installments,totalCents:s.installments.reduce((n,q)=>n+q.amountCents,0)},[{allocations:s.paidByInstallment.flatMap((amountCents,i)=>amountCents?[{installmentNumber:i+1,amountCents}]:[]),reversedAt:null}],asOf);
+ const summary=financialSummary({installments:s.installments,totalCents:s.installments.reduce((n,q)=>n+q.amountCents,0)},[{allocations:s.paidByInstallment.flatMap((amountCents,i)=>amountCents?[{installmentNumber:i+1,amountCents}]:[]),reversedAt:null}],asOf);
+ let carried=0;
+ const installments=summary.installments.map(row=>{
+  const carryCents=row.balanceCents?carried:0;
+  if(row.balanceCents){
+   carried=(s.collectionCount?.[row.number-1]??row.paidCents)>0?carryCents+row.balanceCents:0;
+  }
+  return {...row,carryCents,collectionCents:row.balanceCents+carryCents};
+ });
+ return {...summary,installments};
 }
 export const historicalSearch=(value:string)=>value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('es').trim();
+
+/** Apply the prior partial balances shown on the selected row, then the current and later installments. */
+export function historicalAllocation(sale:HistoricalSale,number:number,amount:number){
+ const rows=historicalSummary(sale).installments;
+ const selected=rows[number-1];
+ if(!selected?.balanceCents)historicalFail('La cuota ya está pagada.');
+ let carried=selected.carryCents;
+ const earlier=rows.slice(0,number-1).reverse().filter(row=>{
+  if(!carried||!row.balanceCents)return false;
+  carried-=row.balanceCents;
+  return true;
+ }).reverse();
+ let remaining=amount;
+ const parts:{number:number;amountCents:number}[]=[];
+ for(const row of [...earlier,...rows.slice(number-1)]){
+  const applied=Math.min(remaining,row.balanceCents);
+  if(applied)parts.push({number:row.number,amountCents:applied});
+  remaining-=applied;
+  if(!remaining)break;
+ }
+ if(remaining)historicalFail('El importe supera el saldo disponible para este pago.');
+ return parts;
+}

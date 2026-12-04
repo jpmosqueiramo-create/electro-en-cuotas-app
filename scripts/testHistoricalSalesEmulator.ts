@@ -59,6 +59,19 @@ async function main(){
  assert.equal((await historicalSaleDetail(db,usdId,null))?.commissionByInstallment?.[1].baseCents,12000000);
  await historicalSalesCommand(db,{saleId:id,commandId:'assign',expectedRevision:5,action:'SET_VENDOR',data:{vendorId}},actor);
  assert.equal((await historicalSaleDetail(db,id,null))?.vendorName,'Vendedor de prueba');
+ const carryId='carry-'+randomUUID();
+ const doCarry=(revision:number,number:number,amountCents:number,receivedArsCents:number)=>historicalSalesCommand(db,{saleId:carryId,commandId:'pay'+revision,expectedRevision:revision,action:'PAY',data:{...pay.data,installmentNumber:number,amountCents,receivedArsCents}},actor);
+ await historicalSalesCommand(db,{...create,saleId:carryId,data:{...create.data,currency:'USD',installments:historicalMonthlySchedule('2024-02-01',3,10000)}},actor);
+ await doCarry(1,1,8000,10000000);
+ assert.equal((await historicalSaleDetail(db,carryId,null))?.summary.installments[1].collectionCents,12000);
+ await doCarry(2,2,13000,16000001);
+ await doCarry(2,2,13000,16000001);
+ const collected=(await historicalSaleDetail(db,carryId,null))!;
+ assert.deepEqual(collected.paidByInstallment,[10000,10000,1000]);
+ const distributed=collected.payments.filter(p=>p.paymentGroup);
+ assert.equal(distributed.reduce((sum,p)=>sum+p.receivedArsCents!,0),16000001);
+ await historicalSalesCommand(db,{saleId:carryId,commandId:'undo',expectedRevision:3,action:'REVERSE',data:{paymentId:distributed[0].id,reason:'Corrección'}},actor);
+ assert.deepEqual((await historicalSaleDetail(db,carryId,null))?.paidByInstallment,[8000,0,0]);
  console.log('HISTORICAL_SALES_EMULATOR_IDEMPOTENCY_CONCURRENCY_OVERPAY_REVERSAL_DATES_ISOLATION_AUTH_RULES_PAGINATION=PASS');await admin.app().delete();
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});

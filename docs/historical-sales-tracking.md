@@ -9,7 +9,7 @@ parcial y la fecha efectiva, ingresada explícitamente sin asumir la fecha de ho
 El calendario mensual es una sugerencia con ajuste al último día del mes. No aplica
 factores, tasas, intereses, impuestos ni recálculos de precios. La lectura de saldos
 reutiliza `financialSummary`, el motor existente de cuotas. Los pagos se registran
-sobre la cuota elegida y se rechaza cualquier importe que supere su saldo.
+primero contra los saldos parciales arrastrados, luego contra la cuota elegida y por último contra cuotas futuras. Se rechaza el exceso sobre el saldo disponible. La última cuota conserva cualquier faltante. Cada parte guarda su importe original y, cuando corresponde, los pesos proporcionales recibidos. Los centavos se distribuyen por acumulación sin perder el total del recibo. El identificador opcional paymentGroup vincula las partes para revertirlas juntas, y collectionNumber identifica la cuota elegida. El contador opcional collectionCount por cuota distingue un cobro de un adelanto. Para ventas antiguas se reconstruye con los pagos vigentes al registrar un nuevo cobro.
 
 El detalle permite agregar pagos de seguimiento o pagos anteriores faltantes,
 consultar fechas, revertir un pago con motivo y volver a cargarlo correctamente.
