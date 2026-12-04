@@ -76,3 +76,13 @@ export function compareHistoricalLastPayments(a:{id:string;lastPayment?:Historic
  if(!first||!second)return Number(!!second)-Number(!!first)||a.id.localeCompare(b.id);
  return second[field].localeCompare(first[field])||second.recordedAt.localeCompare(first.recordedAt)||a.id.localeCompare(b.id);
 }
+
+/** One calendar month after the last effective payment, capped at month end. */
+export function historicalCollectionAge(sale:Pick<HistoricalSale,'saleDate'|'lastPaidOnByInstallment'>,balanceCents:number,asOf:string){
+ const lastPaymentDate=sale.lastPaidOnByInstallment.reduce<string|null>((latest,date)=>date&&(!latest||date>latest)?date:latest,null);
+ const since=lastPaymentDate??sale.saleDate;
+ const [year,month,day]=since.split('-').map(Number);
+ const lastDay=new Date(Date.UTC(year,month+1,0)).getUTCDate();
+ const anniversary=new Date(Date.UTC(year,month,Math.min(day,lastDay))).toISOString().slice(0,10);
+ return {since,lastPaymentDate,overdue:balanceCents>0&&asOf>anniversary};
+}

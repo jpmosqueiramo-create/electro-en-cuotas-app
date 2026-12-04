@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {parseHistoricalSale,historicalMonthlySchedule,historicalSummary,historicalSearch} from '../src/lib/historicalSales';
+import {historicalCollectionAge,parseHistoricalSale,historicalMonthlySchedule,historicalSummary,historicalSearch} from '../src/lib/historicalSales';
 const rows=historicalMonthlySchedule('2024-01-31',3,10000);assert.deepEqual(rows.map(q=>q.dueDate),['2024-01-31','2024-02-29','2024-03-31']);
 const input={clientName:'María Pérez',clientDocument:'12345678',phone:'',product:'Producto anterior',saleDate:'2024-01-01',originalReference:'Venta 123',notes:'',installments:rows.map((q,i)=>({...q,paidCents:i===0?10000:i===1?5000:0,paidOn:i<2?'2024-02-15':null}))};
 export const historicalFixture=()=>structuredClone(input);
@@ -17,3 +17,11 @@ assert.equal(manualSummary.balanceCents,20000);
 assert.equal(manualSummary.overdueCount,0);
 assert.equal(manualSummary.nextDueDate,null);
 console.log('HISTORICAL_SALES_ORIGINAL_AMOUNTS_PARTIAL_PAID_DATES_OVERDUE_CALENDAR_VALIDATION=PASS');
+
+const unpaid={saleDate:'2024-01-31',lastPaidOnByInstallment:[null]};
+assert.equal(historicalCollectionAge(unpaid,100,'2024-02-29').overdue,false);
+assert.equal(historicalCollectionAge(unpaid,100,'2024-03-01').overdue,true);
+assert.equal(historicalCollectionAge(unpaid,0,'2024-03-01').overdue,false);
+const partiallyPaid={...unpaid,lastPaidOnByInstallment:['2024-04-08',null,'2024-03-17']};
+assert.equal(historicalCollectionAge(partiallyPaid,50,'2024-05-08').overdue,false);
+assert.equal(historicalCollectionAge(partiallyPaid,50,'2024-05-09').overdue,true);

@@ -74,3 +74,5 @@ con esos circuitos requiere una tarea separada; esta carga no presume nuevos cob
   pago nuevo, reversa, búsqueda, persistencia tras recarga y reintento de carga
   guardada con respuesta interrumpida, sin duplicación, en 1280/390 px.
 - TypeScript, ESLint y build; sin datos productivos en las pruebas.
+
+El filtro **Con cuotas vencidas · más de un mes sin cobros** incluye ventas con saldo pendiente cuando pasó más de un mes calendario desde el último pago efectivo vigente, incluso parcial. Sin pagos se usa la fecha original de venta. Se toma el día de Argentina y, si el mes siguiente es más corto, su último día. El filtro ordena todas las páginas desde la fecha de referencia más antigua y conserva los vencimientos originales de las cuotas.
