@@ -72,6 +72,18 @@ async function main(){
  assert.equal(distributed.reduce((sum,p)=>sum+p.receivedArsCents!,0),16000001);
  await historicalSalesCommand(db,{saleId:carryId,commandId:'undo',expectedRevision:3,action:'REVERSE',data:{paymentId:distributed[0].id,reason:'Corrección'}},actor);
  assert.deepEqual((await historicalSaleDetail(db,carryId,null))?.paidByInstallment,[8000,0,0]);
+ const latest=async(field:'paidOn'|'recordedAt')=>{
+  const cursor=carryId.slice(0,-1);
+  return (await listHistoricalSales(db,cursor,field)).items.find(row=>row.id===carryId)?.lastPayment;
+ };
+ const backdated={...pay.data,paidOn:'2024-02-10',installmentNumber:2,amountCents:12000,receivedArsCents:15000000};
+ await historicalSalesCommand(db,{saleId:carryId,commandId:'backdated',expectedRevision:4,action:'PAY',data:backdated},actor);
+ assert.equal((await latest('paidOn'))?.paidOn,pay.data.paidOn);
+ const registered=await latest('recordedAt');
+ assert.equal(registered?.paidOn,'2024-02-10');
+ assert.equal(registered?.installmentNumber,2);
+ assert.equal(registered?.amountCents,12000);
+ assert.equal(registered?.receivedArsCents,15000000);
  console.log('HISTORICAL_SALES_EMULATOR_IDEMPOTENCY_CONCURRENCY_OVERPAY_REVERSAL_DATES_ISOLATION_AUTH_RULES_PAGINATION=PASS');await admin.app().delete();
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});

@@ -47,6 +47,11 @@ export async function testHistoricalSalesBrowser(){
   await browser.until("!document.querySelector('[data-testid=historical-payment-form]')",'pago con arrastre guardado');
   const updated=await historicalSaleDetail(db,usdDoc.id,null);
   assert.deepEqual(updated?.paidByInstallment.slice(0,2),[10000,10000]);
+  await browser.change('[aria-label="Buscar venta anterior"]','');
+  await choose('Ordenar ventas por','recordedAt');
+  await browser.until("document.querySelector('[data-historical-sale]')?.innerText.includes('Cliente USD') && document.querySelector('[data-historical-sale]')?.innerText.includes('Recibido en pesos')",'último cobro registrado');
+  await choose('Ordenar ventas por','paidOn');
+  await browser.until("document.querySelector('[data-historical-sale]')?.innerText.includes('Fecha de pago')",'último pago del cliente');
   console.log('HISTORICAL_SALES_BROWSER_CREATE_PAID_DATES_PARTIAL_FOLLOWUP_REVERSAL_SEARCH_RELOAD_1280_390=PASS');
  }finally{await browser.close();}
 }

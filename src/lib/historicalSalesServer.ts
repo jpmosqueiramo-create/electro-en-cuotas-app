@@ -1,9 +1,9 @@
 import {createHash} from 'node:crypto';
-import {FieldPath,type Firestore} from 'firebase-admin/firestore';
+import {FieldPath,type DocumentReference,type Firestore} from 'firebase-admin/firestore';
 import {withAdminCommissionAccess} from './affiliateCommissionAccess';
 import {obtenerConfiguracionComisionVigente, meEsBasisPointsValido, type LedgerComisionMovimiento} from './commissionsEngine';
 import {stable} from './contractV2';
-import {historicalAllocation,historicalDate,historicalAmount,historicalFail,historicalId,historicalObject,historicalSummary,historicalText,parseHistoricalSale,HISTORICAL_SALES_VERSION,type HistoricalSale,type HistoricalPayment} from './historicalSales';
+import {type HistoricalPaymentOrder,type HistoricalLastPayment,historicalAllocation,historicalDate,historicalAmount,historicalFail,historicalId,historicalObject,historicalSummary,historicalText,parseHistoricalSale,HISTORICAL_SALES_VERSION,type HistoricalSale,type HistoricalPayment} from './historicalSales';
 export const historicalSalesCollection='ventas_anteriores_v1';
 export async function historicalSalesCommand(db:Firestore,input:unknown,actor:string){
  const o=historicalObject(input,['saleId','commandId','expectedRevision','action','data']),id=historicalId(o.saleId),commandId=historicalId(o.commandId);
@@ -108,9 +108,30 @@ export async function historicalSalesCommand(db:Firestore,input:unknown,actor:st
  });
  return o.action==='COMMISSION'?withAdminCommissionAccess(db,actor,true,execute):execute();
 }
-export async function listHistoricalSales(db:Firestore,cursor:string|null){
+async function lastPaymentForOrder(ref:DocumentReference,field:HistoricalPaymentOrder):Promise<HistoricalLastPayment|null>{
+ const receipts=ref.collection('payments');
+ const query=receipts.orderBy(field,'desc').limit(16);
+ let page=await query.get();
+ let payment:HistoricalPayment|undefined;
+ while(!page.empty){
+  for(const doc of page.docs){
+   const candidate=doc.data() as HistoricalPayment;
+   if(candidate.reversedAt)continue;
+   if(!payment||candidate[field]>payment[field]||(candidate[field]===payment[field]&&candidate.recordedAt>payment.recordedAt))payment=candidate;
+  }
+  const end=page.docs[page.size-1];
+  if(page.size<16||(payment&&end.get(field)<payment[field]))break;
+  page=await query.startAfter(end).get();
+ }
+ if(!payment)return null;
+ const parts=payment.paymentGroup?(await receipts.where('paymentGroup','==',payment.paymentGroup).get()).docs.filter(doc=>!doc.get('reversedAt')).map(doc=>doc.data() as HistoricalPayment):[payment];
+ return {paidOn:payment.paidOn,recordedAt:payment.recordedAt,installmentNumber:payment.collectionNumber??payment.installmentNumber,
+  amountCents:parts.reduce((sum,p)=>sum+p.amountCents,0),...(payment.receivedArsCents!==undefined?{receivedArsCents:parts.reduce((sum,p)=>sum+(p.receivedArsCents??0),0)}:{})};
+}
+
+export async function listHistoricalSales(db:Firestore,cursor:string|null,order?:HistoricalPaymentOrder){
  let q=db.collection(historicalSalesCollection).orderBy(FieldPath.documentId()).limit(101);if(cursor)q=q.startAfter(historicalId(cursor));const page=await q.get(),docs=page.docs.slice(0,100);
- return {items:docs.map(d=>{const sale=d.data() as HistoricalSale;if(sale.schemaVersion!==HISTORICAL_SALES_VERSION||sale.id!==d.id)historicalFail('Registro histórico incompatible.');return {...sale,summary:historicalSummary(sale)};}),nextCursor:page.size>100?docs.at(-1)!.id:null};
+ return {items:await Promise.all(docs.map(async d=>{const sale=d.data() as HistoricalSale;if(sale.schemaVersion!==HISTORICAL_SALES_VERSION||sale.id!==d.id)historicalFail('Registro histórico incompatible.');return {...sale,summary:historicalSummary(sale),...(order?{lastPayment:sale.paidByInstallment.some(n=>n>0)?await lastPaymentForOrder(d.ref,order):null}:{})};})),nextCursor:page.size>100?docs.at(-1)!.id:null};
 }
 export async function historicalSaleDetail(db:Firestore,id:string,cursor:string|null){
  const ref=db.collection(historicalSalesCollection).doc(historicalId(id));

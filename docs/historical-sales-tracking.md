@@ -16,7 +16,7 @@ consultar fechas, revertir un pago con motivo y volver a cargarlo correctamente.
 Los registros originales y la corrección se conservan. El listado tiene búsqueda
 por nombre/apellido sin distinción de acentos u orden, documento, producto o
 referencia; filtros por cuotas vencidas, al día, pagadas y fecha original de venta.
-Los filtros actúan sobre los registros cargados, con Cargar más cuando corresponda.
+El orden habitual permite cargar más ventas por página. Al elegir el último pago del cliente (fecha efectiva) o el último cobro registrado (momento de carga), el panel consulta todas las páginas antes de ordenar de más reciente a más antiguo. Las ventas sin pagos vigentes quedan al final. Para los pagos distribuidos entre cuotas, la tarjeta presenta el importe del cobro completo y la cuota elegida al cobrar.
 
 ## Moneda, vendedor afiliado y pagos
 

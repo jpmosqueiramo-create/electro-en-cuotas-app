@@ -68,3 +68,11 @@ export function historicalAllocation(sale:HistoricalSale,number:number,amount:nu
  if(remaining)historicalFail('El importe supera el saldo disponible para este pago.');
  return parts;
 }
+
+export type HistoricalPaymentOrder='paidOn'|'recordedAt';
+export type HistoricalLastPayment=Pick<HistoricalPayment,'paidOn'|'recordedAt'|'amountCents'|'receivedArsCents'|'installmentNumber'>;
+export function compareHistoricalLastPayments(a:{id:string;lastPayment?:HistoricalLastPayment|null},b:typeof a,field:HistoricalPaymentOrder){
+ const first=a.lastPayment,second=b.lastPayment;
+ if(!first||!second)return Number(!!second)-Number(!!first)||a.id.localeCompare(b.id);
+ return second[field].localeCompare(first[field])||second.recordedAt.localeCompare(first.recordedAt)||a.id.localeCompare(b.id);
+}
