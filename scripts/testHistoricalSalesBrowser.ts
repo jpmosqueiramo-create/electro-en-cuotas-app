@@ -21,6 +21,24 @@ export async function testHistoricalSalesBrowser(){
   await browser.evaluate("document.querySelector('[data-testid=historical-detail]').scrollIntoView({block:'start'})");await browser.overflow('historical detail mobile');await browser.screenshot('historical-detail-390.png');
   await browser.evaluate("document.querySelector('[data-testid=historical-detail] details').open=true");await browser.clickText('Corregir este pago',`document.querySelector('[data-historical-payment="${payment.id}"]')`);await browser.change(`[data-historical-payment="${payment.id}"] input`,'Corrección sintética de la fecha');await browser.clickText('Confirmar corrección',`document.querySelector('[data-historical-payment="${payment.id}"]')`);await browser.until("document.body.innerText.includes('Pago revertido.')",'payment correction');assert.equal((await historicalSaleDetail(db,sale.id,null))!.summary.balanceCents,110000);
   await browser.overflow('historical correction mobile');for(const root of ['presupuestos_v2','ledger_movimientos','ledger_comisiones_movimientos'])assert.equal((await db.collection(root).get()).size,0,root);assert.deepEqual(browser.externalFirebase,[]);assert.equal(browser.storageWrites,0);
+  await db.collection('vendedores').doc('vendor-usd').set({activo:true,nombre:'Afiliado de prueba',email:'demo@example.test'});
+  await browser.clickText('Cargar venta anterior');
+  async function choose(label:string,value:string){
+    await browser.evaluate(`(()=>{const element=[...document.querySelectorAll('label')].find(l=>l.textContent.trim().startsWith(${JSON.stringify(label)})).querySelector('select');element.value=${JSON.stringify(value)};element.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+  }
+  await browser.until("!!document.querySelector('option[value=vendor-usd]')",'vendedores disponibles');await choose('Vendedor afiliado','vendor-usd');
+  await choose('Cantidad de cuotas','8');await choose('Moneda de las cuotas','USD');
+  assert.equal(await browser.evaluate("document.querySelectorAll('[data-historical-installment]').length"),8);
+  for(const [k,v] of [['clientName','Cliente USD'],['product','Producto USD'],['saleDate','2024-01-01']])await browser.change('[name='+k+']',v);
+  for(let n=1;n<=8;n++)await browser.change(`[aria-label="Importe cuota ${n}"]`,'100');
+  await browser.clickText('Revisar venta');await browser.clickText('Confirmar carga de venta anterior');
+  await browser.until("document.querySelector('[data-testid=historical-detail]')?.innerText.includes('Cliente USD')",'USD persisted');
+  await browser.clickText('Registrar pago de cuota 1');
+  await browser.change('[data-testid=historical-payment-form] input[type=number]:not([aria-label])','125000');
+  await browser.clickText('Confirmar pago de cuota 1');await browser.until("document.body.innerText.includes('Pago registrado.')",'USD paid in pesos');
+  const usdDoc=(await db.collection(historicalSalesCollection).where('clientName','==','Cliente USD').get()).docs[0];
+  const usd=await historicalSaleDetail(db,usdDoc.id,null);
+  assert.equal(usd?.vendorId,'vendor-usd');assert.equal(usd?.summary.balanceCents,70000);assert.equal(usd?.payments[0].receivedArsCents,12500000);
   console.log('HISTORICAL_SALES_BROWSER_CREATE_PAID_DATES_PARTIAL_FOLLOWUP_REVERSAL_SEARCH_RELOAD_1280_390=PASS');
  }finally{await browser.close();}
 }

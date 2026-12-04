@@ -2,7 +2,7 @@
 
 Ruta administrativa `/admin/ventas-anteriores`, accesible desde el menú. Permite
 cargar cliente, referencia/documento y teléfono opcionales, producto, fecha original,
-referencia de venta y notas; entre 1 y 120 cuotas con vencimientos e importes
+referencia de venta y notas; entre 1 y 12 cuotas desde el panel con vencimientos e importes
 originales editables antes de guardar. Cada cuota puede incorporar un pago total o
 parcial y la fecha efectiva, ingresada explícitamente sin asumir la fecha de hoy. Se revisan total, pagado y saldo antes de confirmar.
 
@@ -17,6 +17,14 @@ Los registros originales y la corrección se conservan. El listado tiene búsque
 por nombre/apellido sin distinción de acentos u orden, documento, producto o
 referencia; filtros por cuotas vencidas, al día, pagadas y fecha original de venta.
 Los filtros actúan sobre los registros cargados, con Cargar más cuando corresponda.
+
+## Moneda, vendedor afiliado y pagos
+
+El selector del panel admite de 1 a 12 cuotas. La consulta y el seguimiento conservan los plazos de ventas existentes. La venta guarda currency (ARS o USD). Los registros sin moneda se leen como ARS. Los campos amountCents y paidByInstallment conservan centésimos de la moneda de la venta.
+
+En una cuota en USD, cada pago guarda los centavos de dólar aplicados y receivedArsCents, los centavos de pesos efectivamente recibidos. El operador indica ambos importes, también al incorporar pagos anteriores. Los pagos parciales pueden tener equivalencias distintas. La reversión conserva el recibo y devuelve al saldo la cantidad aplicada en la moneda original. Para la comisión manual de una cuota en USD completamente pagada, la base en pesos es la suma de los recibos vigentes de esa cuota.
+
+El alta y el comando SET_VENDOR reutilizan vendorId y vendorName. Administración puede corregir la asignación hasta registrar una comisión. La asignación sola no genera movimientos. Los cambios son compatibles con la lectura de las ventas ya registradas y no requieren migración.
 
 ## Persistencia y compatibilidad
 
@@ -52,7 +60,7 @@ con correo verificado. Las reglas actuales por defecto son sólo Administración
 no se modifican ni despliegan Rules. Cliente y vendedor afiliado no tienen acceso.
 
 El módulo no crea contratos, pagarés, recibos X, cuentas de cliente, movimientos de
-ledger, comisiones ni custodia de efectivo. Tampoco aparece en sus totales actuales.
+ledger ni custodia de efectivo por el solo registro del pago. La comisión requiere un comando administrativo independiente. Tampoco aparece en sus totales actuales.
 La navegación, página y API son sus únicos consumidores. Una eventual integración
 con esos circuitos requiere una tarea separada; esta carga no presume nuevos cobros.
 

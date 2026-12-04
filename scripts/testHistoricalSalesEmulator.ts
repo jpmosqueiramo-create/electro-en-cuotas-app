@@ -45,6 +45,20 @@ async function main(){
  await assert.rejects(historicalSalesCommand(db,{...commission,commandId:'duplicate',expectedRevision:2},owner.uid),/ya tiene una comisión/);
  await assert.rejects(historicalSalesCommand(db,{...commission,commandId:'other-vendor',expectedRevision:2,data:{installmentNumber:2,vendorId:'wrong-affiliate'}},owner.uid),/ya tiene un vendedor/);
  await assert.rejects(historicalSalesCommand(db,{saleId:historyId,commandId:'reverse-commissioned',expectedRevision:2,action:'REVERSE',data:{paymentId:'initial_001',reason:'Corrección de prueba'}},owner.uid),/ya generó una comisión/);
+ const usdId='usd-'+randomUUID();
+ const installments=historicalMonthlySchedule('2024-02-01',8,10000);
+ await historicalSalesCommand(db,{saleId:usdId,commandId:'create',expectedRevision:0,action:'CREATE',data:{...create.data,currency:'USD',vendorId,installments:installments.map((q,i)=>i===0?{...q,paidCents:10000,receivedArsCents:12000000,paidOn:'2024-02-01'}:q)}},actor);
+ const usdPay={saleId:usdId,commandId:'partial',expectedRevision:1,action:'PAY',data:{...pay.data,amountCents:5000,receivedArsCents:6500000}};
+ await historicalSalesCommand(db,usdPay,actor);
+ await historicalSalesCommand(db,usdPay,actor);
+ const usd=(await historicalSaleDetail(db,usdId,null))!;
+ assert.equal(usd.vendorName,'Vendedor de prueba');assert.equal(usd.summary.balanceCents,65000);
+ assert.equal(usd.payments.find(p=>p.id==='payment_partial')?.receivedArsCents,6500000);
+ await historicalSalesCommand(db,{saleId:usdId,commandId:'reverse',expectedRevision:2,action:'REVERSE',data:{paymentId:'payment_partial',reason:'Corrección'}},actor);
+ await historicalSalesCommand(db,{...commission,saleId:usdId,expectedRevision:3},owner.uid);
+ assert.equal((await historicalSaleDetail(db,usdId,null))?.commissionByInstallment?.[1].baseCents,12000000);
+ await historicalSalesCommand(db,{saleId:id,commandId:'assign',expectedRevision:5,action:'SET_VENDOR',data:{vendorId}},actor);
+ assert.equal((await historicalSaleDetail(db,id,null))?.vendorName,'Vendedor de prueba');
  console.log('HISTORICAL_SALES_EMULATOR_IDEMPOTENCY_CONCURRENCY_OVERPAY_REVERSAL_DATES_ISOLATION_AUTH_RULES_PAGINATION=PASS');await admin.app().delete();
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});
