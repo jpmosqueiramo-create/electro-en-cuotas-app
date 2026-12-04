@@ -305,32 +305,32 @@ export default function PublicCatalog() {
             {[
               {
                 num: "01",
-                titulo: "Nos contás qué producto buscás",
+                titulo: "Nos contás qué producto necesitás",
                 desc: "Nos indicás el equipo, modelo o marca que necesitás o la necesidad de tu hogar u oficina."
               },
               {
                 num: "02",
-                titulo: "Gestionamos la compra y la recepción",
-                desc: "Con el mandato formalizado, gestionamos la adquisición solicitada. Luego recibimos e identificamos el producto en CABA y lo preparamos para su traslado."
+                titulo: "Buscamos alternativas",
+                desc: "Buscamos opciones en Capital Federal según el producto que necesitás."
               },
               {
                 num: "03",
-                titulo: "Te presentamos la propuesta",
+                titulo: "Te presentamos una propuesta",
                 desc: "Te enviamos las condiciones de la gestión y el importe de las cuotas fijas de esa operación."
               },
               {
                 num: "04",
-                titulo: "Formalización del Mandato",
-                desc: "Aceptada la propuesta, nos otorgás el mandato para realizar la compra en tu nombre en Buenos Aires."
+                titulo: "Aceptás la propuesta y autorizás la compra mediante mandato",
+                desc: "Al aceptar las condiciones, nos otorgás el mandato para realizar la compra en tu nombre en Buenos Aires."
               },
               {
                 num: "05",
-                titulo: "Recepción y Control Logístico",
-                desc: "Recibimos e identificamos el producto en CABA (Caracas 1101) y lo preparamos para su traslado."
+                titulo: "Gestionamos la adquisición, recepción y control logístico",
+                desc: "Con el mandato formalizado, gestionamos la compra. Recibimos e identificamos el producto en CABA (Caracas 1101) y lo preparamos para su traslado."
               },
               {
                 num: "06",
-                titulo: "Traslado y Entrega en Domicilio",
+                titulo: "Coordinamos el traslado y la entrega a domicilio",
                 desc: "Transportamos el producto programadamente y te lo entregamos en la puerta de tu casa."
               }
             ].map((paso, idx) => (
