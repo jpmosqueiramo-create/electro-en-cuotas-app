@@ -22,6 +22,11 @@ assert.equal(selectCollections([unknown, inactive, row], { ...filters, status: '
 assert(row.financial?.active);
 const paid = { ...row, financial: { ...row.financial, ...financialSummary({ installments: [installment], totalCents: installment.amountCents }, [{ reversedAt: null, allocations: [{ installmentNumber: 1, amountCents: installment.amountCents }] }], today) } };
 assert.equal(collectionStatus(paid, today), 'PAID'); assert.equal(installmentWhatsApp(paid, today), null);
+const promiseFilter = { ...filters, status: 'PROMISE_TODAY' as const };
+const promised = { ...row, financial: { ...row.financial, latestPromiseDate: today } };
+const tomorrow = { ...row, financial: { ...row.financial, latestPromiseDate: '2026-10-27' } };
+const settled = { ...paid, financial: { ...paid.financial, latestPromiseDate: today } };
+assert.deepEqual(selectCollections([unknown, inactive, row, promised, tomorrow, settled], promiseFilter, today), [promised]);
 const dueToday = { ...row, financial: { ...row.financial, ...financialSummary({ installments: [{ ...installment, dueDate: today }], totalCents: installment.amountCents }, [], today) } };
 assert.equal(collectionStatus(dueToday, today), 'TODAY');
 const url = new URL(installmentWhatsApp(row, today)!); assert.equal(url.origin, 'https://wa.me'); assert.equal(url.pathname, '/5491155551234');

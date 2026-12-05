@@ -43,8 +43,8 @@ function CollectionsSession() {
     const visibleRefresh = () => { if (!document.hidden) void refresh(); };
     void refresh(); const timer = window.setInterval(visibleRefresh, 60000);
     window.addEventListener('focus', visibleRefresh); window.addEventListener('online', visibleRefresh);
-    window.addEventListener('operation-financial-updated', visibleRefresh); document.addEventListener('visibilitychange', visibleRefresh);
-    return () => { invalidate(); clearInterval(timer); window.removeEventListener('focus', visibleRefresh); window.removeEventListener('online', visibleRefresh); window.removeEventListener('operation-financial-updated', visibleRefresh); document.removeEventListener('visibilitychange', visibleRefresh); };
+    window.addEventListener('operation-promise-updated', visibleRefresh); window.addEventListener('operation-financial-updated', visibleRefresh); document.addEventListener('visibilitychange', visibleRefresh);
+    return () => { invalidate(); clearInterval(timer); window.removeEventListener('focus', visibleRefresh); window.removeEventListener('online', visibleRefresh); window.removeEventListener('operation-promise-updated', visibleRefresh); window.removeEventListener('operation-financial-updated', visibleRefresh); document.removeEventListener('visibilitychange', visibleRefresh); };
   }, [refresh, invalidate]);
   const invalidRange = !!from && !!to && from > to;
   const visible = invalidRange ? [] : selectCollections(rows ?? [], { query, status, from, to, sort }, today);

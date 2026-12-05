@@ -6,13 +6,13 @@ import { argentinaBusinessDate } from './productionV2/businessDate';
 
 export type CollectionFinancial = Awaited<ReturnType<typeof readFinancial>>;
 export type CollectionStatus = 'OVERDUE' | 'TODAY' | 'CURRENT' | 'PAID' | 'INACTIVE' | 'UNKNOWN';
-export type CollectionFilter = 'ALL' | CollectionStatus;
+export type CollectionFilter = 'ALL' | 'PROMISE_TODAY' | CollectionStatus;
 export interface CollectionRow {
   key: string; budgetId: string; version: number; name: string; product: string;
   operationId?: string; saleDate: string | null; whatsapp: string; financial: CollectionFinancial | null;
 }
 export const collectionLabels: Record<CollectionFilter, string> = {
-  ALL: 'Todas', OVERDUE: 'Cuotas vencidas', TODAY: 'Vencen hoy', CURRENT: 'Al día',
+  ALL: 'Todas', PROMISE_TODAY: 'Con saldo y promesa para hoy', OVERDUE: 'Cuotas vencidas', TODAY: 'Vencen hoy', CURRENT: 'Al día',
   PAID: 'Canceladas', INACTIVE: 'Sin cuotas activas', UNKNOWN: 'Sin verificar',
 };
 export function collectionStatus(row: CollectionRow, today: string): CollectionStatus {
@@ -29,6 +29,7 @@ export function overdueBalance(row: CollectionRow) {
 }
 export function matchesCollectionFilter(row: CollectionRow, filter: CollectionFilter, today: string) {
   if (filter === 'ALL') return true;
+  if (filter === 'PROMISE_TODAY') return !!row.financial?.active && row.financial.balanceCents > 0 && row.financial.latestPromiseDate === today;
   if (filter === 'TODAY') return !!row.financial?.active && row.financial.installments.some(i => i.balanceCents > 0 && i.dueDate === today);
   return collectionStatus(row, today) === filter;
 }

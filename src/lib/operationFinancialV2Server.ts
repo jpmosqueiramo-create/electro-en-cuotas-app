@@ -1,3 +1,4 @@
+import { custodyRef } from './operationCustodyV2Server';
 import {prepareAffiliateCollectionAlert} from './affiliateCollectionAlerts';
 import {resolveCashCustodian,prepareCashCustody,cashCustodyOptions} from './operationCashCustody';
 import {issuedPaymentProof} from './productionV2/issuedPaymentProof';
@@ -94,7 +95,19 @@ export async function readFinancial(db:Firestore,id:string,v:number,actor:Custod
  if(c.runtime)await frozenOperation(c.runtime,tx,id,v,'FINANCE',false);else requireFinancialEmulator();const snapshot=(await tx.get(db.collection('contractSnapshotsV2').doc(c.financial.snapshotId))).data();validateContractSnapshot(snapshot);verifyProjection(c.financial,snapshot);
  const s=c.financial,page=await paymentHistory(tx,c.ref,s,cursor),payments=page.payments,asOfDate=argentinaBusinessDate(),summary=accountingSummary(s,payments,asOfDate);
  const binding=role==='ADMIN'?(await tx.get(clientBindingRef(db,id,v))).data():null;
- return {active:true as const,...(cashOptions?{cashOptions}:{}),...(role==='ADMIN'?{clientPortalStatus:binding?.state==='ACTIVE'?'ACTIVE':binding?.state==='REVOKED'?'REVOKED':'ACCOUNT_LINK_REQUIRED'}:{}),mutationEnabled,operationId:s.operationId,revision:s.revision,contractNumber:s.contractNumber,executionMode:s.executionMode,snapshotHash:s.snapshotHash,activatedAt:s.activatedAt,asOfDate,...summary,nextCursor:page.nextCursor,receipts:payments.map(p=>customerReceipt(p,s)),...(role==='ADMIN'?{capitalCents:s.capitalCents,serviceCents:s.serviceCents,history:payments}:{}),blockReason:c.runtime?'Importes del contrato emitido. Los recibos acreditan pagos; no sustituyen comprobantes fiscales.':'Demostración en Emulator. Cobranza productiva deshabilitada; revisión jurídica pendiente.'};});
+ let latestPromiseDate: string | null = null;
+ if (role === 'ADMIN' && summary.balanceCents > 0) {
+   const promises = await tx.get(custodyRef(db,id,v).collection('engagements').where('kind','==','PROMISE').select('at','promisedDate'));
+   let latestAt = '';
+   for (const promise of promises.docs) {
+     const { at, promisedDate } = promise.data();
+     if (typeof at === 'string' && at >= latestAt && typeof promisedDate === 'string') {
+       latestAt = at;
+       latestPromiseDate = promisedDate;
+     }
+   }
+ }
+ return {active:true as const,...(cashOptions?{cashOptions}:{}),...(role==='ADMIN'?{clientPortalStatus:binding?.state==='ACTIVE'?'ACTIVE':binding?.state==='REVOKED'?'REVOKED':'ACCOUNT_LINK_REQUIRED'}:{}),mutationEnabled,operationId:s.operationId,revision:s.revision,contractNumber:s.contractNumber,executionMode:s.executionMode,snapshotHash:s.snapshotHash,activatedAt:s.activatedAt,asOfDate,...summary,nextCursor:page.nextCursor,receipts:payments.map(p=>customerReceipt(p,s)),...(role==='ADMIN'?{latestPromiseDate,capitalCents:s.capitalCents,serviceCents:s.serviceCents,history:payments}:{}),blockReason:c.runtime?'Importes del contrato emitido. Los recibos acreditan pagos; no sustituyen comprobantes fiscales.':'Demostración en Emulator. Cobranza productiva deshabilitada; revisión jurídica pendiente.'};});
 }
 export async function financialCommand(db:Firestore,id:string,v:number,input:unknown,actor:CustodyActor,role:'ADMIN'|'AFFILIATE'='ADMIN'){
  const runtime=await db.runTransaction(tx=>operationRuntime(db,tx,id,v));if(runtime)await productionWriter(runtime,actor);else requireFinancialEmulator();if(role==='ADMIN'&&!actor.admin||role==='AFFILIATE'&&actor.admin)financialFail('Rol de cobro no autorizado.');
