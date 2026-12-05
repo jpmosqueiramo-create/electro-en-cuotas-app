@@ -70,7 +70,7 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [statuses, setStatuses] = useState<Record<string, CatalogPublicationPreview>>({});
-  const [preview, setPreview] = useState<(CatalogPublicationPreview & {review?:{cashStatus:string;planStatus:Record<number,string>;consultation?:boolean;offer?:OfferDetails}}) | null>(null);
+  const [preview, setPreview] = useState<(CatalogPublicationPreview & {canPublish?:boolean;review?:{cashStatus:string;planStatus:Record<number,string>;consultation?:boolean;offer?:OfferDetails}}) | null>(null);
   const [confirm, setConfirm] = useState<{ kind: "unpublish" | "delete"; product: Producto } | null>(null);
   const [externalUrl, setExternalUrl] = useState("");
   const [files, setFiles] = useState<File[]>([]);
@@ -112,7 +112,8 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
     });
     const data = await response.json();
     if (!response.ok && !(action === "preview" && response.status === 400 && data.validation)) {
-      if (response.status === 409) throw new Error("La referencia cambió desde la vista previa. Revisá nuevamente antes de publicar.");
+      if (data.error === "OFFER_PUBLICATION_REVIEW_REQUIRED" || data.error === "FINANCED_PUBLICATION_DISCLOSURES_INCOMPLETE") throw new Error("La oferta requiere revisión antes de publicarse.");
+      if (data.error === "REFERENCE_CHANGED_SINCE_PREVIEW") throw new Error("La referencia cambió desde la vista previa. Revisá nuevamente antes de publicar.");
       throw new Error(response.status === 401 || response.status === 403 ? "No tenés autorización para esta acción." : "No pudimos completar la acción. Reintentá la consulta.");
     }
     return data as T;
@@ -329,7 +330,7 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
       </form>
     </CatalogDialog>}
     {preview && <CatalogDialog title="Vista previa de publicación" onClose={closePreview} closeDisabled={!!busy}>
-      {preview.review&&<><p>Contado · {preview.review.cashStatus}</p>{Object.entries(preview.review.planStatus).map(([n,state])=><p key={n}>{n} cuotas · {state}</p>)}<CatalogOffer name={preview.dto?.nombre??"Referencia"} {...preview.review.offer} preview/></>}{preview.dto ? <><p className="mb-4 text-sm font-semibold text-brand-primary">{preview.hasPublicProjection && !preview.hasUnpublishedChanges ? "Publicación actual" : preview.review?.consultation?"Lista para publicar · Consultar condiciones":preview.review&&!preview.review.offer?"Pendiente de validación":"Lista para publicar"}</p>{!preview.review&&<CatalogReferencePreview reference={preview.dto} />}{(!preview.hasPublicProjection || preview.hasUnpublishedChanges) && <button type="button" disabled={!!busy||!!preview.review&&!preview.review.offer&&!preview.review.consultation} className={`${primary} mt-5 w-full`} onClick={() => void publish()}><ArrowUpRight size={18} aria-hidden="true" />{busy === "publish" ? "Publicando…" : preview.hasPublicProjection ? "Publicar cambios" : "Publicar"}</button>}</> : <div><p className="font-semibold">No válida para publicar</p><ul className="mt-3 list-inside list-disc space-y-2 text-sm text-text-secondary">{preview.validation.errors.map(value => <li key={value}>{value}</li>)}</ul></div>}
+      {preview.review&&<><p>Contado · {preview.review.cashStatus}</p>{Object.entries(preview.review.planStatus).map(([n,state])=><p key={n}>{n} cuotas · {state}</p>)}<CatalogOffer name={preview.dto?.nombre??"Referencia"} {...preview.review.offer} preview/></>}{preview.dto ? <><p className="mb-4 text-sm font-semibold text-brand-primary">{preview.hasPublicProjection && !preview.hasUnpublishedChanges ? "Publicación actual" : preview.review?.consultation?"Lista para publicar · Consultar condiciones":preview.canPublish===false?"Pendiente de validación":"Lista para publicar"}</p>{!preview.review&&<CatalogReferencePreview reference={preview.dto} />}{(!preview.hasPublicProjection || preview.hasUnpublishedChanges) && <button type="button" disabled={!!busy||preview.canPublish===false} className={`${primary} mt-5 w-full`} onClick={() => void publish()}><ArrowUpRight size={18} aria-hidden="true" />{busy === "publish" ? "Publicando…" : preview.hasPublicProjection ? "Publicar cambios" : "Publicar"}</button>}</> : <div><p className="font-semibold">No válida para publicar</p><ul className="mt-3 list-inside list-disc space-y-2 text-sm text-text-secondary">{preview.validation.errors.map(value => <li key={value}>{value}</li>)}</ul></div>}
     </CatalogDialog>}
     {deletePreview && <CatalogDialog title={`Eliminar ${deletePreview.rows.length} productos`} onClose={closeDelete} closeDisabled={!!busy}>
       <p className="text-sm text-text-secondary">Se eliminarán permanentemente estas fichas del catálogo. Se verificó que no estén publicadas y que no tengan unidades registradas. Los presupuestos, las operaciones anteriores y los archivos de imágenes se conservan.</p>

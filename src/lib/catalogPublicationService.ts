@@ -34,6 +34,12 @@ export async function prepareOffer(db:PublicationStore,tx:Transaction,id:string,
  return {dto:projected,validation:{valid:true,errors:[]},fingerprint:contractValueHash({source:review.source,projected}),review};
 }
 
+function canPublishEstimate(prepared: Awaited<ReturnType<typeof prepareOffer>>, current: FirebaseFirestore.DocumentData | undefined) {
+  const plans = prepared.dto?.planesPublicados;
+  return !prepared.review && plans?.length === 1 && plans[0].cuotas === 12 &&
+    (!current || (current.offer === undefined && current.planesPublicados?.length > 0));
+}
+
 /** Infraestructura servidor; callers HTTP deben autorizar mediante verifyAdminAuth. */
 export async function previewCatalogReferencePublication(db: PublicationStore, id: string) {
   assertCatalogReferenceId(id);
@@ -45,6 +51,7 @@ export async function previewCatalogReferencePublication(db: PublicationStore, i
     return {
       referenciaId: id,
       ...prepared,
+      canPublish: !!(prepared.review?.offer || prepared.review?.consultation || canPublishEstimate(prepared, current.data())),
       hasPublicProjection: current.exists,
       hasUnpublishedChanges: !prepared.dto || (prepared.review?.offer ? !current.exists || contractValueHash(current.data())!==contractValueHash(prepared.dto) : !isCurrentCatalogProjection(current.data(), prepared.dto)),
     };
@@ -74,7 +81,7 @@ export async function publishCatalogReference(
     if (prepared.review ? current.exists && contractValueHash(current.data())===contractValueHash(prepared.dto) : isCurrentCatalogProjection(current.data(), prepared.dto)) {
       return { status: "ALREADY_CURRENT" as const, referenciaId: id, fingerprint: prepared.fingerprint };
     }
-    if(!prepared.review?.offer&&!prepared.review?.consultation)throw new CatalogPublicationError(409,'OFFER_PUBLICATION_REVIEW_REQUIRED');
+    if(!prepared.review?.offer&&!prepared.review?.consultation&&!canPublishEstimate(prepared, current.data()))throw new CatalogPublicationError(409,'OFFER_PUBLICATION_REVIEW_REQUIRED');
     // Reemplazo completo: sin merge, versiones paralelas ni metadata adicional.
     transaction.set(publicRef, prepared.dto);
     return { status: "PUBLISHED" as const, referenciaId: id, fingerprint: prepared.fingerprint };
