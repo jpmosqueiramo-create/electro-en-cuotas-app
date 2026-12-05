@@ -71,6 +71,11 @@ async function main(){
   await waitNext('guardá los cambios');await browser.clickText('Guardar datos del contrato');await waitNext('Conformidad del cliente');await primary();
   await browser.clickText('Preparar propuesta y mensaje');await browser.until("!!document.querySelector('[aria-label=\"Mensaje de aceptación para el cliente\"]')",'propuesta guardada');
   await browser.change('[aria-label="Referencia de la evidencia de conformidad"]','Respuesta sintética ACEPTO, exclusiva de Emulator');await browser.clickText('Registrar conformidad recibida');await waitNext('Emitir contrato');await primary();
+  const {sendToLogistics,fulfillmentRef}=await import('../src/lib/operationFulfillmentV2Server');
+  const sends=await Promise.all([1,2].map(()=>sendToLogistics(db,id,1,actor)));
+  assert.equal(sends[0].sentAt,sends[1].sentAt);
+  const mandate=(await fulfillmentRef(db,id,1).parent.doc('logisticsHandoff').get()).get('digitalMandate');
+  assert.equal(mandate.recordedBy,actor);assert.match(mandate.reference,/^CH-PROP-/);assert.equal(mandate.evidence,'Respuesta sintética ACEPTO, exclusiva de Emulator');
   await browser.until("document.querySelector('[data-testid=emit-contract-pair]')?.disabled===false",'explicit issue allowed');await browser.click('[data-testid=emit-contract-pair]');await waitNext('Dejar vigente el plan de cuotas');await primary();
   await browser.until("document.querySelector('[data-testid=first-installment-payment] button')?.disabled===false",'first payment enabled');await browser.change('[aria-label="Referencia primera cuota"]','PAGO SINTÉTICO SOLO EMULATOR');
   const payment=browser.clickText('Confirmar primera cuota recibida');await browser.delay(200);await browser.command('Page.handleJavaScriptDialog',{accept:true});await payment;await waitNext('Plan de cuotas vigente');

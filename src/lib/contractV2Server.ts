@@ -57,7 +57,7 @@ export async function getContract(db:Firestore,id:string,v:number){
     const draft=snapshot.data() as ContractDraftV2;
     const consent=await tx.get(r.draft.collection('conformity').doc('current'));
     const addressHash=paymentAddressHashOrNull(draft.personalData);
-    const clientConformity=consent.exists?{required:true,confirmed:clientConformityIsCurrent(draft,consent.data()!),paymentAddressConfirmed:addressHash!==null&&consent.data()!.confirmedPaymentAddressHash===addressHash,confirmedAt:consent.data()!.confirmedAt??null}:{required:true,confirmed:false,paymentAddressConfirmed:false,confirmedAt:null};
+    const clientConformity=consent.exists?{required:true,confirmed:clientConformityIsCurrent(draft,consent.data()!),paymentAddressConfirmed:addressHash!==null&&consent.data()!.confirmedPaymentAddressHash===addressHash,proposalCommandId:consent.get('proposalCommandId')??null,evidence:consent.get('evidence')??null,confirmedAt:consent.data()!.confirmedAt??null}:{required:true,confirmed:false,paymentAddressConfirmed:false,confirmedAt:null};
     let readiness:ContractReadyEvidenceV1|null=null;
     if(draft.status==='READY_TO_FORMALIZE'){
       if(!draft.readyEvidenceId)reject('Falta evidencia de revisión.');

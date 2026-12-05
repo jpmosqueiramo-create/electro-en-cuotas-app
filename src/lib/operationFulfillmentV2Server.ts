@@ -1,7 +1,10 @@
 import { deliveryEnabled } from './operationDeliveryV2';
 import type { Firestore, Transaction } from 'firebase-admin/firestore';
 import { createHash } from 'node:crypto';
-import { contractRefs } from './contractV2Server';
+import {proposalMatchesDraft} from './clientProposalServer';
+import {clientProposalAcceptance} from './clientProposal';
+import {type ContractDraftV2} from './contractV2';
+import { clientConformityIsCurrent, contractRefs } from './contractV2Server';
 import { operationFromAcceptance, operationRef, verifyOperation } from './operationV2';
 import type { BudgetAcceptanceV2 } from './budgetAcceptanceV2';
 import { newContractDraft, stable, opaque } from './contractV2';
@@ -47,16 +50,23 @@ export async function sendToLogistics(db:Firestore,id:string,v:number,actor:stri
    if (!source.registered) throw new FulfillmentError('Falta registrar la operación.');
    const ref = fulfillmentRef(db, id, v);
    const handoff = ref.parent.doc('logisticsHandoff');
-   const [prior, review, delivery, tracking] = await Promise.all([
-    tx.get(handoff), tx.get(creditRefs(db,id,v).review), tx.get(ref.parent.doc('delivery')), tx.get(ref)
+   const draftRef=contractRefs(db,id,v).draft;
+   const [prior, review, draftDoc, consentDoc, tracking] = await Promise.all([
+    tx.get(handoff), tx.get(creditRefs(db,id,v).review), tx.get(draftRef), tx.get(draftRef.collection('conformity').doc('current')), tx.get(ref)
    ]);
    if (prior.exists) return {sentAt: prior.get('sentAt')};
    if (tracking.exists && storedFulfillment(tracking.data(),source.initial).providerState !== 'PENDIENTE_PEDIDO') throw new FulfillmentError('El pedido ya tiene seguimiento. Revisá su estado en Logística.');
    if (!review.exists) throw new FulfillmentError('Registrá la aprobación de la solicitud.');
    await assertCreditPreparation(db,tx,id,v).catch(()=>{throw new FulfillmentError('Revisá la identidad, la documentación y la aprobación vigente antes de enviar.');});
-   if (delivery.get('operationId') !== source.identity.operationId || delivery.get('documents.MANDATE.signature.clientSigned') !== true) throw new FulfillmentError('Registrá el mandato firmado en Firmas y entrega.');
+   const consent=consentDoc.data(), draft=draftDoc.data() as ContractDraftV2 | undefined;
+   const missingMandate='Registrá la respuesta digital que autoriza la compra para la propuesta vigente.';
+   if (!draft || !consent?.proposalCommandId || !consent.evidence || !consent.confirmedBy || !consent.confirmedAt || !clientConformityIsCurrent(draft,consent)) throw new FulfillmentError(missingMandate);
+   const proposal=(await tx.get(draftRef.collection('clientProposals').doc(opaque(consent.proposalCommandId)))).data();
+   if (!proposal || !proposalMatchesDraft(proposal,draft) || !proposal.message?.includes(clientProposalAcceptance(proposal.reference))) throw new FulfillmentError(missingMandate);
    const sentAt = new Date().toISOString();
-   tx.create(handoff,{operationId:source.identity.operationId,sentAt,sentBy:actor});
+   tx.create(handoff,{operationId:source.identity.operationId,sentAt,sentBy:actor,
+    digitalMandate:{proposalCommandId:consent.proposalCommandId,reference:proposal.reference,pdfSha256:proposal.pdfSha256,
+     evidence:consent.evidence,recordedBy:consent.confirmedBy,recordedAt:consent.confirmedAt,termsDigest:consent.confirmedDigest}});
    return {sentAt};
   });
 }
