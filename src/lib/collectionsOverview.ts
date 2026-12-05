@@ -29,7 +29,11 @@ export function overdueBalance(row: CollectionRow) {
 }
 export function matchesCollectionFilter(row: CollectionRow, filter: CollectionFilter, today: string) {
   if (filter === 'ALL') return true;
-  if (filter === 'PROMISE_TODAY') return !!row.financial?.active && row.financial.balanceCents > 0 && row.financial.latestPromiseDate === today;
+  if (filter === 'PROMISE_TODAY') {
+    const financial = row.financial;
+    return !!financial?.active && financial.latestPromiseDate === today &&
+      financial.installments.some(i => i.number === financial.promisedInstallmentNumber && i.balanceCents > 0);
+  }
   if (filter === 'TODAY') return !!row.financial?.active && row.financial.installments.some(i => i.balanceCents > 0 && i.dueDate === today);
   return collectionStatus(row, today) === filter;
 }

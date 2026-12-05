@@ -96,6 +96,7 @@ export async function readFinancial(db:Firestore,id:string,v:number,actor:Custod
  const s=c.financial,page=await paymentHistory(tx,c.ref,s,cursor),payments=page.payments,asOfDate=argentinaBusinessDate(),summary=accountingSummary(s,payments,asOfDate);
  const binding=role==='ADMIN'?(await tx.get(clientBindingRef(db,id,v))).data():null;
  let latestPromiseDate: string | null = null;
+ let promisedInstallmentNumber: number | null = null;
  if (role === 'ADMIN' && summary.balanceCents > 0) {
    const promises = await tx.get(custodyRef(db,id,v).collection('engagements').where('kind','==','PROMISE').select('at','promisedDate'));
    let latestAt = '';
@@ -106,8 +107,19 @@ export async function readFinancial(db:Firestore,id:string,v:number,actor:Custod
        latestPromiseDate = promisedDate;
      }
    }
+   if (latestAt) {
+     // Recover the installment shown when the promise was made, including for existing contacts.
+     const history = await tx.get(c.ref.collection('payments').where('recordedAt','<=',latestAt).select('allocations','reversedAt'));
+     const paymentsAtPromise = history.docs.flatMap(doc => {
+       const payment = doc.data() as Pick<FinancialPayment,'allocations'|'reversedAt'>;
+       return payment.reversedAt && payment.reversedAt <= latestAt ? [] : [{ allocations: payment.allocations, reversedAt: null }];
+     });
+     const contactDay = argentinaBusinessDate(new Date(latestAt));
+     const remaining = financialSummary(s,paymentsAtPromise,contactDay).installments.filter(i => i.balanceCents > 0);
+     promisedInstallmentNumber = (remaining.find(i => i.dueDate === contactDay) ?? remaining[0])?.number ?? null;
+   }
  }
- return {active:true as const,...(cashOptions?{cashOptions}:{}),...(role==='ADMIN'?{clientPortalStatus:binding?.state==='ACTIVE'?'ACTIVE':binding?.state==='REVOKED'?'REVOKED':'ACCOUNT_LINK_REQUIRED'}:{}),mutationEnabled,operationId:s.operationId,revision:s.revision,contractNumber:s.contractNumber,executionMode:s.executionMode,snapshotHash:s.snapshotHash,activatedAt:s.activatedAt,asOfDate,...summary,nextCursor:page.nextCursor,receipts:payments.map(p=>customerReceipt(p,s)),...(role==='ADMIN'?{latestPromiseDate,capitalCents:s.capitalCents,serviceCents:s.serviceCents,history:payments}:{}),blockReason:c.runtime?'Importes del contrato emitido. Los recibos acreditan pagos; no sustituyen comprobantes fiscales.':'Demostración en Emulator. Cobranza productiva deshabilitada; revisión jurídica pendiente.'};});
+ return {active:true as const,...(cashOptions?{cashOptions}:{}),...(role==='ADMIN'?{clientPortalStatus:binding?.state==='ACTIVE'?'ACTIVE':binding?.state==='REVOKED'?'REVOKED':'ACCOUNT_LINK_REQUIRED'}:{}),mutationEnabled,operationId:s.operationId,revision:s.revision,contractNumber:s.contractNumber,executionMode:s.executionMode,snapshotHash:s.snapshotHash,activatedAt:s.activatedAt,asOfDate,...summary,nextCursor:page.nextCursor,receipts:payments.map(p=>customerReceipt(p,s)),...(role==='ADMIN'?{latestPromiseDate,promisedInstallmentNumber,capitalCents:s.capitalCents,serviceCents:s.serviceCents,history:payments}:{}),blockReason:c.runtime?'Importes del contrato emitido. Los recibos acreditan pagos; no sustituyen comprobantes fiscales.':'Demostración en Emulator. Cobranza productiva deshabilitada; revisión jurídica pendiente.'};});
 }
 export async function financialCommand(db:Firestore,id:string,v:number,input:unknown,actor:CustodyActor,role:'ADMIN'|'AFFILIATE'='ADMIN'){
  const runtime=await db.runTransaction(tx=>operationRuntime(db,tx,id,v));if(runtime)await productionWriter(runtime,actor);else requireFinancialEmulator();if(role==='ADMIN'&&!actor.admin||role==='AFFILIATE'&&actor.admin)financialFail('Rol de cobro no autorizado.');
