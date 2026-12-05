@@ -60,6 +60,14 @@ export async function testHistoricalSalesBrowser(){
   assert.deepEqual(updated?.paidByInstallment.slice(0,2),[10000,10000]);
   await browser.clickText('Cerrar detalle');
   await browser.change('[aria-label="Buscar venta anterior"]','');
+  await choose('Filtrar por vendedor afiliado','vendor:vendor-usd');
+  await browser.until("document.querySelectorAll('[data-historical-sale]').length===1 && document.querySelector('[data-historical-sale]').innerText.includes('Cliente USD')",'solo ventas del vendedor afiliado');
+  await choose('Promesa de pago','today');
+  await browser.until("document.body.innerText.includes('No hay ventas que coincidan')",'combinación de vendedor y promesa');
+  await choose('Filtrar por vendedor afiliado','unassigned');
+  await browser.until("document.querySelectorAll('[data-historical-sale]').length===1 && document.querySelector('[data-historical-sale]').innerText.includes('María Pérez')",'promesa sin vendedor asignado');
+  await choose('Filtrar por vendedor afiliado','');
+  await choose('Promesa de pago','all');
   await choose('Ordenar ventas por','promise');
   await browser.until("document.querySelector('[data-historical-sale]')?.innerText.includes('María Pérez')",'promesa de hoy primero');
   await choose('Promesa de pago','today');
