@@ -3,11 +3,11 @@ import {FieldPath,type DocumentReference,type Firestore} from 'firebase-admin/fi
 import {withAdminCommissionAccess} from './affiliateCommissionAccess';
 import {obtenerConfiguracionComisionVigente, meEsBasisPointsValido, type LedgerComisionMovimiento} from './commissionsEngine';
 import {stable} from './contractV2';
-import {type HistoricalPaymentOrder,type HistoricalLastPayment,historicalAllocation,historicalDate,historicalAmount,historicalFail,historicalId,historicalObject,historicalSummary,historicalText,parseHistoricalSale,HISTORICAL_SALES_VERSION,type HistoricalSale,type HistoricalPayment} from './historicalSales';
+import {type HistoricalPaymentOrder,type HistoricalLastPayment,historicalAllocation,historicalFollowUp,historicalDate,historicalAmount,historicalFail,historicalId,historicalObject,historicalSummary,historicalText,parseHistoricalSale,HISTORICAL_SALES_VERSION,type HistoricalSale,type HistoricalPayment} from './historicalSales';
 export const historicalSalesCollection='ventas_anteriores_v1';
 export async function historicalSalesCommand(db:Firestore,input:unknown,actor:string){
  const o=historicalObject(input,['saleId','commandId','expectedRevision','action','data']),id=historicalId(o.saleId),commandId=historicalId(o.commandId);
- if(!Number.isSafeInteger(o.expectedRevision)||Number(o.expectedRevision)<0||!['CREATE','PAY','REVERSE','COMMISSION','SET_VENDOR'].includes(String(o.action)))historicalFail();
+ if(!Number.isSafeInteger(o.expectedRevision)||Number(o.expectedRevision)<0||!['CREATE','PAY','REVERSE','COMMISSION','SET_VENDOR','SET_FOLLOW_UP'].includes(String(o.action)))historicalFail();
  const ref=db.collection(historicalSalesCollection).doc(id),command=ref.collection('commands').doc(commandId),digest=createHash('sha256').update(stable({input,actor})).digest('hex');
  const execute=()=>db.runTransaction(async tx=>{
   const [saved,prior]=await Promise.all([tx.get(ref),tx.get(command)]);
@@ -28,7 +28,14 @@ export async function historicalSalesCommand(db:Firestore,input:unknown,actor:st
    if(!saved.exists||saved.data()!.schemaVersion!==HISTORICAL_SALES_VERSION)historicalFail('Venta no disponible.');sale=saved.data() as HistoricalSale;
    if(sale.revision!==o.expectedRevision)historicalFail('Otra sesión actualizó la venta. Actualizá antes de registrar el pago.');
    sale={...sale,paidByInstallment:[...sale.paidByInstallment],lastPaidOnByInstallment:[...sale.lastPaidOnByInstallment],revision:sale.revision+1,updatedAt:now,updatedBy:actor};
-   if(o.action==='SET_VENDOR'){
+   if(o.action==='SET_FOLLOW_UP'){
+    const data=historicalObject(o.data,['locality','promisedOn','followUpComment']);
+    const followUp=historicalFollowUp(data);
+    delete sale.locality;
+    delete sale.promisedOn;
+    delete sale.followUpComment;
+    Object.assign(sale,followUp);
+   }else if(o.action==='SET_VENDOR'){
     const {vendorId}=historicalObject(o.data,['vendorId']);
     if(Object.keys(sale.commissionByInstallment??{}).length)historicalFail('La venta ya tiene comisiones registradas.');
     if(vendorId===''){delete sale.vendorId;delete sale.vendorName;}

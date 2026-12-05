@@ -84,6 +84,19 @@ async function main(){
  assert.equal(registered?.installmentNumber,2);
  assert.equal(registered?.amountCents,12000);
  assert.equal(registered?.receivedArsCents,15000000);
+ const legacy=(await historicalSaleDetail(db,id,null))!;
+ assert.equal(legacy.locality,undefined);
+ const updateLocality={saleId:id,commandId:'locality',expectedRevision:legacy.revision,action:'SET_FOLLOW_UP',data:{locality:'  Córdoba  ',promisedOn:'2030-03-12',followUpComment:'Llamar por la tarde'}};
+ await historicalSalesCommand(db,updateLocality,actor);
+ const updated=(await historicalSaleDetail(db,id,null))!;
+ assert.equal(updated.locality,'Córdoba');
+ assert.equal(updated.promisedOn,'2030-03-12');
+ assert.equal(updated.followUpComment,'Llamar por la tarde');
+ assert.deepEqual(updated.summary,legacy.summary);
+ assert.deepEqual(updated.payments,legacy.payments);
+ const newId='locality-new';
+ await historicalSalesCommand(db,{...create,saleId:newId,data:{...create.data,locality:'Lanús'}},actor);
+ assert.equal((await listHistoricalSales(db,null)).items.find(s=>s.id===newId)?.locality,'Lanús');
  console.log('HISTORICAL_SALES_EMULATOR_IDEMPOTENCY_CONCURRENCY_OVERPAY_REVERSAL_DATES_ISOLATION_AUTH_RULES_PAGINATION=PASS');await admin.app().delete();
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});

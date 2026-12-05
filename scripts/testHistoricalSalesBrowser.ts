@@ -9,19 +9,29 @@ export async function testHistoricalSalesBrowser(){
  try{
   await browser.command('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});await browser.navigate('/login');await browser.until("typeof window.__FIREBASE_SIGN_IN__==='function'",'Emulator auth');await browser.evaluate(`window.__FIREBASE_SIGN_IN__(${JSON.stringify(adminEmail)},${JSON.stringify(adminPassword)}).then(()=>true)`);
   await browser.navigate('/admin/ventas-anteriores');await browser.until("!!document.querySelector('[data-testid=historical-sales]')",'historical module');await browser.clickText('Cargar venta anterior');
-  for(const [name,value]of [['clientName','María Pérez'],['product','Lavarropas anterior'],['saleDate','2024-01-01']] as const)await browser.change(`[name=${name}]`,value);
+  for(const [name,value]of [['clientName','María Pérez'],['locality','Lanús'],['product','Lavarropas anterior'],['saleDate','2024-01-01']] as const)await browser.change(`[name=${name}]`,value);
   assert.equal(await browser.evaluate("document.querySelectorAll('[data-historical-installment]').length"),12);
-  assert.equal(await browser.evaluate("document.querySelectorAll('[data-testid=historical-create] input[type=date]').length"),13);
+  assert.equal(await browser.evaluate("document.querySelectorAll('[data-testid=historical-create] input[type=date]').length"),14);
   for(let number=1;number<=12;number++)await browser.change(`[aria-label="Importe cuota ${number}"]`,'100');
   await browser.change('[aria-label="Fecha de pago cuota 1"]','2024-02-01');
   await browser.overflow('historical import desktop');await browser.screenshot('historical-import-1280.png');await browser.clickText('Revisar venta');await browser.until("!!document.querySelector('[data-testid=historical-confirm]')",'review import');await browser.evaluate(`(()=>{const original=window.fetch.bind(window);let arm=true,failNext=false;window.fetch=async(input,init)=>{const url=String(input);if(url==='/api/admin/ventas-anteriores'&&init?.method==='POST'){const r=await original(input,init);if(arm&&r.ok){arm=false;failNext=true;}return r;}if(failNext&&url==='/api/admin/ventas-anteriores'){failNext=false;return new Response(JSON.stringify({error:'Interrupción sintética tras guardar'}),{status:503,headers:{'Content-Type':'application/json'}});}return original(input,init);};})()`);await browser.clickText('Confirmar carga de venta anterior');await browser.until("document.body.innerText.includes('Interrupción sintética tras guardar')",'retry after saved response');await browser.clickText('Confirmar carga de venta anterior');await browser.until("!!document.querySelector('[data-testid=historical-detail]')&&!document.querySelector('[data-testid=historical-create]')",'saved historical sale');
   const sale=(await db.collection(historicalSalesCollection).get()).docs[0];assert.equal((await db.collection(historicalSalesCollection).get()).size,1);assert.equal((await sale.ref.collection('commands').get()).size,1);let detail=(await historicalSaleDetail(db,sale.id,null))!;assert.equal(detail.summary.paidCents,10000);assert.equal(detail.summary.balanceCents,110000);assert.equal(detail.lastPaidOnByInstallment[0],'2024-02-01');assert(detail.installments.every(row=>row.dueDate===null));assert.equal(detail.summary.overdueCount,0);assert.equal(detail.payments[0].kind,'HISTORICAL');
   await browser.clickText('Registrar pago de cuota 3');await browser.clickText('Confirmar pago de cuota 3');await browser.until("document.body.innerText.includes('Pago registrado.')",'follow up payment');detail=(await historicalSaleDetail(db,sale.id,null))!;assert.equal(detail.summary.balanceCents,100000);const payment=detail.payments.find(p=>p.kind==='FOLLOW_UP')!;assert.ok(payment);
-  await browser.command('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});await browser.navigate('/admin/ventas-anteriores');await browser.until("document.querySelectorAll('[data-historical-sale]').length===1",'persisted historical list');await browser.change('[aria-label="Buscar venta anterior"]','perez maria');assert.equal(await browser.evaluate("document.querySelectorAll('[data-historical-sale]').length"),1);await browser.clickText('Ver cuotas de María Pérez');await browser.until("!!document.querySelector('[data-tracked-installment=\"3\"]')",'mobile detail');assert.ok(await browser.evaluate("document.querySelector('[data-tracked-installment=\"1\"]').textContent.includes('1/2/2024')"));
+  await browser.command('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});await browser.navigate('/admin/ventas-anteriores');await browser.until("document.querySelectorAll('[data-historical-sale]').length===1",'persisted historical list');await browser.change('[aria-label="Buscar venta anterior"]','perez maria');assert.equal(await browser.evaluate("document.querySelectorAll('[data-historical-sale]').length"),1);await browser.change('[name=localityFilter]','lanus');await browser.until("document.querySelectorAll('[data-historical-sale]').length===1",'localidad sin acento');await browser.click('[aria-label="Ver cuotas de María Pérez"]');await browser.until("!!document.querySelector('[data-tracked-installment=\"3\"]')",'mobile detail');assert.ok(await browser.evaluate("document.querySelector('[data-tracked-installment=\"1\"]').textContent.includes('1/2/2024')"));
   await browser.evaluate("document.querySelector('[data-testid=historical-detail]').scrollIntoView({block:'start'})");await browser.overflow('historical detail mobile');await browser.screenshot('historical-detail-390.png');
   await browser.evaluate("document.querySelector('[data-testid=historical-detail] details').open=true");await browser.clickText('Corregir este pago',`document.querySelector('[data-historical-payment="${payment.id}"]')`);await browser.change(`[data-historical-payment="${payment.id}"] input`,'Corrección sintética de la fecha');await browser.clickText('Confirmar corrección',`document.querySelector('[data-historical-payment="${payment.id}"]')`);await browser.until("document.body.innerText.includes('Pago revertido.')",'payment correction');assert.equal((await historicalSaleDetail(db,sale.id,null))!.summary.balanceCents,110000);
   await browser.overflow('historical correction mobile');for(const root of ['presupuestos_v2','ledger_movimientos','ledger_comisiones_movimientos'])assert.equal((await db.collection(root).get()).size,0,root);assert.deepEqual(browser.externalFirebase,[]);assert.equal(browser.storageWrites,0);
   await db.collection('vendedores').doc('vendor-usd').set({activo:true,nombre:'Afiliado de prueba',email:'demo@example.test'});
+  await browser.change('[name=editLocality]','San Martín');
+  await browser.change('[name=editPromisedOn]','2030-03-12');
+  await browser.change('[name=editFollowUpComment]','Confirmar por teléfono');
+  await browser.clickText('Guardar seguimiento');
+  await browser.until("document.querySelector('dialog[open]')?.innerText.includes('Seguimiento guardado.')",'seguimiento guardado');
+  const followUp=await historicalSaleDetail(db,sale.id,null);
+  assert.equal(followUp?.promisedOn,'2030-03-12');assert.equal(followUp?.followUpComment,'Confirmar por teléfono');
+  await browser.clickText('Cerrar detalle');
+  await browser.until("document.querySelectorAll('[data-historical-sale]').length===0",'localidad actualizada sale del filtro');
+  await browser.change('[name=localityFilter]','');
   await browser.clickText('Cargar venta anterior');
   async function choose(label:string,value:string){
     await browser.evaluate(`(()=>{const element=[...document.querySelectorAll('label')].find(l=>l.textContent.trim().startsWith(${JSON.stringify(label)})).querySelector('select');element.value=${JSON.stringify(value)};element.dispatchEvent(new Event('change',{bubbles:true}));})()`);
@@ -32,7 +42,7 @@ export async function testHistoricalSalesBrowser(){
   for(const [k,v] of [['clientName','Cliente USD'],['product','Producto USD'],['saleDate','2024-01-01']])await browser.change('[name='+k+']',v);
   for(let n=1;n<=8;n++)await browser.change(`[aria-label="Importe cuota ${n}"]`,'100');
   await browser.clickText('Revisar venta');await browser.clickText('Confirmar carga de venta anterior');
-  await browser.until("document.querySelector('[data-testid=historical-detail]')?.innerText.includes('Cliente USD')",'USD persisted');
+  await browser.until("document.querySelector('dialog[open]')?.innerText.includes('Cliente USD')",'USD persisted');
   await browser.clickText('Registrar pago de cuota 1');
   await browser.change('[aria-label="Importe del pago"]','80');
   await browser.change('[data-testid=historical-payment-form] input[type=number]:not([aria-label])','125000');
@@ -47,6 +57,7 @@ export async function testHistoricalSalesBrowser(){
   await browser.until("!document.querySelector('[data-testid=historical-payment-form]')",'pago con arrastre guardado');
   const updated=await historicalSaleDetail(db,usdDoc.id,null);
   assert.deepEqual(updated?.paidByInstallment.slice(0,2),[10000,10000]);
+  await browser.clickText('Cerrar detalle');
   await browser.change('[aria-label="Buscar venta anterior"]','');
   await choose('Ordenar ventas por','recordedAt');
   await browser.until("document.querySelector('[data-historical-sale]')?.innerText.includes('Cliente USD') && document.querySelector('[data-historical-sale]')?.innerText.includes('Recibido en pesos')",'último cobro registrado');

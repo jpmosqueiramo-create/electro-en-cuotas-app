@@ -76,3 +76,7 @@ con esos circuitos requiere una tarea separada; esta carga no presume nuevos cob
 - TypeScript, ESLint y build; sin datos productivos en las pruebas.
 
 El filtro **Con cuotas vencidas · más de un mes sin cobros** incluye ventas con saldo pendiente cuando pasó más de un mes calendario desde el último pago efectivo vigente, incluso parcial. Sin pagos se usa la fecha original de venta. Se toma el día de Argentina y, si el mes siguiente es más corto, su último día. El filtro ordena todas las páginas desde la fecha de referencia más antigua y conserva los vencimientos originales de las cuotas.
+
+El panel de Ventas anteriores guarda la localidad en el campo opcional `locality` (texto de hasta 120 caracteres) de cada venta en `ventas_anteriores_v1`. Las ventas sin este campo siguen disponibles y se pueden completar desde el detalle, sin migración. El filtro admite coincidencias parciales y busca en todas las páginas del listado.
+
+El listado abre el detalle de la venta en una ventana. El seguimiento admite una fecha de promesa `promisedOn` (AAAA-MM-DD) y un comentario `followUpComment` (hasta 1000 caracteres), ambos opcionales. Guardar el seguimiento actualiza estos campos y la localidad en una transacción con control de revisión. Los datos se pueden quitar dejando el campo vacío.
