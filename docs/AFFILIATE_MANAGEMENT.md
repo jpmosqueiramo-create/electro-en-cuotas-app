@@ -5,7 +5,7 @@ Base actualizada: main `67b8c716db13b0047d9940890aefe1665f673983` (PR #102 publi
 ## Uso
 
 1. En **Vendedores afiliados**, buscar por nombre, apellido, correo o localidad; filtrar activos/inactivos. **Agregar vendedor afiliado** y **Editar** usan el registro existente. El porcentaje se aplica a cobros futuros y no reescribe los movimientos anteriores.
-2. En el alta activo, **Guardar y enviar invitación** guarda el perfil y envía al vendedor afiliado un enlace para crear su acceso. El destinatario verifica su correo y elige su contraseña. Para perfiles anteriores, **Enviar invitación por correo** o la búsqueda de cuenta existente permiten completar el vínculo; una identidad ya vinculada no se reemplaza. Ver requisitos de envío productivo y estados debajo.
+2. En el alta de un perfil activo con correo, **Guardar y enviar invitación** guarda el perfil y envía al vendedor afiliado un enlace para crear su acceso. El destinatario verifica su correo y elige su contraseña. Para perfiles anteriores, **Enviar invitación por correo** o la búsqueda de cuenta existente permiten completar el vínculo; una identidad ya vinculada no se reemplaza. Ver requisitos de envío productivo y estados debajo.
 3. **Ver operaciones y comisiones** abre la cuenta seleccionada. En **Operaciones → Asignar operación nueva o en curso**, buscar cliente/producto/CH y elegir una operación con aceptación. Confirmar la asignación. La custodia pendiente sigue impidiendo una reasignación incompatible.
 4. En **Comisiones**, consultar movimientos y porcentajes históricos. La comisión se devenga sobre pagos efectivamente acreditados, con las reglas existentes.
 5. En **Pagos**, consultar **Disponible**, **Reservado**, **Total pagado** y **A recuperar**. Preparar un importe, confirmar su reserva y, después de realizar el pago, registrar transferencia/efectivo y referencia. Cada paso requiere confirmación. Una reserva confirmada pendiente puede cancelarse con motivo. Preparar o reservar no marca un importe como pagado.
@@ -103,7 +103,9 @@ Smoke productivo de lectura: registro, selección, cuenta, operaciones y pagos h
 
 La ampliación de este PR, sobre main `44d8a37dd5bc51c2c8303f6bf29f985d243754b0`, agrega:
 
-1. **Guardar y enviar invitación** en el alta de un vendedor afiliado activo. Guarda el perfil y su porcentaje; Firebase Authentication envía un enlace al correo registrado. No se crea un usuario Auth desde Administración ni se pide un UID.
+El registro admite un perfil sin correo de contacto. Se guarda con `email: ""` en `vendedores` y **Enviar invitación por correo** queda deshabilitado. Desde **Editar datos y comisión** se puede guardar el correo y luego enviar la invitación desde la tarjeta. Los perfiles existentes siguen siendo compatibles y no requieren migración.
+
+1. **Guardar y enviar invitación** en el alta de un vendedor afiliado activo con correo. Guarda el perfil y su porcentaje; Firebase Authentication envía un enlace al correo registrado. No se crea un usuario Auth desde Administración ni se pide un UID.
 2. La tarjeta muestra **Invitación enviada · esperando activación**, o un estado explícito de envío no confirmado. El perfil se conserva si falla el correo. **Reenviar invitación por correo** inicia otro envío deliberado; hay un minuto mínimo entre envíos y la nueva invitación sustituye a la anterior.
 3. El destinatario abre el enlace, confirma su correo y elige su contraseña. Firebase crea/autentica la cuenta y verifica el correo. El backend vincula únicamente ese UID verificado al perfil activo y al correo exacto invitado. No cambia custom claims ni roles administrativos.
 4. Desde **Ver operaciones y comisiones → Operaciones → Asignar operación nueva o en curso** se asignan las ventas aceptadas. El vendedor debe haber activado su cuenta para poder asignarle una operación. La misma ficha reúne comisión disponible, pagos y efectivo/rendiciones.

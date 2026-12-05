@@ -65,6 +65,25 @@ async function main() {
    await browser.navigate('/admin/rendiciones'); await browser.until("!!document.querySelector('[data-testid=affiliate-registry]')", 'unified registry');
    assert.equal(await browser.evaluate("document.querySelectorAll('nav[aria-label=\"Secciones de administración\"] a[href=\"/admin/rendiciones\"]').length"), 0);
    await browser.clickText('Agregar vendedor afiliado');
+   for(const [label,value] of [['Nombre y apellido','Perfil sin correo'],['Localidad','Ciudad sintética'],['Comisión sobre pagos acreditados (%)','8']])await browser.field(label,value);
+   await browser.clickText('Guardar vendedor afiliado');
+   const card="[...document.querySelectorAll('article')].find(el=>el.querySelector('h3')?.textContent==='Perfil sin correo')";
+   const inviteButton=card+"?.querySelector('button')";
+   await browser.until(inviteButton+"?.disabled===true",'perfil sin correo e invitación deshabilitada');
+   const profile=(await db.collection('vendedores').where('nombre','==','Perfil sin correo').get()).docs[0];
+   assert.equal(profile.get('email'),'');
+   await assert.rejects(inviteAffiliate(db,profile.id,randomUUID(),actor));
+   assert.equal((await profile.ref.collection('portalInvitations').get()).size,0);
+   await browser.clickText('Editar datos y comisión',card);
+   await browser.field('Correo de contacto','added-later@example.test');
+   await browser.field('Observación del registro','Agregar correo');
+   await browser.clickText('Guardar vendedor afiliado');
+   await browser.until(inviteButton+"?.disabled===false && "+card+"?.innerText.includes('added-later@example.test')",'invitación habilitada al guardar correo');
+   assert.equal((await profile.ref.collection('portalInvitations').get()).size,0);
+   await browser.clickText('Enviar invitación por correo',card);
+   await browser.until("document.body.innerText.includes('Invitación enviada por Firebase')",'envío manual confirmado');
+   assert.equal((await codes()).filter(c=>c.email==='added-later@example.test').length,1);
+   await browser.clickText('Agregar vendedor afiliado');
    for (const [label, value] of [['Nombre y apellido', 'Invitado desde navegador'], ['Correo de contacto', 'browser-invite@example.test'], ['Localidad', 'Ciudad sintética'], ['Comisión sobre pagos acreditados (%)', '12']]) await browser.field(label, value);
    await browser.clickText('Guardar y enviar invitación'); await browser.until("document.body.innerText.includes('Invitación enviada por Firebase')", 'saved and emailed');
    const profiles = await db.collection('vendedores').where('email', '==', 'browser-invite@example.test').get(); assert.equal(profiles.size, 1);
@@ -80,7 +99,7 @@ async function main() {
    try{await browser.until("document.body.innerText.includes('Cuenta activada.')||!!document.querySelector('[role=alert]')", 'activation response');}catch(e){console.log(await browser.evaluate("JSON.stringify({text:document.body.innerText,fields:[...document.querySelectorAll('input')].map(e=>({name:e.name,valid:e.validity.valid,message:e.validationMessage})),fieldset:document.querySelector('fieldset')?.disabled})"));throw e;}assert.equal(await browser.evaluate("document.querySelector('[role=alert]')?.textContent||''"),'');
    const linkedUid=(await profiles.docs[0].ref.get()).data()!.authUid;assert(linkedUid);const passwordLogin=await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=emulator-only',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:'browser-invite@example.test',password,returnSecureToken:true})});assert.equal(passwordLogin.status,200);assert.equal((await passwordLogin.json()).localId,linkedUid);
    await browser.screenshot('affiliate-invitation-activated-mobile.png'); await browser.overflow('activated mobile');
-   await browser.navigate('/afiliado'); await browser.until("document.querySelector('[data-testid=affiliate-commissions]')?.innerText.includes('Total pagado:')", 'own authenticated portal');
+   await browser.navigate('/afiliado/comisiones'); await browser.until("document.querySelector('[data-testid=affiliate-commissions]')?.innerText.includes('Total pagado:')", 'own authenticated portal');
    assert.deepEqual(browser.externalFirebase, []); assert(!server.calls.some(c => c.status >= 500));
    pass('BROWSER_ADMIN_CREATE_SEND_UNIFIED_MENU_DESKTOP_390_320_EMAIL_SIGNUP_PASSWORD_PORTAL');
   } finally { await browser.close(); await server.stop(); }

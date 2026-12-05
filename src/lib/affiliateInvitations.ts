@@ -1,3 +1,4 @@
+import {hasAffiliateContactEmail} from '@/lib/affiliateContactEmail';
 import type { Firestore } from 'firebase-admin/firestore';
 import { admin } from './firebaseAdmin';
 import { opaque } from './contractV2';
@@ -27,7 +28,7 @@ export async function inviteAffiliate(db: Firestore, vendorId: string, commandId
  const invitation = await db.runTransaction(async tx => {
   const [vendor, previous] = await Promise.all([tx.get(vendorRef), tx.get(ref)]);
   const v = vendor.data();
-  if (!v || v.activo !== true || v.authUid || isAdminEmail(v.email)) throw unavailable();
+  if (!v || v.activo !== true || v.authUid || !hasAffiliateContactEmail(v.email) || isAdminEmail(v.email)) throw unavailable();
   if (previous.exists) return { state: String(previous.data()!.state), email: String(previous.data()!.email), duplicate: true };
   const matches = await tx.get(db.collection('vendedores').where('email', '==', v.email).limit(2));
   if (matches.size !== 1 || matches.docs[0].id !== vendorId) throw Error('Hay más de un perfil con ese correo. Revisá el registro antes de invitar.');

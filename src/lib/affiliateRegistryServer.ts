@@ -1,3 +1,4 @@
+import {hasAffiliateContactEmail} from '@/lib/affiliateContactEmail';
 import type { Firestore } from 'firebase-admin/firestore';
 import { createHash } from 'node:crypto';
 import { admin } from './firebaseAdmin';
@@ -5,7 +6,7 @@ import { porcentajeAPuntosBasicos } from './commissionsEngine';
 import { stable, opaque } from './contractV2';
 
 export interface AffiliateProfileInput {
- preparedLink?:boolean; commandId:string; id:string; expectedRevision:number; nombre:string; email:string;
+ preparedLink?:boolean; commandId:string; id:string; expectedRevision:number; nombre:string; email?:string;
  localidad:string; telefono:string; authUid:string; activo:boolean; porcentajeComision:number; reason:string;
 }
 function text(value:unknown,max:number,required=true){if(typeof value!=='string'||value.length>max||required&&!value.trim())throw Error('Datos del vendedor afiliado incompletos.');return value.trim();}
@@ -13,8 +14,8 @@ function text(value:unknown,max:number,required=true){if(typeof value!=='string'
 export async function saveAffiliateProfile(db:Firestore,input:AffiliateProfileInput,actor:string, preview=false){
  if(input.preparedLink!==undefined && typeof input.preparedLink!=='boolean')throw Error('Modo de vinculación inválido.');
  const id=opaque(input.id),commandId=opaque(input.commandId),uid=text(input.authUid,128,false);
- const data={nombre:text(input.nombre,200),email:text(input.email,254).toLowerCase(),localidad:text(input.localidad,200),telefono:text(input.telefono,100,false),authUid:uid,activo:input.activo,porcentajeComision:porcentajeAPuntosBasicos(input.porcentajeComision)/100};
- if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)||typeof data.activo!=='boolean'||!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision<0)throw Error('Datos del vendedor afiliado inválidos.');
+ const data={nombre:text(input.nombre,200),email:text(input.email===undefined?'':input.email,254,!!uid).toLowerCase(),localidad:text(input.localidad,200),telefono:text(input.telefono,100,false),authUid:uid,activo:input.activo,porcentajeComision:porcentajeAPuntosBasicos(input.porcentajeComision)/100};
+ if((data.email && !hasAffiliateContactEmail(data.email))||typeof data.activo!=='boolean'||!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision<0)throw Error('Datos del vendedor afiliado inválidos.');
  const reason=text(input.reason,500),digest=createHash('sha256').update(stable({id,data,reason,expectedRevision:input.expectedRevision,actor})).digest('hex');
  if(input.preparedLink && (!uid || !data.activo || input.expectedRevision!==0))throw Error('Vinculación preparada inválida.');
  const linkedUser=uid?await admin.auth().getUser(uid):null;
