@@ -10,7 +10,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { db } from "@/lib/firebase";
 import { referenceConfiguratorReducer } from "@/lib/referenceConfigurator";
 import { ReferenceConfigurator, Field, Section } from "../references/ReferenceConfigurator";
-import { buildCatalogReferencePrivatePatch, catalogPublicationLabel, createCatalogReferenceDraft, type CatalogPublicationPreview, type CatalogReferenceDraft } from "@/lib/catalogReferenceEditor";
+import { buildCatalogReferencePrivatePatch, catalogPublicationLabel, createCatalogReferenceDraft, type CatalogPublicationPreview as BasePublicationPreview, type CatalogReferenceDraft } from "@/lib/catalogReferenceEditor";
 import { catalogCostChanged, formatCatalogPriceDate } from "@/lib/catalogPriceDate";
 import { uploadCatalogReferenceImage } from "@/lib/catalogReferenceImages";
 import { CatalogReferencePreview, money } from "./CatalogReferencePreview";
@@ -28,6 +28,7 @@ import { catalogFilterOptions, catalogListRows, filterSortCatalog, type CatalogS
 import type { Producto } from "./catalogStockTypes";
 
 // El editor conserva datos privados sin exigir campos financieros legacy.
+type CatalogPublicationPreview = BasePublicationPreview & {canPublish?:boolean};
 type CatalogReferenceOriginal = Readonly<Record<string, unknown>> & {
   id: string;
   codigoProducto?: string;
@@ -70,12 +71,17 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [statuses, setStatuses] = useState<Record<string, CatalogPublicationPreview>>({});
-  const [preview, setPreview] = useState<(CatalogPublicationPreview & {canPublish?:boolean;review?:{cashStatus:string;planStatus:Record<number,string>;consultation?:boolean;offer?:OfferDetails}}) | null>(null);
+  const [preview, setPreview] = useState<(CatalogPublicationPreview & {review?:{cashStatus:string;planStatus:Record<number,string>;consultation?:boolean;offer?:OfferDetails}}) | null>(null);
   const [confirm, setConfirm] = useState<{ kind: "unpublish" | "delete"; product: Producto } | null>(null);
   const [externalUrl, setExternalUrl] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [search, setSearch] = useState("");
   const [brandFilter,setBrandFilter]=useState(''),[kindFilter,setKindFilter]=useState('');
+  const [publicationFilter,setPublicationFilter]=useState('');
+  type BatchRow = {id:string;name:string;fingerprint:string|null;skip:string};
+  const [publicationBatch,setPublicationBatch]=useState<{publish:boolean;rows:BatchRow[]}|null>(null);
+  const [batchProgress,setBatchProgress]=useState(0);
+  const publicationFlight=useRef(false);
   const [supplierFilter,setSupplierFilter]=useState('');
   const [sort,setSort]=useState<CatalogSort>('name'),[descending,setDescending]=useState(false);
   const listRows=useMemo(()=>catalogListRows(productos),[productos]);
@@ -234,9 +240,46 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
   const selected = selectedIds.filter(id=>productos.some(p=>p.id===id));
   const selectionDisabled = !!busy || !!editing || fetching || !!loadError;
   const canDelete = (p:Producto) => !!statuses[p.id] && !statuses[p.id].hasPublicProjection && p.publicado!==true && p.activo!==true && (!p.stock || (Array.isArray(p.stock)&&p.stock.length===0));
-  const visibleRows = filterSortCatalog(listRows,{search,brand:brandFilter,kind:kindFilter,supplier:supplierFilter,sort,descending});
+  const visibleRows = filterSortCatalog(listRows,{search,brand:brandFilter,kind:kindFilter,supplier:supplierFilter,sort,descending}).filter(row=>!publicationFilter || statuses[row.product.id]?.hasPublicProjection===(publicationFilter==='published'));
   const visible = visibleRows.map(row=>row.product);
-  const selectableVisible = visible.filter(canDelete).slice(0,100);
+  const visibleIds=visible.map(product=>product.id);
+  const selectedProducts=productos.filter(product=>selectedIds.includes(product.id));
+  const deleteEnabled=selectedProducts.length>0 && selectedProducts.length<=100 && selectedProducts.every(canDelete);
+  function reviewSelection(publish:boolean){
+    const rows=selectedProducts.map(({id,nombre:name})=>{
+      const state=statuses[id];
+      let skip='';
+      if(!state)skip='Estado pendiente de verificar';
+      else if(!publish && !state.hasPublicProjection)skip='Ya está sin publicar';
+      else if(publish && state.hasPublicProjection && !state.hasUnpublishedChanges)skip='Ya está publicada sin cambios';
+      else if(publish && (!state.canPublish || !state.dto || !state.fingerprint))skip=state.validation.errors.join(' · ') || 'Requiere revisión antes de publicar';
+      return {id,name,fingerprint:state?.fingerprint??null,skip};
+    });
+    setBatchProgress(0);setPublicationBatch({publish,rows});
+  }
+  async function applyPublicationBatch(){
+    if(!publicationBatch || publicationFlight.current)return;
+    const {publish,rows}=publicationBatch;
+    const targets=rows.filter(row=>!row.skip);
+    publicationFlight.current=true;setBusy('publicationBatch');setError('');setMessage('');
+    const successes=new Set<string>(),failures:string[]=[];
+    try{
+      for(const row of targets){
+        try{
+          if(publish)await request(row.id,'publicar',{expectedFingerprint:row.fingerprint});
+          else await request(row.id,'despublicar');
+          successes.add(row.id);
+        }catch(err){failures.push(row.name+' — '+(err instanceof Error?err.message:'Revisá el estado antes de reintentar.'));}
+        setBatchProgress(successes.size+failures.length);
+      }
+      setSelectedIds(previous=>previous.filter(id=>!successes.has(id)));
+      setMessage(`${successes.size} referencias ${publish?'publicadas':'despublicadas'}. Omitidas: ${rows.length-targets.length}.`);
+      if(failures.length)setError(failures.join(' · '));
+      setStatuses(previous=>Object.fromEntries(Object.entries(previous).filter(([id])=>!targets.some(row=>row.id===id))));
+      await onRefresh();
+    }catch{setError(previous=>[previous,'Actualizá el catálogo para verificar los estados.'].filter(Boolean).join(' '));}
+    finally{publicationFlight.current=false;setPublicationBatch(null);setBusy('');}
+  }
   const feedback = <>
     {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-[#B42318]">{error}</div>}
     {message && <p role="status" className="rounded-xl border border-border-color bg-surface p-4 text-sm text-brand-primary">{message}</p>}
@@ -247,7 +290,7 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
     <p className="text-sm text-text-secondary">Referencias para gestión de compra mediante mandato. La disponibilidad se confirma durante la cotización.</p>
     <div className="flex flex-wrap gap-2">
       <button type="button" className={primary} disabled={selectionDisabled || !visible.length}
-        onClick={() => setBulkPlansMode("all")}>Seleccionar todos los productos visibles ({visible.length})</button>
+        onClick={() => setBulkPlansMode("all")}>Editar planes de todos los productos visibles ({visible.length})</button>
       <button type="button" className={secondary} disabled={selectionDisabled || !visible.length}
         onClick={() => setBulkPlansMode("choose")}>Editar planes y factores en lote</button>
       <button type="button" className={secondary} disabled={selectionDisabled || !visible.length}
@@ -266,26 +309,29 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
           <Field label="Tipo de producto"><select className={input} value={kindFilter} onChange={e=>setKindFilter(e.target.value)}><option value="">Todos los tipos</option><option value="missing">Sin clasificar</option>{kinds.map(value=><option key={value} value={JSON.stringify(value)}>{value}</option>)}</select></Field>
           <Field label="Marca"><select className={input} value={brandFilter} onChange={e=>setBrandFilter(e.target.value)}><option value="">Todas las marcas</option><option value="missing">Sin marca</option>{brands.map(value=><option key={value} value={JSON.stringify(value)}>{value}</option>)}</select></Field>
           <Field label="Proveedor"><select className={input} value={supplierFilter} onChange={e=>setSupplierFilter(e.target.value)}><option value="">Todos los proveedores</option><option value="missing">Sin proveedor</option>{suppliers.map(value=><option key={value} value={JSON.stringify(value)}>{value}</option>)}</select></Field>
+          <Field label="Estado de publicación"><select name="publicationFilter" className={input} value={publicationFilter} onChange={e=>setPublicationFilter(e.target.value)}><option value="">Todos los productos</option><option value="published">Publicados</option><option value="unpublished">No publicados</option></select></Field>
           <Field label="Ordenar por"><select className={input} value={sort} onChange={e=>setSort(e.target.value as CatalogSort)}><option value="name">Nombre</option><option value="brand">Marca</option><option value="kind">Tipo de producto</option><option value="cost">Costo del producto</option><option value="installment12">Valor de la cuota en 12 pagos</option></select></Field>
-          <div className="flex flex-wrap items-end gap-2"><button type="button" className={secondary} aria-label="Invertir orden del catálogo" onClick={()=>setDescending(value=>!value)}>{sort==='cost'||sort==='installment12'?(descending?'Mayor a menor ↓':'Menor a mayor ↑'):(descending?'Z → A':'A → Z')}</button><button type="button" className={secondary} onClick={()=>{setSearch('');setBrandFilter('');setKindFilter('');setSupplierFilter('');setSort('name');setDescending(false);}}>Restablecer filtros</button></div>
+          <div className="flex flex-wrap items-end gap-2"><button type="button" className={secondary} aria-label="Invertir orden del catálogo" onClick={()=>setDescending(value=>!value)}>{sort==='cost'||sort==='installment12'?(descending?'Mayor a menor ↓':'Menor a mayor ↑'):(descending?'Z → A':'A → Z')}</button><button type="button" className={secondary} onClick={()=>{setSearch('');setBrandFilter('');setKindFilter('');setSupplierFilter('');setPublicationFilter('');setSort('name');setDescending(false);}}>Restablecer filtros</button></div>
           <p className="self-end text-xs text-text-secondary">Cuotas estimadas con el costo y los factores guardados. Los productos sin plan de 12 cuotas habilitado se muestran al final de ese orden.</p>
         </div>
         <div data-testid="catalog-selection" className="flex min-w-0 flex-wrap items-center gap-3 rounded-xl border border-border-color bg-surface p-3">
-          <label className="flex min-h-11 items-center gap-2 text-sm font-semibold"><input type="checkbox" className="size-5 shrink-0" disabled={selectionDisabled||!selectableVisible.length} checked={!!selectableVisible.length&&selectableVisible.every(p=>selected.includes(p.id))} onChange={e=>setSelectedIds(e.target.checked?selectableVisible.map(p=>p.id):selected.filter(id=>!selectableVisible.some(p=>p.id===id)))}/>Seleccionar visibles aptos (hasta 100)</label>
+          <label className="flex min-h-11 items-center gap-2 text-sm font-semibold"><input type="checkbox" className="size-5 shrink-0" disabled={selectionDisabled||!visibleIds.length} checked={!!visibleIds.length&&visibleIds.every(id=>selected.includes(id))} onChange={e=>setSelectedIds(e.target.checked?[...new Set([...selected,...visibleIds])]:selected.filter(id=>!visibleIds.includes(id)))}/>Seleccionar todos los visibles</label>
           <span role="status" className="text-sm">{selected.length} seleccionados</span>
           <button type="button" className={secondary} disabled={selectionDisabled||!selected.length} onClick={()=>setSelectedIds([])}>Limpiar selección</button>
-          <button type="button" className="min-h-11 rounded-xl bg-red-700 px-4 text-sm font-semibold text-white disabled:opacity-40" disabled={selectionDisabled||!selected.length} onClick={()=>void deleteSelected()}>Eliminar seleccionados</button>
-          <p className="w-full text-xs text-text-secondary">Sólo fichas sin publicar y sin unidades registradas. La selección se conserva al buscar; revisá la lista antes de eliminar.</p>
+          <button type="button" className={primary} disabled={selectionDisabled||!selected.length} onClick={()=>reviewSelection(true)}>Publicar seleccionados</button>
+          <button type="button" className={secondary} disabled={selectionDisabled||!selected.length} onClick={()=>reviewSelection(false)}>Despublicar seleccionados</button>
+          <button type="button" className="min-h-11 rounded-xl bg-red-700 px-4 text-sm font-semibold text-white disabled:opacity-40" disabled={selectionDisabled||!deleteEnabled} onClick={()=>void deleteSelected()}>Eliminar seleccionados</button>
+          <p className="w-full text-xs text-text-secondary">La selección se conserva al filtrar. Para eliminar, elegí hasta 100 fichas sin publicar y sin unidades registradas.</p>
         </div>
         {loadError && <div role="alert" className="rounded-xl border border-border-color bg-surface p-4 text-sm"><p>{loadError}</p><button type="button" className={`${secondary} mt-3`} onClick={() => void onRefresh()}>Reintentar carga</button></div>}
         {fetching && <p role="status" className="p-4 text-sm text-text-secondary">Cargando referencias…</p>}
-        {!fetching && !loadError && !visible.length && <div className="rounded-2xl border border-border-color bg-surface p-6"><p className="font-heading font-semibold text-brand-primary">{search || brandFilter || kindFilter || supplierFilter ? "No hay coincidencias" : "Tu catálogo de referencias empieza acá"}</p><p className="mt-2 text-sm text-text-secondary">{search || brandFilter || kindFilter || supplierFilter ? "Probá con otro nombre o restablecé los filtros." : "Creá una ficha privada, configurá sus planes y publicala cuando esté lista."}</p></div>}
+        {!fetching && !loadError && !visible.length && <div className="rounded-2xl border border-border-color bg-surface p-6"><p className="font-heading font-semibold text-brand-primary">{search || brandFilter || kindFilter || supplierFilter || publicationFilter ? "No hay coincidencias" : "Tu catálogo de referencias empieza acá"}</p><p className="mt-2 text-sm text-text-secondary">{search || brandFilter || kindFilter || supplierFilter || publicationFilter ? "Probá con otro nombre o restablecé los filtros." : "Creá una ficha privada, configurá sus planes y publicala cuando esté lista."}</p></div>}
         <div role="list" aria-label="Productos del catálogo" className="space-y-2">{visibleRows.map(row => {
           const product=row.product,state=statuses[product.id],saved=createCatalogReferenceDraft(product);
           const plans=Object.entries(saved.planesActivos).filter(([,active])=>active).map(([n])=>n);
           const priceDate = formatCatalogPriceDate(product.fechaActualizacionPrecio);
           return <article role="listitem" key={product.id} data-reference-row={product.id} className="grid min-w-0 grid-cols-[24px_minmax(0,1fr)] items-start gap-3 rounded-xl border border-border-color bg-surface p-3 sm:p-4 lg:grid-cols-[24px_minmax(180px,1.5fr)_minmax(100px,.6fr)_minmax(100px,.6fr)_minmax(220px,1fr)]">
-            <input type="checkbox" className="mt-2 size-5 shrink-0 accent-brand-primary" aria-label={`Seleccionar ${product.nombre}`} title={canDelete(product)?'Seleccionar producto':state?.hasPublicProjection||product.publicado||product.activo?'Despublicá antes de seleccionar':product.stock?.length?'Tiene unidades registradas':'Verificando disponibilidad'} disabled={selectionDisabled||!canDelete(product)||(!selected.includes(product.id)&&selected.length>=100)} checked={selected.includes(product.id)} onChange={e=>setSelectedIds(previous=>e.target.checked?[...new Set([...previous,product.id])].slice(0,100):previous.filter(id=>id!==product.id))}/>
+            <input type="checkbox" className="mt-2 size-5 shrink-0 accent-brand-primary" aria-label={`Seleccionar ${product.nombre}`} disabled={selectionDisabled} checked={selected.includes(product.id)} onChange={e=>setSelectedIds(previous=>e.target.checked?[...new Set([...previous,product.id])]:previous.filter(id=>id!==product.id))}/>
             <div className="flex min-w-0 items-start gap-3"><div className="size-14 shrink-0 rounded-lg bg-background-main p-1">{/* eslint-disable-next-line @next/next/no-img-element */}
               <img loading="lazy" onError={event=>{if(!event.currentTarget.src.endsWith('/logo-cuenta-hogar-oficial.png'))event.currentTarget.src='/logo-cuenta-hogar-oficial.png';}} src={saved.imagenUrls[0]||'/logo-cuenta-hogar-oficial.png'} alt="" className="h-full w-full object-contain" /></div>
               <div className="min-w-0"><h3 className="break-words text-sm font-bold text-brand-primary">{product.nombre}</h3><p data-product-classification className="mt-1 break-words text-xs text-text-secondary">{row.brand||'Sin marca'} · {row.kind||'Sin clasificar'}</p><p data-publication-status className="mt-1 text-xs font-semibold text-text-secondary">{catalogPublicationLabel(state)}</p><p className="mt-1 text-xs text-text-secondary">Categoría de servicios: {saved.categoriaLogistica||'Sin asignar'} · Planes: {plans.join(', ')||'Ninguno habilitado'}</p></div>
@@ -295,11 +341,15 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
             <div className="col-start-2 min-w-0 lg:col-start-auto"><div className="flex flex-wrap gap-2"><button type="button" className={secondary} disabled={!!busy} onClick={()=>edit(product)}><Pencil size={15} aria-hidden="true"/>Editar</button><button type="button" className={secondary} disabled={!!busy} onClick={()=>void openPreview(product.id)}><Eye size={15} aria-hidden="true"/>{publicationPreviewLabel(state)}</button>
               {state?.hasPublicProjection&&<button type="button" className={secondary} disabled={!!busy} onClick={()=>setConfirm({kind:'unpublish',product})}>Despublicar</button>}
               <button type="button" className={secondary} onClick={()=>onStock(product)}>Stock / unidades</button><button type="button" className="min-h-11 px-2 text-sm text-[#B42318] disabled:opacity-40" disabled={!!busy||!state||state.hasPublicProjection} onClick={()=>setConfirm({kind:'delete',product})}>Eliminar</button>
-            </div>{state?.hasPublicProjection&&<p className="mt-2 text-xs text-text-secondary">Despublicá antes de eliminar o seleccionar.</p>}</div>
+            </div>{state?.hasPublicProjection&&<p className="mt-2 text-xs text-text-secondary">Despublicá antes de eliminar.</p>}</div>
           </article>;
         })}</div>
       </section>
     </div>
+    {publicationBatch && <CatalogDialog title={publicationBatch.publish?'Publicar productos seleccionados':'Despublicar productos seleccionados'} closeDisabled={!!busy} onClose={()=>setPublicationBatch(null)}>
+      <ul className="divide-y divide-border-color">{publicationBatch.rows.map(row=><li key={row.id} className="py-2"><strong>{row.name}</strong> · {row.skip || (publicationBatch.publish?'Se publicará':'Se retirará del catálogo público')}</li>)}</ul>
+      <button type="button" className={primary} disabled={!!busy||publicationBatch.rows.every(row=>!!row.skip)} onClick={()=>void applyPublicationBatch()}>{busy ? `Procesando · ${batchProgress} de ${publicationBatch.rows.filter(row=>!row.skip).length}` : publicationBatch.publish?'Confirmar publicación':'Confirmar despublicación'}</button>
+    </CatalogDialog>}
     {publishPlanIds && <CatalogBulkPublishPlans ids={publishPlanIds} onClose={() => setPublishPlanIds(null)} onPublished={onRefresh} />}
     {bulkPlansMode && <CatalogBulkPlanEditor products={visible} selectAll={bulkPlansMode === "all"} onRefresh={onRefresh} onClose={() => setBulkPlansMode(null)} />}
     {editing && <CatalogDialog

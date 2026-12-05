@@ -5,6 +5,10 @@ import { POST } from '../src/app/api/admin/catalogo/eliminar-masivo/route';
 import { p1Token } from './testPortalP1Emulator';
 import { productionRuntimeForEmulator } from '../src/lib/productionV2/runtime';
 import { startProductionBrowserServer } from './helpers/productionAdapterBrowserServer';
+import {previewCatalogReferencePublication} from '../src/lib/catalogPublicationService';
+import {saveLoopTariffs} from '../src/lib/loopServiceTariffsServer';
+import {loopReferenceTariffs} from '../src/lib/loopServiceTariffs';
+import {todayArgentina} from '../src/lib/catalogOfferProjection';
 import { CatalogBrowser } from './helpers/catalogBrowser';
 import { buildCatalogReferencePrivatePatch, createCatalogReferenceDraft } from '../src/lib/catalogReferenceEditor';
 async function main(){
@@ -31,11 +35,38 @@ async function main(){
  await a.set(fixture);assert.equal((await request({...body,action:'APPLY',digest:ready.digest})).status,409);assert((await a.get()).exists);await b.set({...fixture,nombre:'Eliminar prueba B'});
  console.log('BULK_DELETE_AUTH_VALIDATION_PREVIEW_NO_WRITES_ATOMIC_STALE_PUBLICATION_STOCK_RACES_CONCURRENT_RETRY_RECREATED_ID=PASS');
  if(process.env.CATALOG_DELETE_BROWSER==='1'){
+  await saveLoopTariffs(db,loopReferenceTariffs,0,'admin-demo');
+  const today=todayArgentina(),future=new Date(Date.parse(today)+7*86400000).toISOString().slice(0,10);
+  const ids=['seleccion-uno','seleccion-dos'];
+  for(const id of ids){
+   const data=createCatalogReferenceDraft();
+   Object.assign(data,{nombre:'Lote '+id,costoProveedor:'580000',imagenUrls:['/entrega1.jpg'],descripcion:'Gestión de compra por mandato',categoriaLogistica:'B',proveedor:'Proveedor de prueba'});
+   data.planesActivos[12]=true;
+   await db.doc('productos/'+id).set(buildCatalogReferencePrivatePatch(data));
+   const initial=await previewCatalogReferencePublication(db,id);
+   await db.doc('catalogo_tarifas_particulares/'+id+'/publicationReview/current').set({source:initial.review!.source,scope:'EMULATOR_OFFER_REVIEW',from:today,until:future,territory:'Cobertura simulada',legalReference:'SIMULADA',fiscalReference:'SIMULADA',supplierInvoice:'SINTETICA',availability:'Disponibilidad para el ensayo',otherServiceTaxesCents:0,supplierIndirectTaxCents:1000000,financialReference:'SIMULADA',financialPolicy:'ACT365_ENTREGA_V1',approvedPlans:[12],delivery:future,dueDay:9,cashEnabled:false});
+   assert((await previewCatalogReferencePublication(db,id)).canPublish);
+  }
   const server=await startProductionBrowserServer(productionRuntimeForEmulator(db,admin.auth(),[],[owner.uid])),browser=await CatalogBrowser.open();
   try{
    await browser.navigate('/login');await browser.until("typeof window.__FIREBASE_SIGN_IN__==='function'",'auth');await browser.evaluate(`window.__FIREBASE_SIGN_IN__(${JSON.stringify(email)},${JSON.stringify(password)}).then(()=>true)`);await browser.navigate('/admin/productos');
    await browser.until("document.querySelector('[data-reference-row=delete-a] input[type=checkbox]')?.disabled===false",'selectable private product');
-   assert.equal(await browser.evaluate("document.querySelector('[data-reference-row=delete-stock] input[type=checkbox]').disabled"),true);assert.equal(await browser.evaluate("document.querySelector('[data-reference-row=delete-published] input[type=checkbox]').disabled"),true);
+   const filter=async(value:string)=>browser.evaluate(`(()=>{const select=document.querySelector('select[name=publicationFilter]');select.value=${JSON.stringify(value)};select.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+   await browser.change('input[type=search]','Lote seleccion');
+   await filter('unpublished');
+   await browser.until("document.querySelectorAll('[data-reference-row]').length===2",'dos referencias privadas');
+   await browser.click('[data-testid=catalog-selection] input');await browser.clickText('Publicar seleccionados');
+   await browser.clickText('Confirmar publicación');await browser.until("document.body.innerText.includes('2 referencias publicadas.')",'publicación del lote');
+   await filter('published');
+   await browser.until("document.querySelectorAll('[data-reference-row]').length===2",'publicados actualizados');
+   await browser.click('[data-testid=catalog-selection] input');await browser.clickText('Despublicar seleccionados');
+   await browser.clickText('Confirmar despublicación');await browser.until("document.body.innerText.includes('2 referencias despublicadas.')",'despublicación del lote');
+   for(const id of ids){assert((await db.doc('productos/'+id).get()).exists);assert(!(await db.doc('catalogo_publico/'+id).get()).exists);}
+   assert((await projection.get()).exists);
+   await filter('');await browser.change('input[type=search]','');
+   await browser.click('[data-reference-row=delete-stock] input');await browser.click('[data-reference-row=delete-published] input');
+   assert(await browser.evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent==='Eliminar seleccionados').disabled"));
+   await browser.clickText('Limpiar selección');
    await browser.change('input[type=search]','Eliminar prueba');await browser.click('[data-testid=catalog-selection] input');await browser.until("document.querySelector('[data-testid=catalog-selection]').innerText.includes('2 seleccionados')",'select visible products');
    await browser.change('input[type=search]','No coincide');assert.equal(await browser.evaluate("document.querySelector('[data-testid=catalog-selection]').innerText.includes('2 seleccionados')"),true);
    await browser.clickText('Eliminar seleccionados');await browser.until("document.querySelector('[role=dialog]')?.innerText.includes('Eliminar prueba B')",'review names before deletion');await browser.clickText('Cancelar');assert((await a.get()).exists&&(await b.get()).exists);
