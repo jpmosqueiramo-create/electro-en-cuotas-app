@@ -35,6 +35,11 @@ export default function LoginPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isAdminEmail(email)) {
+      setPassword("");
+      router.replace("/login");
+      return;
+    }
     setError("");
     setCargando(true);
     const auth = getAuth(app);
@@ -48,12 +53,13 @@ export default function LoginPage() {
       }
       router.push("/afiliado");
       return;
-    } catch (err: any) {
+    } catch (err) {
       console.error(err);
-      if (err.code === "auth/invalid-credential" || err.code === "auth/user-not-found" || err.code === "auth/wrong-password") {
+      const code = (err as { code?: string })?.code;
+      if (code === "auth/invalid-credential" || code === "auth/user-not-found" || code === "auth/wrong-password") {
         setError("Las credenciales son incorrectas.");
       } else {
-        setError("Error de sistema: " + err.message);
+        setError("Error de sistema: " + (err instanceof Error ? err.message : String(err)));
       }
     } finally {
       if (!user) setCargando(false);
