@@ -74,6 +74,14 @@ export async function testHistoricalSalesBrowser(){
   await browser.until("document.querySelector('[data-historical-sale]')?.innerText.includes('Fecha de pago')",'último pago del cliente');
   await choose('Estado de cuotas','OVERDUE');
   await browser.until("document.querySelectorAll('[data-historical-sale]').length===1 && document.querySelector('[data-historical-sale]').innerText.includes('María Pérez') && document.querySelector('[data-historical-sale]').innerText.includes('Con cuotas vencidas')",'solo ventas con saldo y sin cobros recientes');
+  await browser.click('[aria-label="Ver cuotas de María Pérez"]');
+  await browser.until("!!document.querySelector('dialog[open] [data-testid=historical-detail]')",'detalle abierto para eliminar');
+  await browser.clickText('Eliminar venta');
+  await browser.clickText('Cancelar',"document.querySelector('[data-testid=confirm-delete-sale]')");
+  assert(await historicalSaleDetail(db,sale.id,null));
+  await browser.clickText('Eliminar venta');await browser.clickText('Confirmar eliminación');
+  await browser.until("!document.querySelector('dialog[open]')&&document.body.innerText.includes('Venta anterior eliminada.')&&!document.querySelector('[data-historical-sale]')",'venta eliminada del seguimiento');
+  assert.equal(await historicalSaleDetail(db,sale.id,null),null);
   console.log('HISTORICAL_SALES_BROWSER_CREATE_PAID_DATES_PARTIAL_FOLLOWUP_REVERSAL_SEARCH_RELOAD_1280_390=PASS');
  }finally{await browser.close();}
 }

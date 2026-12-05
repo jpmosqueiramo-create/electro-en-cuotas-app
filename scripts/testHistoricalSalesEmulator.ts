@@ -97,6 +97,19 @@ async function main(){
  const newId='locality-new';
  await historicalSalesCommand(db,{...create,saleId:newId,data:{...create.data,locality:'Lanús'}},actor);
  assert.equal((await listHistoricalSales(db,null)).items.find(s=>s.id===newId)?.locality,'Lanús');
+ const beforeDelete=(await historicalSaleDetail(db,historyId,null))!;
+ const remove={saleId:historyId,commandId:'delete',expectedRevision:beforeDelete.revision,action:'DELETE',data:{}};
+ const saleRef=db.collection(historicalSalesCollection).doc(historyId);
+ const receiptCount=(await saleRef.collection('payments').get()).size;
+ await assert.rejects(historicalSalesCommand(db,{...remove,expectedRevision:beforeDelete.revision-1},actor));
+ const deletion=await Promise.all([historicalSalesCommand(db,remove,actor),historicalSalesCommand(db,remove,actor)]);
+ assert.deepEqual(deletion[0],deletion[1]);
+ assert.equal(await historicalSaleDetail(db,historyId,null),null);
+ assert(!(await listHistoricalSales(db,null)).items.some(row=>row.id===historyId));
+ assert.equal((await saleRef.collection('payments').get()).size,receiptCount);
+ assert.equal((await saleRef.collection('archive').doc('deleted').get()).get('deletedBy'),actor);
+ assert((await ledger.doc(beforeDelete.commissionByInstallment![1].movementId).get()).exists);
+ await assert.rejects(historicalSalesCommand(db,{...create,saleId:historyId,commandId:'recreate'},actor));
  console.log('HISTORICAL_SALES_EMULATOR_IDEMPOTENCY_CONCURRENCY_OVERPAY_REVERSAL_DATES_ISOLATION_AUTH_RULES_PAGINATION=PASS');await admin.app().delete();
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});
