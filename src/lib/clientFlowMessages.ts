@@ -9,7 +9,7 @@ export const DATA_AUTHORIZATION_PARAGRAPHS=[
  'La presentación de esta solicitud no implica aprobación de financiación ni constituye autorización para adquirir productos en nombre del solicitante. Cualquier operación quedará sujeta a evaluación, aprobación interna y posterior aceptación expresa de una propuesta comercial determinada.',
 ] as const;
 export const DATA_AUTHORIZATION_TEXT=[DATA_AUTHORIZATION_TITLE,...DATA_AUTHORIZATION_PARAGRAPHS].join('\n\n');
-export function clientDataRequestMessage(link:string){return `${DATA_AUTHORIZATION_TEXT}\n\nHola, necesitamos completar algunos datos para preparar la documentación de tu operación con Cuenta Hogar. Podés leer la autorización y cargar tus datos desde este enlace: ${link}`;}
+export function clientDataRequestMessage(link:string){return `${DATA_AUTHORIZATION_TEXT}\n\nHola, necesitamos completar algunos datos para preparar la documentación de tu operación con Cuenta Hogar. El enlace es válido por 7 días. Completá tus datos, aceptá el mandato y subí tu DNI y comprobante de domicilio. Es ideal subir todo ahora, pero podés volver al mismo enlace para completar lo pendiente: ${link}`;}
 export function dataAuthorizationPayload(input:unknown,required:boolean){
  if(!input||typeof input!=='object'||Array.isArray(input))throw Error('Datos inválidos.');
  const {dataAuthorization,...payload}=input as Record<string,unknown>;

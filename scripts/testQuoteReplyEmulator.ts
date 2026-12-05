@@ -2,6 +2,10 @@ import './helpers/requireSafeEmulatorEnvironment';
 import assert from 'node:assert/strict';
 import {admin} from '../src/lib/firebaseAdmin';
 import {contractRefs,createQuoteDataRequest,getContract,publicContractData} from '../src/lib/contractV2Server';
+import {intakeDocuments,uploadIntakeDocument} from '../src/lib/intakeDocuments';
+import {getBudgetDocumentationBucket} from '../src/lib/budgetDocumentationStorage';
+import {acceptBudgetV2,loadDocumentation} from '../src/lib/budgetAcceptanceV2Server';
+import {contractCommand} from '../src/lib/contractV2Server';
 import {DATA_AUTHORIZATION_VERSION} from '../src/lib/clientFlowMessages';
 import {addressPayload,fixture} from './testContractV2';
 
@@ -30,6 +34,23 @@ async function main(){
   assert.equal((await refs.acceptance.get()).exists,false);
   assert.equal((await refs.draft.get()).exists,false);
   assert.equal((await db.collection('alertas_admin').doc('client_data_'+second.requestId).get()).data()?.solicitudId,id);
+  const bucket=await getBudgetDocumentationBucket();
+  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aL1EAAAAASUVORK5CYII=','base64');
+  const pending=()=>db.runTransaction(tx=>intakeDocuments(db,tx,second.requestId,second.secret));
+  const upload=(type:'DNI_FRONT'|'DNI_BACK'|'ADDRESS_PROOF')=>uploadIntakeDocument(db,bucket,second.requestId,second.secret,type,'prueba.png','image/png',png);
+  await upload('DNI_FRONT');await upload('DNI_FRONT');
+  assert.deepEqual((await pending()).types,['DNI_BACK','ADDRESS_PROOF']);
+  await assert.rejects(db.runTransaction(tx=>intakeDocuments(db,tx,second.requestId,first.secret)));
+  await acceptBudgetV2(db,{budgetId:id,version:1,acceptedOptionId:'option-1',preferredPlanCuotas:12,commandId:'accept'},'demo-admin');
+  const {draft}=await contractCommand(db,id,1,{action:'OPEN_OR_CREATE',commandId:'open'},'demo-admin');
+  await upload('DNI_BACK');
+  await contractCommand(db,id,1,{action:'APPLY_CLIENT_SUBMISSION',commandId:'apply',submissionId:second.requestId,expectedRevision:draft.revision},'demo-admin');
+  assert.deepEqual((await pending()).types,['ADDRESS_PROOF']);
+  await upload('ADDRESS_PROOF');assert.deepEqual((await pending()).types,[]);
+  const {documentation}=await loadDocumentation(db,id,1);
+  assert.equal(documentation.events.length,3);
+  await refs.draft.collection('requests').doc(second.requestId).update({expiresAt:new Date(Date.now()-1).toISOString()});
+  await assert.rejects(pending);
   console.log('Cotización, recepción idempotente y revisión sin aceptación verificadas.');
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});

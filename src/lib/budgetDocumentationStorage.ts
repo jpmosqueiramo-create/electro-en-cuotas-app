@@ -1,8 +1,8 @@
 import type { Bucket, FileMetadata } from '@google-cloud/storage';
-import type { Firestore, Transaction } from 'firebase-admin/firestore';
+import type { DocumentReference, Firestore, Transaction } from 'firebase-admin/firestore';
 import { createHash, randomUUID } from 'node:crypto';
 import { budgetV2ExactObject, budgetV2OpaqueId } from './budgetV2';
-import { ALLOWED_MIME_TYPES, MAX_ATTACHMENT_SIZE_BYTES, applyDocumentEvent, documentType, fail, storagePath, type BudgetAttachment, type DocumentType } from './budgetAcceptanceV2';
+import { ALLOWED_MIME_TYPES, MAX_ATTACHMENT_SIZE_BYTES, applyDocumentEvent, documentType, fail, storagePath, type BudgetDocumentationCaseV2, type BudgetAttachment, type DocumentType } from './budgetAcceptanceV2';
 import { caseRefs, loadDocumentation } from './budgetAcceptanceV2Server';
 
 export function documentationBucketName(env: Record<string, string | undefined> = process.env) {
@@ -49,7 +49,7 @@ export async function findAttachment(db: Firestore, budgetId: string, version: n
   return attachment;
 }
 /** Reserve command durably, create object conditionally, then commit metadata. A lease serializes retries. */
-export async function uploadBudgetDocument(db: Firestore, bucket: Bucket, budgetId: string, version: number, rawType: unknown, input: unknown, bytes: Buffer, actor: string, authorize?: (tx:Transaction, committed?:BudgetAttachment)=>Promise<void>) {
+export async function uploadBudgetDocument(db: Firestore, bucket: Bucket, budgetId: string, version: number, rawType: unknown, input: unknown, bytes: Buffer, actor: string, authorize?: (tx:Transaction, committed?:BudgetAttachment)=>Promise<void>, intakeCase?: (tx:Transaction)=>Promise<{ref:DocumentReference;documentation:BudgetDocumentationCaseV2}>) {
   const type = documentType(rawType), c = parseUploadFields(input);
   validateDocumentBytes(bytes, c.mimeType);
   const refs = caseRefs(db, budgetId, version);
@@ -57,6 +57,7 @@ export async function uploadBudgetDocument(db: Firestore, bucket: Bucket, budget
   const path = storagePath(budgetId, version, type, attachmentId), hash = sha(bytes);
   const digest = sha(JSON.stringify([version, type, c.originalName, c.mimeType, hash]));
   const command = refs.family.collection('documentCommands').doc(c.commandId);
+  const target = async (tx:Transaction) => intakeCase ? intakeCase(tx) : {ref:refs.documentation,...await loadDocumentation(db,budgetId,version,tx)};
   const owner = randomUUID();
   const reconciliationMessage = 'No se pudo completar la carga y quedó pendiente una reconciliación administrativa.';
   const operation = { operation: 'UPLOAD', commandId: c.commandId, budgetId, budgetVersion: version, documentType: type, attachmentId, storagePath: path, sha256: hash };
@@ -65,7 +66,7 @@ export async function uploadBudgetDocument(db: Firestore, bucket: Bucket, budget
     attachmentId, commandId: c.commandId, error: reason, durableReservationRecorded,
   }));
   const replay = await db.runTransaction(async tx => {
-    const { documentation } = await loadDocumentation(db, budgetId, version, tx);
+    const { documentation } = await target(tx);
     const prior = await tx.get(command);
     await authorize?.(tx);
     if (prior.data()?.operation === 'DELETE') fail('Conflicto de commandId.');
@@ -100,12 +101,12 @@ export async function uploadBudgetDocument(db: Firestore, bucket: Bucket, budget
     const at = new Date().toISOString();
     const attachment: BudgetAttachment = { attachmentId, storagePath: path, originalName: c.originalName, mimeType: c.mimeType, size: bytes.length, uploadedAt: at, uploadedBy: actor, sha256: hash };
     return await db.runTransaction(async tx => {
-      const { documentation } = await loadDocumentation(db, budgetId, version, tx);
+      const { documentation,ref } = await target(tx);
       const current = await tx.get(command);
       if (current.data()?.owner !== owner || current.data()?.state !== 'RESERVED') fail('La operación perdió su reserva; reintentá.');
       const next = applyDocumentEvent(documentation, type, { type: 'UPLOADED', documentType: type, attachmentId, at, by: actor, note: null }, attachment);
       await authorize?.(tx,attachment);
-      tx.set(refs.documentation, next); tx.update(command, { state: 'COMMITTED', leaseUntil: 0 }); return attachment;
+      tx.set(ref, next); tx.update(command, { state: 'COMMITTED', leaseUntil: 0 }); return attachment;
     });
   } catch (error) {
     // Persist a non-expiring reconciliation lock BEFORE deleting. A lease takeover

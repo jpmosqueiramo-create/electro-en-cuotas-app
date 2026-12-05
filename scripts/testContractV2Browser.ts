@@ -62,9 +62,9 @@ export async function testContractV2Browser(){
   assert.equal(await browser.evaluate("!!document.querySelector('form')&&!document.querySelector('[data-testid=client-data-success]')&&document.querySelector('fieldset').disabled"),true);
   assert.equal((await r.draft.collection('submissions').get()).size,1);
   await browser.evaluate("(()=>{window.releaseSubmissionResponse();return true;})()");await browser.until("document.body.innerText.includes('¡Tus datos se enviaron correctamente!')",'submitted');await capture('06-public-submitted.png','[data-testid=public-contract-form]');
-  assert.equal(await browser.evaluate("document.querySelector('form')===null&&document.querySelectorAll('input,select,textarea').length===0"),true);
+  assert.equal(await browser.evaluate("document.querySelector('form')===null&&document.querySelectorAll('input:not([type=file]),select,textarea').length===0"),true);
   const successText=await browser.evaluate<string>("document.querySelector('[data-testid=client-data-success]').innerText");
-  for(const text of ['Recibimos tus datos personales y laborales.','Cuenta Hogar se pondrá en contacto con vos próximamente para continuar con tu solicitud.','Ya podés cerrar esta ventana.'])assert.ok(successText.includes(text));
+  for(const text of ['Recibimos tus datos y registramos tu mandato inicial de compra.', '7 días', 'Documentación de tu solicitud'])assert.ok(successText.includes(text));
   for(const value of Object.values(clientPayload.personalData))assert.ok(!successText.includes(value));
   assert.equal(await browser.evaluate("document.querySelector('[data-testid=public-contract-form] img').naturalWidth>0"),true);
   assert.equal(await browser.evaluate("window.testSubmissionPosts"),1);await browser.overflow('success mobile');

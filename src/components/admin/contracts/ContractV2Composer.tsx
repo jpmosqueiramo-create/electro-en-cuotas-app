@@ -35,7 +35,21 @@ export function ContractV2Composer({budgetId,version,budget:initialBudget,initia
   const [section,setSection]=useState<OperationSection>(initialSection);
   const [focusTarget,setFocusTarget]=useState<{target:ContractSectionTarget}|null>(null);
   const navigateTo=useCallback((target:ContractSectionTarget)=>{setSection(operationStepForTarget(target));setFocusTarget({target});},[]);
-  useEffect(()=>{if(focusTarget)goToContractSection(focusTarget.target);},[focusTarget]);
+  useEffect(()=>{
+    if(!focusTarget)return;
+    const {target}=focusTarget;
+    if(target!=='approval'||document.querySelector('[data-testid="credit-advanced"]')){
+      goToContractSection(target);return;
+    }
+    // The review controls mount after their authenticated request finishes.
+    const observer=new MutationObserver(()=>{
+      if(document.querySelector('[data-testid="credit-advanced"]')){
+        observer.disconnect();goToContractSection(target);
+      }
+    });
+    observer.observe(document.body,{childList:true,subtree:true});
+    return ()=>observer.disconnect();
+  },[focusTarget]);
   const [proposalProof,setProposalProof]=useState<{reference:string;commandId:string}|null>(null);
   const [message,setMessage]=useState(''),[editorDirty,setEditorDirty]=useState(false);
   const [loaded,setLoaded]=useState(false),[evidence,setEvidence]=useState(''),[conformity,setConformity]=useState<{required:boolean;confirmed:boolean;paymentAddressConfirmed?:boolean;confirmedAt?:string;proposalCommandId?:string;evidence?:string}|null>(null);

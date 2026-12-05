@@ -55,6 +55,12 @@ async function main(){
   await browser.click('[aria-label="Autorizo la compra del producto"]');
   await browser.click('button[type=submit]');
   await browser.until("document.querySelector('[data-testid=client-data-success]')?.textContent.includes('MC-')",'constancia del mandato');
+  await browser.until("document.querySelectorAll('input[type=file]').length===3",'documentación en el mismo enlace');
+  for(let i=3;i>0;i--){
+   if(i===2){await browser.navigate('/login');await browser.navigate(url.pathname+url.hash);await browser.until("document.querySelectorAll('input[type=file]').length===2",'carga parcial retomada desde el mismo enlace');}
+   await browser.evaluate(`(()=>{const dt=new DataTransfer();dt.items.add(new File([Uint8Array.from(atob('${png.toString('base64')}'),c=>c.charCodeAt(0))],'prueba.png',{type:'image/png'}));const input=document.querySelector('input[type=file]');input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+   await browser.until("document.querySelectorAll('input[type=file]').length==="+(i-1),'archivo recibido');
+  }
   await browser.navigate(`/admin/operaciones/${id}/1`);await waitNext('El cliente ya envió datos');await primary();assert.equal(await browser.evaluate("document.querySelector('[data-testid=client-data-review]').open"),true);
   const apply=browser.clickText('Aplicar datos recibidos');await browser.delay(200);await browser.command('Page.handleJavaScriptDialog',{accept:true});await apply;await waitNext('Documentación e identidad');
   await row('personal');await browser.change('[data-testid=contract-personal] input[name=address]','Cambio local sin guardar');await waitNext('guardá los cambios');await primary();assert.equal(await browser.evaluate("document.querySelector('[data-testid=contract-personal]').open"),true);assert.notEqual((await r.draft.get()).data()!.personalData.address,'Cambio local sin guardar');
@@ -66,18 +72,6 @@ async function main(){
    await browser.evaluate("[...document.querySelectorAll('summary')].find(el=>el.textContent==='Documentación y aprobación de la solicitud').click()");
   }
   await openDocumentation();
-  await browser.until("[...document.querySelectorAll('button')].some(el=>el.textContent==='Pedir documentación al cliente')",'pedido de documentación');
-  await browser.clickText('Pedir documentación al cliente');
-  await browser.until("!!document.querySelector('a[href*=\"wa.me\"]')?.href.includes('subir-documentos') || [...document.querySelectorAll('a')].some(a=>a.textContent==='Enviar enlace por WhatsApp')",'enlace documental');
-  const whatsapp=await browser.evaluate<string>("[...document.querySelectorAll('a')].find(a=>a.textContent==='Enviar enlace por WhatsApp').href");
-  const uploadUrl=new URL(new URL(whatsapp).searchParams.get('text')!.split(' ').at(-1)!);
-  await browser.navigate(uploadUrl.pathname+uploadUrl.hash);
-  await browser.until("document.querySelectorAll('input[type=file]').length===3",'tres pendientes');
-  for(let i=3;i>0;i--){
-   await browser.evaluate(`(()=>{const dt=new DataTransfer();dt.items.add(new File([Uint8Array.from(atob('${png.toString('base64')}'),c=>c.charCodeAt(0))],'prueba.png',{type:'image/png'}));const input=document.querySelector('input[type=file]');input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}));})()`);
-   await browser.until("document.querySelectorAll('input[type=file]').length==="+(i-1),'archivo recibido');
-  }
-  await openDocumentation();
   await browser.until("[...document.querySelectorAll('[data-slot-status]')].filter(el=>el.textContent==='Recibido · pendiente de revisión').length===3",'archivos pendientes de revisión en la misma solicitud');
   const received=await readCreditReview(db,id,1);assert.equal(received.approved,false);
   for(const doc of received.documents.filter(d=>d.required)){
@@ -85,7 +79,7 @@ async function main(){
    await reviewCommand(id,'REVIEW_DOCUMENT',{type:doc.type,attachmentId:doc.choices[0].id,status:'VERIFIED',validUntil:'2099-12-31',note:'Archivo recibido por enlace y revisado en Emulator'});
   }
   await browser.navigate(`/admin/operaciones/${id}/1`);await browser.until("!!document.querySelector('[data-testid=operation-progress-guide]')",'regreso al expediente');
-  await waitNext('Aprobación de la solicitud');await primary();assert.equal(await browser.evaluate("document.querySelector('[data-testid=credit-advanced]').open"),true);
+  await waitNext('Aprobación de la solicitud');await primary();await browser.until("document.querySelector('[data-testid=credit-advanced]')?.open",'resolución administrativa');
   await reviewCommand(id,'DECIDE',{state:'IN_REVIEW',resolution:'Revisión sintética',notes:'Sólo Emulator'});await reviewCommand(id,'DECIDE',{state:'APPROVED',resolution:'Aprobación sintética',notes:'Sólo Emulator'});
   await browser.clickText('Actualizar guía');await waitNext('Confeccionar contrato');
   const {sendToLogistics,fulfillmentRef}=await import('../src/lib/operationFulfillmentV2Server');

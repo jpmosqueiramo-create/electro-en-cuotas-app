@@ -18,7 +18,7 @@ import { createHash,randomBytes,timingSafeEqual } from 'node:crypto';
 import { FieldValue, type Firestore, type DocumentData } from 'firebase-admin/firestore';
 import { validateBudgetV2 } from './budgetV2';
 import { privateBudgetReferenceId } from './budgetV2Persistence';
-import type { BudgetAcceptanceV2 } from './budgetAcceptanceV2';
+import {applyDocumentEvent,type DocumentType,type DocumentationSlot,type BudgetDocumentationCaseV2,type BudgetAcceptanceV2} from './budgetAcceptanceV2';
 import {documentDatabaseProject,v9PackageId} from './productionV9Policy';
 import {productTariffRoot,localEconomicEnvironment} from './productTariffServer';
 import {activeProductTariff,type ProductTariffRevision} from './productTariff';
@@ -141,6 +141,21 @@ export async function contractCommand(db:Firestore,id:string,v:number,input:unkn
       subDataOnly=req.data()!.dataScope==='PERSONAL_EMPLOYMENT_ONLY';
       submissionPayload(submissionBody(sub),subVersion,subDataOnly);
       if(personalVersion(sub.personalDataVersion)!==subVersion)reject('Submission incompatible.');
+      if(req.get('unifiedDocuments')===true && !snap.get('documentsApplied')){
+        if(sub.purchaseMandate?.optionId!==d.acceptedOptionId)reject('El producto autorizado difiere de la opción aceptada.');
+        const staged=(await tx.get(snap.ref.collection('intake').doc('documents'))).data() as BudgetDocumentationCaseV2;
+        const destination=r.family.collection('documentation').doc(String(v));
+        if(staged.events.length){
+          let merged=(await tx.get(destination)).data() as BudgetDocumentationCaseV2;
+          for(const event of staged.events){
+            const file=staged.slots[event.documentType].attachments.find(a=>a.attachmentId===event.attachmentId);
+            if(!file)reject('Archivo recibido inconsistente.');
+            merged=applyDocumentEvent(merged,event.documentType,event,file);
+          }
+          tx.set(destination,merged);
+        }
+        tx.update(snap.ref,{documentsApplied:true});
+      }
     }
     if(action==='MARK_READY_TO_FORMALIZE'){
       readyEvidence=buildReadyEvidence(budget,a.data() as BudgetAcceptanceV2,d,actor,now,cid);
@@ -201,7 +216,7 @@ export async function contractCommand(db:Firestore,id:string,v:number,input:unkn
     if(sub)d={...d,...(subVersion==='LEGACY_SIX'?{}:{personalDataVersion:PERSONAL_ADDRESS_VERSION}),personalData:subVersion==='LEGACY_SIX'?{...d.personalData,...submissionPayload(submissionBody(sub),subVersion,subDataOnly).personalData}:dataFields(sub.personalData,personalFields,true),employmentData:dataFields(sub.employmentData,employmentFields),...(sub.preferredMonthlyDueDay===undefined?{}:{preferredMonthlyDueDay:dueDay(sub.preferredMonthlyDueDay)}),lastClientSubmissionId:sub.submissionId,lastClientSubmissionAppliedAt:now,lastClientSubmissionAppliedBy:actor};
     if(action==='CREATE_CLIENT_DATA_REQUEST') {
       if(active?.exists&&active.data()!.status==='ACTIVE')tx.update(activeRef!,{status:'REVOKED',revokedAt:now});
-      const request:ContractClientDataRequestV2 & {dataAuthorizationVersion:string}={dataAuthorizationVersion:DATA_AUTHORIZATION_VERSION,schemaVersion:'CONTRACT_CLIENT_DATA_REQUEST_V2',dataScope:'PERSONAL_EMPLOYMENT_ONLY',personalDataVersion:PERSONAL_ADDRESS_VERSION,requestId,contractDraftId:d.contractDraftId,budgetId:id,budgetVersion:v,tokenHash:hash(secret!),status:'ACTIVE',createdAt:now,createdBy:actor,expiresAt:new Date(Date.parse(now)+7*86400000).toISOString(),submittedAt:null,revokedAt:null,submissionDigest:null};
+      const request:ContractClientDataRequestV2 & {dataAuthorizationVersion:string; unifiedDocuments:true}={unifiedDocuments:true,dataAuthorizationVersion:DATA_AUTHORIZATION_VERSION,schemaVersion:'CONTRACT_CLIENT_DATA_REQUEST_V2',dataScope:'PERSONAL_EMPLOYMENT_ONLY',personalDataVersion:PERSONAL_ADDRESS_VERSION,requestId,contractDraftId:d.contractDraftId,budgetId:id,budgetVersion:v,tokenHash:hash(secret!),status:'ACTIVE',createdAt:now,createdBy:actor,expiresAt:new Date(Date.parse(now)+7*86400000).toISOString(),submittedAt:null,revokedAt:null,submissionDigest:null};
       tx.create(r.draft.collection('requests').doc(requestId),request);
       tx.create(db.collection('contractClientDataRequests').doc(requestId),{budgetId:id,version:v});
       d={...d,activeClientDataRequestId:requestId};
@@ -244,7 +259,7 @@ export async function createQuoteDataRequest(db:Firestore,id:string,version:numb
     tx.create(refs.draft.collection('requests').doc(requestId),{
       schemaVersion:'CONTRACT_CLIENT_DATA_REQUEST_V2',requestId,contractDraftId:refs.draft.id,budgetId:id,budgetVersion:version,
       dataScope:'PERSONAL_EMPLOYMENT_ONLY',personalDataVersion:PERSONAL_ADDRESS_VERSION,dataAuthorizationVersion:DATA_AUTHORIZATION_VERSION,
-      tokenHash:hash(secret),status:'ACTIVE',createdAt:new Date().toISOString(),createdBy:actor,
+      unifiedDocuments:true,tokenHash:hash(secret),status:'ACTIVE',createdAt:new Date().toISOString(),createdBy:actor,
       expiresAt:new Date(Date.now()+7*86400000).toISOString(),submittedAt:null,revokedAt:null,submissionDigest:null,
     });
     tx.create(db.collection('contractClientDataRequests').doc(requestId),{budgetId:id,version,origin:'ISSUED_QUOTE'});
@@ -282,7 +297,7 @@ export async function publicContractData(db:Firestore,requestId:string,token:str
     const actual=Buffer.from(hash(token),'hex'),expected=Buffer.from(r.tokenHash,'hex');
     if(actual.length!==expected.length||!timingSafeEqual(actual,expected)||(!quote&&d.status!=='DRAFT')||Date.parse(r.expiresAt)<=Date.now()||r.status==='REVOKED'||r.status==='EXPIRED')reject(unavailable);
     const options=budget.options.filter(option=>quote||option.optionId===d.acceptedOptionId).map(option=>({id:option.optionId,product:option.referenceSnapshot.nombre}));
-    if(input===undefined){if(r.status!=='ACTIVE')reject(unavailable);return {available:true,mandateOptions:options,...(quote?{products:budget.options.map(option=>option.referenceSnapshot.nombre)}:{}),personalDataVersion:personalVersion(r.personalDataVersion),...(r.dataScope==='PERSONAL_EMPLOYMENT_ONLY'?{dataScope:r.dataScope}:{})};}
+    if(input===undefined){if(r.status!=='ACTIVE')reject(unavailable);return {available:true,...(rs.get('unifiedDocuments')===true?{unifiedDocuments:true}:{}),mandateOptions:options,...(quote?{products:budget.options.map(option=>option.referenceSnapshot.nombre)}:{}),personalDataVersion:personalVersion(r.personalDataVersion),...(r.dataScope==='PERSONAL_EMPLOYMENT_ONLY'?{dataScope:r.dataScope}:{})};}
     const version=personalVersion(r.personalDataVersion);
     let fields:unknown=input;
     let selected:typeof options[number]|undefined;
@@ -314,7 +329,14 @@ export async function publicContractData(db:Firestore,requestId:string,token:str
     s.purchaseMandate={number,version:purchaseMandateVersion,text:purchaseMandateText(selected.product),acceptedAt:s.submittedAt,
       budgetId:budget.id,budgetVersion:budget.version,sourceCollection:budget.sourceCollection,solicitudId:budget.solicitudId,
       optionId:selected.id,product:selected.product,fullName:p.personalData.fullName,dni:p.personalData.dni,userAgent:userAgent.slice(0,512)};
-    tx.create(refs.draft.collection('submissions').doc(requestId),s);tx.update(rr,{status:'SUBMITTED',submittedAt:s.submittedAt,submissionDigest:dg});
+    const submissionRef=refs.draft.collection('submissions').doc(requestId);
+    if(rs.get('unifiedDocuments')===true){
+      const slot=(type:DocumentType):DocumentationSlot=>({type,required:false,status:'SIN_CARGAR',attachments:[],observation:null,observedAt:null,observedBy:null});
+      const intake:BudgetDocumentationCaseV2={schemaVersion:'BUDGET_DOCUMENTATION_CASE_V2',workflowStage:'DOCUMENTACION',budgetId:budget.id,budgetVersion:budget.version,acceptedOptionId:selected.id,createdAt:s.submittedAt,updatedAt:s.submittedAt,createdBy:'CLIENT_LINK',events:[],
+        slots:{DNI_FRONT:slot('DNI_FRONT'),DNI_BACK:slot('DNI_BACK'),ADDRESS_PROOF:slot('ADDRESS_PROOF'),PAYSLIP:slot('PAYSLIP')}};
+      tx.create(submissionRef.collection('intake').doc('documents'),intake);
+    }
+    tx.create(submissionRef,s);tx.update(rr,{status:'SUBMITTED',submittedAt:s.submittedAt,submissionDigest:dg});
     // Atomic with receipt: retries return above and never recreate or unread an existing alert.
     tx.create(db.collection('alertas_admin').doc(`client_data_${requestId}`),{
       schemaVersion:'CLIENT_DATA_RECEIVED_ALERT_V1',tipo:'DATOS_CLIENTE_RECIBIDOS',...(quote?{origin:'ISSUED_QUOTE'}:{}),

@@ -22,7 +22,7 @@ export function budgetWhatsappMessage(dto:NumberedBudgetClientV2,dataLink?:strin
  '', 'Las opciones son alternativas independientes. Disponibilidad a confirmar. El plan contractual definitivo se confirma al confeccionar el contrato.',
  'La propuesta contempla la gestión de compra del producto a tu nombre.',
  'La aprobación de tu solicitud de compra está sujeta a análisis.',
- ...(dataLink?['Si querés avanzar, completá tus datos personales y laborales en este enlace personal:',dataLink,'La autorización para comprar a tu nombre se registra por separado.']:[]),
+ ...(dataLink?['Este enlace personal tiene una vigencia de 7 días. Completá tus datos, aceptá el mandato de compra y subí el DNI y el comprobante de domicilio. Te recomendamos subir todo en el momento. Si te falta algo, podés volver al mismo enlace dentro del plazo.',dataLink]:[]),
  ].join('\n');
 }
 export function budgetWhatsappPhone(raw:string){
