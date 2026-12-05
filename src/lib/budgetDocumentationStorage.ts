@@ -1,5 +1,5 @@
 import type { Bucket, FileMetadata } from '@google-cloud/storage';
-import type { Firestore } from 'firebase-admin/firestore';
+import type { Firestore, Transaction } from 'firebase-admin/firestore';
 import { createHash, randomUUID } from 'node:crypto';
 import { budgetV2ExactObject, budgetV2OpaqueId } from './budgetV2';
 import { ALLOWED_MIME_TYPES, MAX_ATTACHMENT_SIZE_BYTES, applyDocumentEvent, documentType, fail, storagePath, type BudgetAttachment, type DocumentType } from './budgetAcceptanceV2';
@@ -49,7 +49,7 @@ export async function findAttachment(db: Firestore, budgetId: string, version: n
   return attachment;
 }
 /** Reserve command durably, create object conditionally, then commit metadata. A lease serializes retries. */
-export async function uploadBudgetDocument(db: Firestore, bucket: Bucket, budgetId: string, version: number, rawType: unknown, input: unknown, bytes: Buffer, actor: string) {
+export async function uploadBudgetDocument(db: Firestore, bucket: Bucket, budgetId: string, version: number, rawType: unknown, input: unknown, bytes: Buffer, actor: string, authorize?: (tx:Transaction, committed?:BudgetAttachment)=>Promise<void>) {
   const type = documentType(rawType), c = parseUploadFields(input);
   validateDocumentBytes(bytes, c.mimeType);
   const refs = caseRefs(db, budgetId, version);
@@ -67,6 +67,7 @@ export async function uploadBudgetDocument(db: Firestore, bucket: Bucket, budget
   const replay = await db.runTransaction(async tx => {
     const { documentation } = await loadDocumentation(db, budgetId, version, tx);
     const prior = await tx.get(command);
+    await authorize?.(tx);
     if (prior.data()?.operation === 'DELETE') fail('Conflicto de commandId.');
     if (prior.data()?.state === 'ROLLBACK_PENDING') fail(reconciliationMessage);
     if (prior.exists && prior.data()!.digest !== digest) fail('Conflicto de commandId: archivo diferente.');
@@ -103,6 +104,7 @@ export async function uploadBudgetDocument(db: Firestore, bucket: Bucket, budget
       const current = await tx.get(command);
       if (current.data()?.owner !== owner || current.data()?.state !== 'RESERVED') fail('La operación perdió su reserva; reintentá.');
       const next = applyDocumentEvent(documentation, type, { type: 'UPLOADED', documentType: type, attachmentId, at, by: actor, note: null }, attachment);
+      await authorize?.(tx,attachment);
       tx.set(refs.documentation, next); tx.update(command, { state: 'COMMITTED', leaseUntil: 0 }); return attachment;
     });
   } catch (error) {

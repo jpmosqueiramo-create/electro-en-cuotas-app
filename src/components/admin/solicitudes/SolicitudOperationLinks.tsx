@@ -1,6 +1,7 @@
 'use client';
 import type {PurchaseMandateSubmission} from '@/lib/purchaseMandate';
 import {PurchaseMandateRecord} from '@/components/admin/contracts/PurchaseMandateRecord';
+import {CreditReviewWorkspace} from '../contracts/CreditReviewWorkspace';
 import {QuoteReply} from '../budgets/QuoteReply';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
@@ -12,6 +13,13 @@ import type { AdminSolicitudSource } from '@/lib/adminSolicitudesReadModel';
 import {labels as dataLabels} from '../contracts/ContractDataFields';
 const primary='btn-primary inline-flex min-h-11 w-full items-center justify-center whitespace-normal break-words text-center sm:w-auto';
 const labels:Record<string,string>={NOT_CREATED:'Datos contractuales pendientes',DRAFT:'Contrato en preparación',READY_TO_FORMALIZE:'Preparación revisada',TERMS_FROZEN:'Términos congelados',FORMALIZED:'Formalizado'};
+const ignoreReviewUpdate=()=>{};
+function DocumentsForRequest({budget}:{budget:BudgetV2}){
+  const [open,setOpen]=useState(false);
+  return <details onToggle={event=>setOpen(event.currentTarget.open)}><summary className="cursor-pointer py-3 font-semibold">Documentación y aprobación de la solicitud</summary>
+    {open&&<CreditReviewWorkspace budget={budget} onUpdated={ignoreReviewUpdate}/>}
+  </details>;
+}
 export function SolicitudOperationLinks({source,id}:{source:AdminSolicitudSource;id:string}){
   const {user}=useAuth();
   const [result,setResult]=useState<{budgets:BudgetV2[];submissions:Record<string,(PurchaseMandateSubmission & {monthlyIncome?:string})[]>;operations:{budget:BudgetV2;operation:OperationViewV2}[]}|null>(null),[error,setError]=useState(false),[attempt,setAttempt]=useState(0);
@@ -43,6 +51,7 @@ export function SolicitudOperationLinks({source,id}:{source:AdminSolicitudSource
       {result.operations.length===0?<p>Todavía no hay una operación vinculada</p>:result.operations.length>1&&<p className="font-semibold">Elegí la operación que querés abrir</p>}
       {result.operations.map(({budget,operation})=><div className="min-w-0 space-y-2" key={`${budget.id}:${budget.version}`}>
         <p className="break-words">{budget.options.find(o=>o.optionId===operation.identity.acceptedOptionId)?.referenceSnapshot.nombre??'Propuesta aceptada'} · Versión {budget.version} · {labels[operation.contractState]??'Revisar estado en la ficha'}</p>
+        <DocumentsForRequest budget={budget}/>
         <Link className={primary} href={`/admin/operaciones/${encodeURIComponent(budget.id)}/${budget.version}`}>Abrir ficha de operación</Link>
       </div>)}
       {result.budgets.filter(b=>!result.operations.some(o=>o.budget.id===b.id&&o.budget.version===b.version)).map(b=><div key={`${b.id}:${b.version}`} className="min-w-0 space-y-2"><p className="break-words">{b.options.map(o=>o.referenceSnapshot.nombre).join(' / ')||'Propuesta en preparación'} · Versión {b.version} · {b.estado==='EMITIDO'?'Propuesta emitida, pendiente de aceptación':'Presupuesto en preparación'}</p><Link className="admin-control inline-flex min-h-11 items-center font-semibold text-brand-primary" href={`${budgetUrl}&budgetId=${encodeURIComponent(b.id)}&version=${b.version}`}>Abrir presupuesto</Link>{b.estado==="EMITIDO"&&<QuoteReply id={b.id} version={b.version}/>}</div>)}

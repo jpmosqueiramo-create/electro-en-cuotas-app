@@ -8,7 +8,7 @@ import { ALLOWED_MIME_TYPES, DOCUMENT_LABELS, DOCUMENT_TYPES, MAX_ATTACHMENT_SIZ
 const button = 'min-h-11 rounded-xl border border-border-color bg-surface px-4 py-2 text-sm font-semibold text-brand-primary disabled:opacity-40';
 const input = 'min-h-11 w-full min-w-0 rounded-xl border border-border-color bg-surface px-3 py-2';
 const money = (n: number) => new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(n);
-export function BudgetAcceptanceDocumentation({ budget, documentationOnly=false,onChanged,renderReview,reviewStatuses }: { budget: BudgetV2; documentationOnly?:boolean;onChanged?:()=>Promise<void>;renderReview?:(type:DocumentType)=>ReactNode;reviewStatuses?:Partial<Record<DocumentType,string>> }) {
+export function BudgetAcceptanceDocumentation({ budget, documentationOnly=false,attachmentRevision,onChanged,renderReview,reviewStatuses }: { budget: BudgetV2; documentationOnly?:boolean;attachmentRevision?:string;onChanged?:()=>Promise<void>;renderReview?:(type:DocumentType)=>ReactNode;reviewStatuses?:Partial<Record<DocumentType,string>> }) {
   const { user } = useAuth();
   const [acceptance, setAcceptance] = useState<BudgetAcceptanceV2 | null>(null);
   const [documentation, setDocumentation] = useState<BudgetDocumentationCaseV2 | null>(null);
@@ -55,7 +55,7 @@ export function BudgetAcceptanceDocumentation({ budget, documentationOnly=false,
     const form = new FormData(); form.append('commandId', id); form.append('file', file);
     await request(`documentation/${type}/attachments`, { method: 'POST', body: form }); await reloadDocumentation(); uploadCommands.current.delete(key);setNotice(`${DOCUMENT_LABELS[type]}: archivo cargado.`);
   }
-  useEffect(()=>{if(!documentationOnly)return;let active=true;void request('documentation').then(r=>r.json()).then(data=>{if(active){setDocumentation(data.documentation);setManage(true);}}).catch(()=>{if(active)setError('No se pudo consultar la documentación.');});return()=>{active=false;};},[documentationOnly,request]);
+  useEffect(()=>{if(!documentationOnly)return;let active=true;void request('documentation').then(r=>r.json()).then(data=>{if(active){setDocumentation(data.documentation);setManage(true);}}).catch(()=>{if(active)setError('No se pudo consultar la documentación.');});return()=>{active=false;};},[documentationOnly,request,attachmentRevision]);
   const option = budget.options.find(o => o.optionId === selected);
   return <section data-testid="budget-acceptance" className={renderReview?"min-w-0 space-y-4":"min-w-0 space-y-4 rounded-xl border border-border-color p-4"}>
     {!renderReview&&<h3 className="font-heading text-lg font-bold">{documentationOnly?'Archivos de esta operación':'Aceptación y documentación'}</h3>}

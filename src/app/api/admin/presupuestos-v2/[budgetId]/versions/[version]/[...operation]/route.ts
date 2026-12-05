@@ -1,3 +1,4 @@
+import {boundedBody} from '@/lib/boundedRequestBody';
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyAdminAuth } from '@/lib/adminAuth';
 import { admin } from '@/lib/firebaseAdmin';
@@ -8,15 +9,6 @@ import { deleteBudgetDocument, downloadBudgetDocument, getBudgetDocumentationBuc
 
 export const runtime = 'nodejs';
 type Context = { params: Promise<{ budgetId: string; version: string; operation: string[] }> };
-async function boundedBody(req: NextRequest, max: number) {
-  if (Number(req.headers.get('content-length')) > max) fail('La solicitud supera el tamaño permitido.');
-  const reader = req.body?.getReader(); if (!reader) fail();
-  const chunks: Uint8Array[] = []; let size = 0;
-  try {
-    while (true) { const { done, value } = await reader.read(); if (done) break; size += value.length; if (size > max) { await reader.cancel(); fail('La solicitud supera el tamaño permitido.'); } chunks.push(value); }
-  } finally { reader.releaseLock(); }
-  return Buffer.concat(chunks);
-}
 async function handle(req: NextRequest, ctx: Context) {
   const auth = await verifyAdminAuth(req);
   if (!auth.authorized) return NextResponse.json({ error: 'Acceso Admin requerido.' }, { status: auth.errorResponse?.status === 403 ? 403 : 401 });

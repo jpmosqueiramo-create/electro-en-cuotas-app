@@ -8,6 +8,7 @@ import { creditLabels,creditStates,type CreditState } from '@/lib/creditReviewV2
 import type { readCreditReview } from '@/lib/creditReviewV2Server';
 import type { OperationIdentityReview } from '@/lib/operationIdentityReview';
 import { OperationIdentityNotice } from './OperationIdentityNotice';
+import {RequestClientDocuments} from './RequestClientDocuments';
 import { btn,control } from './ContractDataFields';
 type View=Awaited<ReturnType<typeof readCreditReview>>;
 export type CreditPreparation={identityReview?:OperationIdentityReview|null;allowed:boolean;state:CreditState|null;requiresFreshReview:boolean;checkedRevision:number};
@@ -43,7 +44,9 @@ export function CreditReviewWorkspace({budget,onUpdated,refreshKey=0}:{budget:Bu
  <p className="text-sm text-text-secondary">Una tarjeta por documento para cargar, descargar y revisar sus archivos.</p>
  {view.identityMismatch&&<p role="alert">Los datos de identidad no coinciden con la carpeta. Solicitá aclaración o actualización del formulario; no se reutiliza documentación ni se fusionan personas.</p>}
  {view.requiresFreshReview&&<p role="alert">Los datos o archivos cambiaron. La evaluación anterior requiere actualización.</p>}
- <BudgetAcceptanceDocumentation budget={budget} documentationOnly onChanged={load} renderReview={documentReview} reviewStatuses={Object.fromEntries(view.documents.map(d=>[d.type,d.status==='MISSING'?undefined:statuses[d.status]]))}/>
+ {!view.identityMismatch && !view.identityReview.requiresClarification && view.documents.some(d=>d.required && d.status!=='VERIFIED' && (!d.choices.length || d.choices.at(-1)?.id===d.attachmentId)) &&
+ <RequestClientDocuments key={base} id={budget.id} version={budget.version} phone={budget.clienteSnapshot.whatsapp}/>}
+ <BudgetAcceptanceDocumentation attachmentRevision={JSON.stringify(view.documents.map(d=>d.choices.map(a=>a.id)))} budget={budget} documentationOnly onChanged={load} renderReview={documentReview} reviewStatuses={Object.fromEntries(view.documents.map(d=>[d.type,d.status!=='VERIFIED' && d.choices.length && d.choices.at(-1)?.id!==d.attachmentId?'Recibido · pendiente de revisión':statuses[d.status]]))}/>
  <details className="rounded-xl border border-border-color p-3" data-testid="credit-advanced"><summary className="min-h-11 cursor-pointer font-semibold">Evaluación y carpeta del cliente</summary><p className="mb-2 font-semibold">Estado de evaluación: {creditLabels[view.state]}</p><p className="mb-3 text-sm text-text-secondary">Herramientas administrativas para verificar identidad, vigencia de archivos y evaluación crediticia. Cargar un archivo no lo aprueba.</p>
 
  <details><summary className="min-h-11 cursor-pointer font-semibold">Verificar identidad y carpeta del cliente</summary><fieldset disabled={busy} className="min-w-0 space-y-3"><legend className="font-semibold">Identidad y carpeta del cliente</legend>{view.identityReview&&!view.identityReview.requiresClarification&&<OperationIdentityNotice review={view.identityReview}/>}

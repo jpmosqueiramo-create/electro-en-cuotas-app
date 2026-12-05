@@ -29,7 +29,8 @@ async function context(db:Firestore,tx:Transaction,id:string,v:number){
  const identityReview=await readOperationIdentity(db,tx,id,v);
  return {r,expected,draft,review,profile,identityMismatch,identityReview};
 }
-export async function readCreditReview(db:Firestore,id:string,v:number){return db.runTransaction(async tx=>{
+export async function readCreditReview(db:Firestore,id:string,v:number){return db.runTransaction(tx=>creditReviewInTransaction(db,tx,id,v));}
+export async function creditReviewInTransaction(db:Firestore,tx:Transaction,id:string,v:number){
  const c=await context(db,tx,id,v),now=new Date().toISOString(),documents=c.profile?.documents??{};const localSnapshot=await tx.get(c.r.family.collection('documentation').doc(String(v)));const local=localSnapshot.exists?localSnapshot.data() as BudgetDocumentationCaseV2:null;
  const dataReady=!c.identityReview.requiresClarification&&!c.identityMismatch&&!!c.draft&&completeness({...c.draft,economicTerms:c.draft.economicTerms}).filter(x=>x.startsWith('Datos personales')).length===0&&!!c.draft.lastClientSubmissionAppliedAt;
  const prerequisite=creditPrerequisites(dataReady,documents,now),fresh=!!c.review&&c.review.draftDataHash===personalHash(c.draft)&&c.review.documentsHash===hash(documents);
@@ -38,7 +39,7 @@ export async function readCreditReview(db:Firestore,id:string,v:number){return d
  return {identityReview:c.identityReview,operationId:c.expected.operationId,identityMismatch:c.identityMismatch,review:c.review,profile:c.profile?{originBudgetId:c.profile.originBudgetId,originVersion:c.profile.originVersion,revision:c.profile.revision,verifiedAt:c.profile.verifiedAt}:null,
  documents:requiredDocuments.concat('PAYSLIP').map(type=>{const d=documents[type];return {type,fromThisOperation:!!d&&d.sourceBudgetId===id&&d.sourceVersion===v,required:requiredDocuments.includes(type),status:!d?'MISSING':c.identityMismatch?'OBSERVED':currentDocument(d,now)?'VERIFIED':d.status==='OBSERVED'?'OBSERVED':'EXPIRED',validUntil:d?.validUntil??null,reviewedAt:d?.reviewedAt??null,originalName:d?.attachment.originalName??null,attachmentId:d?.attachment.attachmentId??null,choices:(local?.slots?.[type]?.attachments??[]).map(a=>({id:a.attachmentId,name:a.originalName}))};}),
  state:c.review?.state==='REJECTED'||c.review?.state==='MORE_INFORMATION'?c.review.state:prerequisite!=='IN_REVIEW'?prerequisite:approved?'APPROVED' as const:'IN_REVIEW' as const,prerequisite,approved,requiresFreshReview:!fresh&&!!c.review,productiveFormalization:'DISABLED' as const};
- });}
+ }
 export async function creditCommand(db:Firestore,id:string,v:number,input:unknown,actor:string){
  const raw=input as Record<string,unknown>;const keys:Record<string,string[]>={VERIFY_IDENTITY:['evidence'],LINK_PROFILE:['originBudgetId','originVersion','evidence'],REVIEW_DOCUMENT:['type','attachmentId','status','validUntil','note'],DECIDE:['state','resolution','notes']};
  if(typeof raw?.action!=='string'||!keys[raw.action])fail();const c=exact(input,['action','commandId','expectedRevision','expectedProfileRevision',...keys[raw.action]]);const cid=opaque(c.commandId),digest=hash({actor,input});

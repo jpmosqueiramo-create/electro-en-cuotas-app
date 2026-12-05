@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import {useCallback,useEffect,useState} from 'react';
 import {CheckCircle2, Circle, AlertCircle, ArrowRight, RefreshCw} from 'lucide-react';
-import {budgetWhatsappUrl} from '@/lib/budgetSharingV2';
+import {RequestClientDocuments} from './RequestClientDocuments';
 import {useAuth} from '@/components/AuthProvider';
 import type {ContractDraftV2} from '@/lib/contractV2';
 import {operationProgress,validProgressFact,type ProgressFacts,type ProgressState} from '@/lib/operationProgress';
@@ -69,14 +69,8 @@ export function OperationProgressGuide({budgetId,version,draft,pendingSubmission
   {errors&&<p role="alert" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-950">No se pudieron comprobar todos los estados. Los pasos sin verificar no se dan por completos. Actualizá la guía para reintentar.</p>}
   {facts.credit.status==='ready' && draft && <div className="flex flex-wrap items-center gap-2">
    {pendingSubmissions && <button type="button" className={button} disabled={unsaved} onClick={()=>onNavigate('submissions')}>Revisar y aplicar respuesta a los formularios</button>}
-   {(() => {
-    const names:Record<string,string>={DNI_FRONT:'frente del DNI',DNI_BACK:'dorso del DNI',ADDRESS_PROOF:'comprobante de domicilio'};
-    const missing=facts.credit.value?.documents.filter(d=>d.required && d.status!=='VERIFIED' && !d.choices?.some(file=>file.id!==d.attachmentId)).map(d=>names[d.type]).filter(Boolean) ?? [];
-    if(!missing.length)return null;
-    if (facts.credit.value?.identityMismatch || facts.credit.value?.identityReview?.requiresClarification) return null;
-    const message='Hola, para continuar con tu solicitud necesitamos que nos envíes la siguiente documentación: '+missing.join(', ')+'. Gracias.';
-    return <a className={button} target="_blank" rel="noreferrer" href={budgetWhatsappUrl(draft.personalData.whatsapp,message) ?? `https://wa.me/?text=${encodeURIComponent(message)}`}>Pedir documentación pendiente por WhatsApp</a>;
-   })()}
+   {facts.credit.value && !facts.credit.value.identityMismatch && !facts.credit.value.identityReview?.requiresClarification && facts.credit.value.documents.some(d=>d.required && d.status!=='VERIFIED' && (!d.choices?.length || d.choices.at(-1)?.id===d.attachmentId)) &&
+    <RequestClientDocuments key={budgetId+':'+version} id={budgetId} version={version} phone={draft.personalData.whatsapp}/>}
    {facts.credit.value?.approved && !facts.credit.value.requiresFreshReview && tracking?.providerState==='PENDIENTE_PEDIDO' && <button type="button" className={button} disabled={unsaved||sending||!!facts.fulfillment.value?.sentAt} onClick={sendToLogistics}>{facts.fulfillment.value?.sentAt?'Enviado a Logística':sending?'Enviando…':'Enviar pedido a Logística'}</button>}
    {facts.fulfillment.value?.sentAt && <Link className={button} href="/admin/logistica?estado=enviados">Ver pedidos enviados en Logística</Link>}
    {feedback && <p role="status">{feedback}</p>}
