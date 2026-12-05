@@ -6,7 +6,16 @@ import { isAdminEmail } from "@/lib/adminIdentity";
 import { useAuth } from "@/components/AuthProvider";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendEmailVerification } from "firebase/auth";
+import {
+  createUserWithEmailAndPassword,
+  getAuth,
+  getMultiFactorResolver,
+  sendEmailVerification,
+  signInWithEmailAndPassword,
+  TotpMultiFactorGenerator,
+  type MultiFactorError,
+  type MultiFactorResolver,
+} from "firebase/auth";
 import Link from "next/link";
 import { app } from "@/lib/firebase";
 
@@ -20,6 +29,39 @@ export default function LoginPage() {
   const [error, setError] = useState("");
   const [cargando, setCargando] = useState(false);
   const [dni, setDni] = useState("");
+  const [challenge, setChallenge] = useState<MultiFactorResolver | null>(null);
+  const [code, setCode] = useState("");
+
+  function cancelChallenge() {
+    setChallenge(null);
+    setCode("");
+    setError("");
+  }
+
+  async function verifyCode(event: React.FormEvent) {
+    event.preventDefault();
+    const factor = challenge?.hints.find(hint => hint.factorId === TotpMultiFactorGenerator.FACTOR_ID);
+    if (!challenge || !factor || !/^\d{6}$/.test(code) || cargando) return;
+
+    setCargando(true);
+    setError("");
+    try {
+      const assertion = TotpMultiFactorGenerator.assertionForSignIn(factor.uid, code);
+      await challenge.resolveSignIn(assertion);
+      cancelChallenge();
+    } catch (cause) {
+      const errorCode = (cause as { code?: string })?.code;
+      if (errorCode === "auth/invalid-multi-factor-session" || errorCode === "auth/multi-factor-session-expired") {
+        cancelChallenge();
+        setError("La verificación venció. Volvé a ingresar tu contraseña.");
+      } else {
+        setError("No pudimos verificar el código. Probá con el código vigente de Authenticator.");
+      }
+    } finally {
+      setCode("");
+      setCargando(false);
+    }
+  }
   
 
   useEffect(() => {
@@ -89,20 +131,27 @@ export default function LoginPage() {
         
         alert("¡Cuenta creada exitosamente! Por favor, debes revisar tu correo electrónico (incluyendo SPAM) y hacer clic en el enlace para validar tu cuenta antes de solicitar un crédito.");
       }
-    } catch (err: any) {
-      console.error(err);
-      if (err.code === "auth/invalid-credential" || err.code === "auth/user-not-found" || err.code === "auth/wrong-password") {
+    } catch (cause) {
+      const errorCode = (cause as { code?: string })?.code;
+      if (isLogin && errorCode === "auth/multi-factor-auth-required") {
+        const resolver = getMultiFactorResolver(auth, cause as MultiFactorError);
+        setPassword("");
+        if (resolver.hints.some(hint => hint.factorId === TotpMultiFactorGenerator.FACTOR_ID)) {
+          setChallenge(resolver);
+        } else {
+          setError("Esta cuenta requiere un segundo factor que este portal no admite.");
+        }
+      } else if (errorCode === "auth/invalid-credential" || errorCode === "auth/user-not-found" || errorCode === "auth/wrong-password") {
         setError("Las credenciales son incorrectas.");
-      } else if (err.code === "auth/email-already-in-use") {
+      } else if (errorCode === "auth/email-already-in-use") {
         setError("Este correo ya está registrado. Intenta iniciar sesión.");
-      } else if (err.code === "auth/weak-password") {
+      } else if (errorCode === "auth/weak-password") {
         setError("La contraseña debe tener al menos 6 caracteres.");
       } else {
-        setError("Error de sistema: " + err.message);
+        setError("No pudimos completar la autenticación. Intentá nuevamente.");
       }
     } finally {
-      // Cargando(false) se maneja a veces después del redirect, pero limpiar el catch es útil.
-      if (!user) setCargando(false);
+      setCargando(false);
     }
   };
 
@@ -116,16 +165,31 @@ export default function LoginPage() {
         
         <div className="text-center mb-8">
           <CuentaHogarLogo className="h-24 w-auto mx-auto mb-6 object-contain shadow-2xl rounded-2xl" />
-          <h1 className="text-3xl font-bold text-[#FFD21A] mb-2 font-heading">Portal de Clientes</h1>
-          <p className="text-[#9CA3AF] font-normal">{isLogin ? "Accede a tu cuenta" : "Únete y solicita tu crédito hoy"}</p>
+          <h1 className="text-3xl font-bold text-[#FFD21A] mb-2 font-heading">{challenge ? "Verificación en dos pasos" : "Portal de Clientes"}</h1>
+          <p className="text-[#9CA3AF] font-normal">{challenge ? "Ingresá el código de tu aplicación Authenticator." : isLogin ? "Accede a tu cuenta" : "Únete y solicita tu crédito hoy"}</p>
         </div>
 
         {error && (
-          <div className="bg-red-500/5 border border-red-500 text-red-500 p-3 rounded mb-6 text-sm text-center">
+          <div role="alert" className="bg-red-500/5 border border-red-500 text-red-500 p-3 rounded mb-6 text-sm text-center">
             {error}
           </div>
         )}
 
+        {challenge ? (
+          <form onSubmit={verifyCode} className="space-y-4">
+            <label htmlFor="authenticator-code" className="block font-bold">Código de 6 dígitos</label>
+            <input id="authenticator-code" inputMode="numeric" autoComplete="one-time-code"
+              required pattern="[0-9]{6}" maxLength={6} value={code}
+              onChange={event => setCode(event.target.value.replace(/\D/g, ""))}
+              className="w-full rounded-xl border border-[#222530] bg-[#111318] p-3.5" />
+            <button type="submit" disabled={cargando} className="w-full rounded-xl bg-[#123230] p-4 font-bold disabled:opacity-50">
+              {cargando ? "Verificando…" : "Verificar código"}
+            </button>
+            <button type="button" disabled={cargando} onClick={cancelChallenge} className="text-sm text-[#FFD21A]">
+              Volver al inicio de sesión
+            </button>
+          </form>
+        ) : <>
         <form onSubmit={handleSubmit} className="space-y-6">
           <div>
             <label className="block text-sm mb-1 text-white font-bold">Correo Electrónico</label>
@@ -187,6 +251,7 @@ export default function LoginPage() {
             {isLogin ? "Crear una cuenta gratis" : "Iniciar Sesión"}
           </button>
         </div>
+        </>}
       </div>
     </div>
   );

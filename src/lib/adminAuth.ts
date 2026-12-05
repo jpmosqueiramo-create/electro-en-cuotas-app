@@ -44,6 +44,17 @@ export async function verifyAdminAuth(req: Request): Promise<AdminAuthResult> {
       };
     }
 
+    const hasTotp = currentUser.multiFactor?.enrolledFactors.some(factor => factor.factorId === "totp");
+    if (hasTotp && decodedToken.firebase.sign_in_second_factor !== "totp") {
+      return {
+        authorized: false,
+        errorResponse: NextResponse.json(
+          { error: "Volvé a iniciar sesión con Authenticator." },
+          { status: 403 }
+        )
+      };
+    }
+
     return {
       authorized: true,
       email: userEmail,
