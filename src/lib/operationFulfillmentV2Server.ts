@@ -35,10 +35,30 @@ export async function readFulfillment(db:Firestore,id:string,v:number,before?:nu
   let deliveredAt:string|null=null;
   if(['DELIVERED','DELIVERED_EMULATOR'].includes(state.deliveryClosure)){const delivery=(await tx.get(ref.parent.doc('delivery'))).data();const occurred=delivery?.event?.occurredAt;if(delivery?.operationId===state.operationId&&delivery?.status===state.deliveryClosure&&typeof occurred==='string'&&Number.isFinite(Date.parse(occurred)))deliveredAt=occurred;}
   let query=ref.collection('events').orderBy('revision','desc').limit(30);if(before!==undefined)query=query.startAfter(before);
-  const events=await tx.get(query);
-  return {available:source.registered,identity:source.identity,state,deliveredAt,costDifference:costDifference(state),nextStep:fulfillmentNextStep(state),
+  const [events,handoff]=await Promise.all([tx.get(query),tx.get(ref.parent.doc('logisticsHandoff'))]);
+  return {sentAt:handoff.data()?.sentAt as string | undefined,available:source.registered,identity:source.identity,state,deliveredAt,costDifference:costDifference(state),nextStep:fulfillmentNextStep(state),
    events:events.docs.map(d=>d.data()),before:events.size===30?events.docs.at(-1)!.data().revision as number:null};
  });
+}
+export async function sendToLogistics(db:Firestore,id:string,v:number,actor:string) {
+  const {assertCreditPreparation, creditRefs} = await import('./creditReviewV2Server');
+  return db.runTransaction(async tx => {
+   const source = await fulfillmentOrigin(db, tx, id, v);
+   if (!source.registered) throw new FulfillmentError('Falta registrar la operación.');
+   const ref = fulfillmentRef(db, id, v);
+   const handoff = ref.parent.doc('logisticsHandoff');
+   const [prior, review, delivery, tracking] = await Promise.all([
+    tx.get(handoff), tx.get(creditRefs(db,id,v).review), tx.get(ref.parent.doc('delivery')), tx.get(ref)
+   ]);
+   if (prior.exists) return {sentAt: prior.get('sentAt')};
+   if (tracking.exists && storedFulfillment(tracking.data(),source.initial).providerState !== 'PENDIENTE_PEDIDO') throw new FulfillmentError('El pedido ya tiene seguimiento. Revisá su estado en Logística.');
+   if (!review.exists) throw new FulfillmentError('Registrá la aprobación de la solicitud.');
+   await assertCreditPreparation(db,tx,id,v).catch(()=>{throw new FulfillmentError('Revisá la identidad, la documentación y la aprobación vigente antes de enviar.');});
+   if (delivery.get('operationId') !== source.identity.operationId || delivery.get('documents.MANDATE.signature.clientSigned') !== true) throw new FulfillmentError('Registrá el mandato firmado en Firmas y entrega.');
+   const sentAt = new Date().toISOString();
+   tx.create(handoff,{operationId:source.identity.operationId,sentAt,sentBy:actor});
+   return {sentAt};
+  });
 }
 export async function fulfillmentCommand(db:Firestore,id:string,v:number,input:unknown,actor:string) {
  const c=parseFulfillmentCommand(input);opaque(c.commandId);

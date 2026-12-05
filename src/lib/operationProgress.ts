@@ -4,11 +4,11 @@ import {completeness, type ContractDraftV2} from './contractV2';
 import type {ContractSectionTarget} from '../components/admin/contracts/contractSectionNavigation';
 export type ProgressState='READY'|'PENDING'|'BLOCKED'|'UNKNOWN'|'OPTIONAL';
 export type ProgressRead<T>={status:'loading'|'error'|'ready';value?:T};
-export interface ProgressCredit {approved:boolean;state:string;requiresFreshReview:boolean;identityMismatch:boolean;profile:unknown;documents:{type:string;required:boolean;status:string}[];identityReview?:{requiresClarification:boolean}}
+export interface ProgressCredit {approved:boolean;state:string;requiresFreshReview:boolean;identityMismatch:boolean;profile:unknown;documents:{type:string;required:boolean;status:string;attachmentId?:string|null;choices?:{id:string}[]}[];identityReview?:{requiresClarification:boolean}}
 export interface ProgressProduction {revision:number;issued:unknown;frozen:unknown;revisionPreparation?:unknown;editorPrepared:boolean;editorPreparationError?:string;preparationComplete:boolean;preparationPending:{key:string;detail:string}[];administratorAuthorized:boolean;deploymentEnabled:boolean;counterReady:boolean;documentScheduleCompatible:boolean;issuancePackages:unknown[]}
 export interface ProgressDelivery {state:{status:string};missing:string[]}
 export interface ProgressFinancial {active:boolean;mutationEnabled:boolean;blockReason?:string;executionMode?:string}
-export interface ProgressFulfillment {state:{providerState:string;logisticsState:string;incidents:{resolvedAt?:string|null}[]}}
+export interface ProgressFulfillment {sentAt?:string;state:{providerState:string;logisticsState:string;incidents:{resolvedAt?:string|null}[]}}
 export interface ProgressFacts {credit:ProgressRead<ProgressCredit>;production:ProgressRead<ProgressProduction>;delivery:ProgressRead<ProgressDelivery>;financial:ProgressRead<ProgressFinancial>;fulfillment:ProgressRead<ProgressFulfillment>}
 export interface ProgressRow {key:string;title:string;state:ProgressState;detail:string[];target:ContractSectionTarget;action:string}
 const personalLabels:Record<string,string>={fullName:'Nombre y apellido',dni:'DNI',address:'Domicilio',locality:'Localidad',province:'Provincia / CABA',postalCode:'Código postal',email:'Email',whatsapp:'WhatsApp'};

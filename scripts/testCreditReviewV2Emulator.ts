@@ -12,6 +12,8 @@ import { publicFixture } from './helpers/catalogC4Fixtures';
 import { acceptBudgetV2 } from '../src/lib/budgetAcceptanceV2Server';
 import { contractCommand,contractRefs,publicContractData } from '../src/lib/contractV2Server';
 import { readCreditReview,creditCommand,creditRefs,listVerifiedProfiles,reusableDocumentSource } from '../src/lib/creditReviewV2Server';
+import {DATA_AUTHORIZATION_VERSION} from '../src/lib/clientFlowMessages';
+import {sendToLogistics,readFulfillment,fulfillmentRef} from '../src/lib/operationFulfillmentV2Server';
 import { requiredDocuments } from '../src/lib/creditReviewV2';
 import { uploadBudgetDocument,documentationBucketName,downloadBudgetDocument,deleteBudgetDocument } from '../src/lib/budgetDocumentationStorage';
 import * as documentRoute from '../src/app/api/admin/presupuestos-v2/[budgetId]/versions/[version]/credit-document/[type]/route';
@@ -23,7 +25,7 @@ export async function createCreditCase(id='credit-'+randomUUID(),dni='12345678')
  await acceptBudgetV2(db,{budgetId:id,version:1,acceptedOptionId:'option-1',preferredPlanCuotas:12,commandId:'accept'},'synthetic-admin');
  let d=(await contractCommand(db,id,1,{action:'OPEN_OR_CREATE',commandId:'open'},'synthetic-admin')).draft;
  const req=await contractCommand(db,id,1,{action:'CREATE_CLIENT_DATA_REQUEST',commandId:'request',expectedRevision:d.revision},'synthetic-admin');d=req.draft;
- const body={personalData:{...addressPayload.personalData,dni},employmentData:addressPayload.employmentData};
+ const body={dataAuthorization:{version:DATA_AUTHORIZATION_VERSION,accepted:true},personalData:{...addressPayload.personalData,dni},employmentData:addressPayload.employmentData};
  await publicContractData(db,req.requestId!,req.secret!,body);d=(await contractCommand(db,id,1,{action:'APPLY_CLIENT_SUBMISSION',submissionId:req.requestId,commandId:'apply',expectedRevision:d.revision},'synthetic-admin')).draft;
  return {id,b,r,d,source};
 }
@@ -61,6 +63,15 @@ export async function tests(){
  const results=await Promise.all([creditCommand(db,first.id,1,payload,'synthetic-admin'),creditCommand(db,first.id,1,payload,'synthetic-admin')]);assert.deepEqual(results[0],results[1]);const time=(await creditRefs(db,first.id,1).review.get()).updateTime!.toMillis();await creditCommand(db,first.id,1,payload,'synthetic-admin');assert.equal((await creditRefs(db,first.id,1).review.get()).updateTime!.toMillis(),time);
  await assert.rejects(()=>creditCommand(db,first.id,1,{...payload,notes:'otro'},'synthetic-admin'),/Conflicto/);
  assert.equal((await readCreditReview(db,first.id,1)).approved,true);
+ await assert.rejects(sendToLogistics(db,first.id,1,'synthetic-admin'),/mandato firmado/);
+ const tracking=await readFulfillment(db,first.id,1);
+ await fulfillmentRef(db,first.id,1).parent.doc('delivery').set({operationId:tracking.identity.operationId,documents:{MANDATE:{signature:{clientSigned:true}}}});
+ const sends=await Promise.all([1,2].map(()=>sendToLogistics(db,first.id,1,'synthetic-admin')));
+ assert.equal(sends[0].sentAt,sends[1].sentAt);
+ const queued=await readFulfillment(db,first.id,1);
+ assert.equal(queued.sentAt,sends[0].sentAt);
+ assert.equal(queued.state.providerState,'PENDIENTE_PEDIDO');
+
  let approvedDraft=(await contractCommand(db,first.id,1,{action:'SET_CONTRACT_PLAN',contractPlanCuotas:12,commandId:'allowed',expectedRevision:first.d.revision},'synthetic-admin')).draft;
  approvedDraft=(await contractCommand(db,first.id,1,{action:'SET_PAYMENT_DATES',firstInstallmentDueDate:'2027-01-31',preferredMonthlyDueDay:31,commandId:randomUUID(),expectedRevision:approvedDraft.revision},'synthetic-admin')).draft;
  assert.equal(approvedDraft.paymentScheduleDraft.length,12);assert.equal(approvedDraft.paymentScheduleDraft[1].dueDate,'2027-02-28');assert.equal(approvedDraft.paymentScheduleDraft.reduce((sum,row)=>sum+row.amount,0),approvedDraft.economicTerms!.contractTotal);

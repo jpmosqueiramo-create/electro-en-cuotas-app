@@ -46,9 +46,10 @@ export function logisticsTimeline(s: FulfillmentV2, acceptedAt: string, delivere
   ];
 }
 export interface LogisticsRow { key: string; budgetId: string; version: number; client: string; product: string; quantity: number | null; acceptedAt: string | null; view: FulfillmentViewV2 | null }
-export type LogisticsFilter = LogisticsStage | 'ALL' | 'ACTIVE' | 'SUPPLIER' | 'IN_HAND';
+export type LogisticsFilter = LogisticsStage | 'ALL' | 'ACTIVE' | 'SUPPLIER' | 'IN_HAND' | 'SENT';
 export function matchesLogistics(row: LogisticsRow, filter: LogisticsFilter) {
   const stage = logisticsStage(row.view?.state ?? null);
+  if (filter === 'SENT') return !!row.view?.sentAt && stage === 'WAITING';
   if (filter === 'ALL') return true;
   if (filter === 'ACTIVE') return !['DELIVERED', 'CANCELLED'].includes(stage);
   if (filter === 'SUPPLIER') return ['ORDERED', 'CONFIRMED', 'READY'].includes(stage);

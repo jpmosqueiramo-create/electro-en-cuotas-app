@@ -81,3 +81,7 @@ La auditoría de red C4 se actualiza al acceso mediado por servidor ya existente
 | ESLint | 0 errores; 24 warnings preexistentes, sin diagnósticos nuevos |
 
 No se ejecutaron migraciones ni escrituras productivas. El script local `scripts/testBudgetV2HttpIdempotency.ts` no forma parte de esta implementación.
+
+## Derivación a Logística
+
+La acción «Enviar pedido a Logística» registra un único documento hermano del seguimiento llamado `logisticsHandoff`, por presupuesto y versión. Guarda `operationId` y `sentBy` como identificadores de texto y `sentAt` como fecha ISO UTC. La guía y el filtro «Enviados por administración · por encargar» consultan ese registro. Las operaciones históricas siguen visibles en el listado general y no requieren migración. La derivación comprueba la aprobación vigente y la firma verificada del mandato dentro de la transacción. El encargo al proveedor se registra después en el seguimiento.
