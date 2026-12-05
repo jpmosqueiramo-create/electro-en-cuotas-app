@@ -1,4 +1,5 @@
 import './helpers/requireSafeEmulatorEnvironment';
+import {argentinaBusinessDate} from '../src/lib/productionV2/businessDate';
 import assert from 'node:assert/strict';
 import {admin} from '../src/lib/firebaseAdmin';
 import {CatalogBrowser} from './helpers/catalogBrowser';
@@ -23,12 +24,12 @@ export async function testHistoricalSalesBrowser(){
   await browser.overflow('historical correction mobile');for(const root of ['presupuestos_v2','ledger_movimientos','ledger_comisiones_movimientos'])assert.equal((await db.collection(root).get()).size,0,root);assert.deepEqual(browser.externalFirebase,[]);assert.equal(browser.storageWrites,0);
   await db.collection('vendedores').doc('vendor-usd').set({activo:true,nombre:'Afiliado de prueba',email:'demo@example.test'});
   await browser.change('[name=editLocality]','San Martín');
-  await browser.change('[name=editPromisedOn]','2030-03-12');
+  await browser.change('[name=editPromisedOn]',argentinaBusinessDate());
   await browser.change('[name=editFollowUpComment]','Confirmar por teléfono');
   await browser.clickText('Guardar seguimiento');
   await browser.until("document.querySelector('dialog[open]')?.innerText.includes('Seguimiento guardado.')",'seguimiento guardado');
   const followUp=await historicalSaleDetail(db,sale.id,null);
-  assert.equal(followUp?.promisedOn,'2030-03-12');assert.equal(followUp?.followUpComment,'Confirmar por teléfono');
+  assert.equal(followUp?.promisedOn,argentinaBusinessDate());assert.equal(followUp?.followUpComment,'Confirmar por teléfono');
   await browser.clickText('Cerrar detalle');
   await browser.until("document.querySelectorAll('[data-historical-sale]').length===0",'localidad actualizada sale del filtro');
   await browser.change('[name=localityFilter]','');
@@ -59,6 +60,14 @@ export async function testHistoricalSalesBrowser(){
   assert.deepEqual(updated?.paidByInstallment.slice(0,2),[10000,10000]);
   await browser.clickText('Cerrar detalle');
   await browser.change('[aria-label="Buscar venta anterior"]','');
+  await choose('Ordenar ventas por','promise');
+  await browser.until("document.querySelector('[data-historical-sale]')?.innerText.includes('María Pérez')",'promesa de hoy primero');
+  await choose('Promesa de pago','today');
+  await browser.until("document.querySelectorAll('[data-historical-sale]').length===1 && document.querySelector('[data-historical-sale]').innerText.includes('María Pérez')",'solo promesas de hoy');
+  await choose('Promesa de pago','date');
+  await browser.change('[name=promiseDate]','2020-01-01');
+  await browser.until("document.querySelectorAll('[data-historical-sale]').length===0",'fecha sin promesas');
+  await choose('Promesa de pago','all');
   await choose('Ordenar ventas por','recordedAt');
   await browser.until("document.querySelector('[data-historical-sale]')?.innerText.includes('Cliente USD') && document.querySelector('[data-historical-sale]')?.innerText.includes('Recibido en pesos')",'último cobro registrado');
   await choose('Ordenar ventas por','paidOn');
