@@ -4,8 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {admin} from '../src/lib/firebaseAdmin';
 import {fixture,addressPayload} from './testContractV2';
 import {acceptBudgetV2} from '../src/lib/budgetAcceptanceV2Server';
-import {contractRefs,publicContractData} from '../src/lib/contractV2Server';
-import {DATA_AUTHORIZATION_VERSION} from '../src/lib/clientFlowMessages';
+import {contractRefs} from '../src/lib/contractV2Server';
 import {reviewCommand,addDocuments} from './testCreditReviewV2Emulator';
 import {catalogEconomicsTestRuntime} from '../src/lib/productionV2/catalogEconomicsTestPackage';
 import {saveLoopTariffs} from '../src/lib/loopServiceTariffsServer';
@@ -44,8 +43,18 @@ async function main(){
   await browser.clickText('Preparar borrador contractual');await waitNext('Datos personales');await browser.until("document.querySelector('[data-testid=contract-request]')?.disabled===false",'created draft');
   await browser.clickText('Solicitar datos personales y laborales');await browser.until("!!document.querySelector('[data-testid=client-open-link]')",'private link');
   const url=new URL(await browser.evaluate<string>("document.querySelector('[data-testid=client-open-link]').href"));
-  await publicContractData(db,url.pathname.split('/').pop()!,url.hash.slice(1),{personalData:addressPayload.personalData,employmentData:{...addressPayload.employmentData,cuil:'20123456786'},dataAuthorization:{version:DATA_AUTHORIZATION_VERSION,accepted:true}});
-  await browser.clickText('Actualizar datos recibidos');await waitNext('El cliente ya envió datos');await primary();assert.equal(await browser.evaluate("document.querySelector('[data-testid=client-data-review]').open"),true);
+  await browser.navigate(url.pathname+url.hash);
+  await browser.until("!!document.querySelector('input[name=fullName]')",'formulario del cliente');
+  for(const [key,value] of Object.entries(addressPayload.personalData)){
+   if(key==='province')await select('select[name=province]',value);else await browser.change('input[name='+key+']',value);
+  }
+  await browser.change('input[name=cuil]','20123456786');
+  await browser.click('[aria-label="Autorizo el tratamiento de mis datos"]');
+  assert.equal(await browser.evaluate("document.querySelector('button[type=submit]').disabled"),true);
+  await browser.click('[aria-label="Autorizo la compra del producto"]');
+  await browser.click('button[type=submit]');
+  await browser.until("document.querySelector('[data-testid=client-data-success]')?.textContent.includes('MC-')",'constancia del mandato');
+  await browser.navigate(`/admin/operaciones/${id}/1`);await waitNext('El cliente ya envió datos');await primary();assert.equal(await browser.evaluate("document.querySelector('[data-testid=client-data-review]').open"),true);
   const apply=browser.clickText('Aplicar datos recibidos');await browser.delay(200);await browser.command('Page.handleJavaScriptDialog',{accept:true});await apply;await waitNext('Documentación e identidad');
   await row('personal');await browser.change('[data-testid=contract-personal] input[name=address]','Cambio local sin guardar');await waitNext('guardá los cambios');await primary();assert.equal(await browser.evaluate("document.querySelector('[data-testid=contract-personal]').open"),true);assert.notEqual((await r.draft.get()).data()!.personalData.address,'Cambio local sin guardar');
   await browser.navigate(`/admin/operaciones/${id}/1`);await waitNext('Documentación e identidad');await primary();await browser.until("document.querySelector('[data-testid=operation-step-documents]').getAttribute('aria-current')==='step'",'documentation target');
@@ -53,6 +62,12 @@ async function main(){
   await browser.clickText('Actualizar guía');await waitNext('Aprobación de la solicitud');await primary();assert.equal(await browser.evaluate("document.querySelector('[data-testid=credit-advanced]').open"),true);
   await reviewCommand(id,'DECIDE',{state:'IN_REVIEW',resolution:'Revisión sintética',notes:'Sólo Emulator'});await reviewCommand(id,'DECIDE',{state:'APPROVED',resolution:'Aprobación sintética',notes:'Sólo Emulator'});
   await browser.clickText('Actualizar guía');await waitNext('Confeccionar contrato');
+  const {sendToLogistics,fulfillmentRef}=await import('../src/lib/operationFulfillmentV2Server');
+  const sends=await Promise.all([1,2].map(()=>sendToLogistics(db,id,1,actor)));
+  assert.equal(sends[0].sentAt,sends[1].sentAt);
+  const handoff=await fulfillmentRef(db,id,1).parent.doc('logisticsHandoff').get();
+  const record=(await r.draft.collection('submissions').doc(handoff.get('submissionId')).get()).get('purchaseMandate');
+  assert.equal(record.number,handoff.get('mandateNumber'));assert.equal(record.product,'Horno Atma');assert.match(record.userAgent,/Chrome/);
   for(const width of [1280,390,320]){await browser.command('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<768});await browser.evaluate(`${guide}.scrollIntoView({block:'start'})`);await browser.overflow('progress '+width);await browser.screenshot('operation-guide-'+width+'.png');}
   await primary();await browser.until("!!document.querySelector('[data-testid=contract-unified-editor]')",'contract editor');
   await browser.change('[aria-label=Cantidad]','1');await select('[aria-label=Condición]','NEW');await browser.change('[aria-label="Primera cuota"]','2026-12-05');await browser.change('[aria-label="Día habitual"]','5');await browser.change('[aria-label="Lugar de emisión"]','Localidad sintética');
@@ -71,11 +86,6 @@ async function main(){
   await waitNext('guardá los cambios');await browser.clickText('Guardar datos del contrato');await waitNext('Conformidad del cliente');await primary();
   await browser.clickText('Preparar propuesta y mensaje');await browser.until("!!document.querySelector('[aria-label=\"Mensaje de aceptación para el cliente\"]')",'propuesta guardada');
   await browser.change('[aria-label="Referencia de la evidencia de conformidad"]','Respuesta sintética ACEPTO, exclusiva de Emulator');await browser.clickText('Registrar conformidad recibida');await waitNext('Emitir contrato');await primary();
-  const {sendToLogistics,fulfillmentRef}=await import('../src/lib/operationFulfillmentV2Server');
-  const sends=await Promise.all([1,2].map(()=>sendToLogistics(db,id,1,actor)));
-  assert.equal(sends[0].sentAt,sends[1].sentAt);
-  const mandate=(await fulfillmentRef(db,id,1).parent.doc('logisticsHandoff').get()).get('digitalMandate');
-  assert.equal(mandate.recordedBy,actor);assert.match(mandate.reference,/^CH-PROP-/);assert.equal(mandate.evidence,'Respuesta sintética ACEPTO, exclusiva de Emulator');
   await browser.until("document.querySelector('[data-testid=emit-contract-pair]')?.disabled===false",'explicit issue allowed');await browser.click('[data-testid=emit-contract-pair]');await waitNext('Dejar vigente el plan de cuotas');await primary();
   await browser.until("document.querySelector('[data-testid=first-installment-payment] button')?.disabled===false",'first payment enabled');await browser.change('[aria-label="Referencia primera cuota"]','PAGO SINTÉTICO SOLO EMULATOR');
   const payment=browser.clickText('Confirmar primera cuota recibida');await browser.delay(200);await browser.command('Page.handleJavaScriptDialog',{accept:true});await payment;await waitNext('Plan de cuotas vigente');

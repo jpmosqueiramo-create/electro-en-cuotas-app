@@ -24,7 +24,7 @@ export async function financialFixture(){
  // New acceptances require the same reviewed intake and manual credit decision
  // as the real workspace; do not bypass the new prerequisite in financial tests.
  const intake=await contractCommand(db,f.id,1,{action:'CREATE_CLIENT_DATA_REQUEST',commandId:randomUUID(),expectedRevision:d.revision},actor);
- await publicContractData(db,intake.requestId!,intake.secret!,{personalData:addressPayload.personalData,employmentData:addressPayload.employmentData,dataAuthorization:{version:DATA_AUTHORIZATION_VERSION,accepted:true}});
+ await publicContractData(db,intake.requestId!,intake.secret!,{personalData:addressPayload.personalData,employmentData:addressPayload.employmentData,purchaseMandate:{version:'MANDATO_COMPRA_INICIAL_V1',optionId:'option-1',accepted:true},dataAuthorization:{version:DATA_AUTHORIZATION_VERSION,accepted:true}});
  d=(await contractCommand(db,f.id,1,{action:'APPLY_CLIENT_SUBMISSION',submissionId:intake.requestId,commandId:randomUUID(),expectedRevision:intake.draft.revision},actor)).draft;
  await reviewCommand(f.id,'VERIFY_IDENTITY',{evidence:'Identidad documental sintética verificada'});
  await addDocuments(f.id);

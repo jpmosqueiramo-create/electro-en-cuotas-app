@@ -11,7 +11,7 @@ async function handle(req:NextRequest,ctx:Ctx){
     const origin=req.headers.get('origin');if(!isPublicSolicitudOriginAllowed(origin))throw new Error();
     if(req.method==='POST'&&!origin)throw new Error();
     const token=req.headers.get('x-client-data-token')??'';
-    const result=await publicContractData(admin.firestore(),(await ctx.params).requestId,token,req.method==='POST'?await contractJson(req):undefined);
+    const result=await publicContractData(admin.firestore(),(await ctx.params).requestId,token,req.method==='POST'?await contractJson(req):undefined,req.headers.get('user-agent')??'');
     return NextResponse.json(result,{headers:contractHeaders});
   }catch{return NextResponse.json({error:unavailable},{status:400,headers:contractHeaders});}
 }

@@ -25,7 +25,7 @@ export async function createCreditCase(id='credit-'+randomUUID(),dni='12345678')
  await acceptBudgetV2(db,{budgetId:id,version:1,acceptedOptionId:'option-1',preferredPlanCuotas:12,commandId:'accept'},'synthetic-admin');
  let d=(await contractCommand(db,id,1,{action:'OPEN_OR_CREATE',commandId:'open'},'synthetic-admin')).draft;
  const req=await contractCommand(db,id,1,{action:'CREATE_CLIENT_DATA_REQUEST',commandId:'request',expectedRevision:d.revision},'synthetic-admin');d=req.draft;
- const body={dataAuthorization:{version:DATA_AUTHORIZATION_VERSION,accepted:true},personalData:{...addressPayload.personalData,dni},employmentData:addressPayload.employmentData};
+ const body={purchaseMandate:{version:'MANDATO_COMPRA_INICIAL_V1',optionId:'option-1',accepted:true},dataAuthorization:{version:DATA_AUTHORIZATION_VERSION,accepted:true},personalData:{...addressPayload.personalData,dni},employmentData:addressPayload.employmentData};
  await publicContractData(db,req.requestId!,req.secret!,body);d=(await contractCommand(db,id,1,{action:'APPLY_CLIENT_SUBMISSION',submissionId:req.requestId,commandId:'apply',expectedRevision:d.revision},'synthetic-admin')).draft;
  return {id,b,r,d,source};
 }
@@ -63,8 +63,8 @@ export async function tests(){
  const results=await Promise.all([creditCommand(db,first.id,1,payload,'synthetic-admin'),creditCommand(db,first.id,1,payload,'synthetic-admin')]);assert.deepEqual(results[0],results[1]);const time=(await creditRefs(db,first.id,1).review.get()).updateTime!.toMillis();await creditCommand(db,first.id,1,payload,'synthetic-admin');assert.equal((await creditRefs(db,first.id,1).review.get()).updateTime!.toMillis(),time);
  await assert.rejects(()=>creditCommand(db,first.id,1,{...payload,notes:'otro'},'synthetic-admin'),/Conflicto/);
  assert.equal((await readCreditReview(db,first.id,1)).approved,true);
- await assert.rejects(sendToLogistics(db,first.id,1,'synthetic-admin'),/respuesta digital/);
- assert.equal((await fulfillmentRef(db,first.id,1).parent.doc('logisticsHandoff').get()).exists,false);
+ await sendToLogistics(db,first.id,1,'synthetic-admin');
+ assert.equal((await fulfillmentRef(db,first.id,1).parent.doc('logisticsHandoff').get()).get('mandateNumber'),'MC-'+first.d.lastClientSubmissionId);
 
  let approvedDraft=(await contractCommand(db,first.id,1,{action:'SET_CONTRACT_PLAN',contractPlanCuotas:12,commandId:'allowed',expectedRevision:first.d.revision},'synthetic-admin')).draft;
  approvedDraft=(await contractCommand(db,first.id,1,{action:'SET_PAYMENT_DATES',firstInstallmentDueDate:'2027-01-31',preferredMonthlyDueDay:31,commandId:randomUUID(),expectedRevision:approvedDraft.revision},'synthetic-admin')).draft;
