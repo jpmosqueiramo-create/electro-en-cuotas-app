@@ -95,3 +95,15 @@ export function historicalCollectionAge(sale:Pick<HistoricalSale,'saleDate'|'las
  const anniversary=new Date(Date.UTC(year,month,Math.min(day,lastDay))).toISOString().slice(0,10);
  return {since,lastPaymentDate,overdue:balanceCents>0&&asOf>anniversary};
 }
+
+type PromiseRow = Pick<HistoricalSale,'id'|'promisedOn'> & {summary:{balanceCents:number}};
+
+export function compareHistoricalPromises(a:PromiseRow,b:PromiseRow,today:string){
+ function priority(row:PromiseRow){
+  if(!row.promisedOn || row.summary.balanceCents===0)return 3;
+  if(row.promisedOn===today)return 0;
+  return row.promisedOn<today?1:2;
+ }
+ const group=priority(a)-priority(b);
+ return group || (priority(a)<3?(a.promisedOn??'').localeCompare(b.promisedOn??''):0) || a.id.localeCompare(b.id);
+}
