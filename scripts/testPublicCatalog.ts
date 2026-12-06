@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { parsePublicCatalogReference, isPublicReferenceId, publicCatalogSelection, selectPublishedPlan } from "../src/lib/publicCatalogContract";
-import {preparePublicEightInstallmentDisclosure} from "../src/lib/catalogPublicInstallmentDisclosure";
+import {preparePublicEightInstallmentDisclosure,preparePublicOfferRenewal} from "../src/lib/catalogPublicInstallmentDisclosure";
 import {todayArgentina} from "../src/lib/catalogOfferProjection";
 import {KANJI_TARIFF} from "../src/lib/productTariff";
 import { publicFixture, publicSensitivePaths, forbiddenPublicKeys } from "./helpers/catalogC4Fixtures";
@@ -39,6 +39,22 @@ async function run() {
   assert.deepEqual(parsePublicCatalogReference(dto.referenciaId,parsed,true),parsed);
   assert.deepEqual(parsePublicCatalogReference(dto.referenciaId,{...mixed,estimatedPlanCounts:undefined},true)?.planesPublicados,[{cuotas:8,cuotaEstimada:3890}]);
   assert.deepEqual(parsePublicCatalogReference(dto.referenciaId,{...mixed,offer:{...patch.offer,from:"2000-01-01",until:"2000-01-01"}},true)?.planesPublicados,published);
+  const offer = patch.offer;
+  const current = {...offer,from:"2026-12-06",until:"2026-12-07"};
+  const successor = {...offer,from:"2026-12-08",until:"2026-12-31",cash:2_800_000,
+    plans:offer.plans.map(plan => ({...plan,payment:399_000,total:3_192_000}))};
+  const scheduled = {...mixed,offer:current,...preparePublicOfferRenewal(current,successor)};
+  const before = parsePublicCatalogReference(dto.referenciaId,scheduled,true,"2026-12-07");
+  const after = parsePublicCatalogReference(dto.referenciaId,scheduled,true,"2026-12-08");
+  assert.equal(before?.offer?.plans[0]?.cftea.toFixed(2),"55.38");
+  assert.equal(after?.offer?.cash,2_800_000);
+  assert.equal(after?.offer?.plans[0]?.payment,399_000);
+  assert.notEqual(after?.offer?.plans[0]?.cftea,before?.offer?.plans[0]?.cftea);
+  assert.equal(Object.hasOwn(after!,"nextOffer"),false);
+  assert.deepEqual(parsePublicCatalogReference(dto.referenciaId,scheduled,false,"2026-12-08")?.planesPublicados,
+    [{cuotas:8,cuotaEstimada:3990},...published]);
+  assert.deepEqual(parsePublicCatalogReference(dto.referenciaId,scheduled,true,"2027-01-01")?.planesPublicados,published);
+  assert.throws(() => preparePublicOfferRenewal(current,{...successor,from:"2026-12-07"}),/día siguiente/);
   const consultation={...dto,planesPublicados:[]};
   const original=globalThis.fetch;
   try {

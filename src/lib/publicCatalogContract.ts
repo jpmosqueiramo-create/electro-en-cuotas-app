@@ -1,4 +1,4 @@
-import {readOffer,type PublicOfferReference} from './catalogOfferProjection';
+import {readOffer,readScheduledOffer,todayArgentina,type PublicOfferReference} from './catalogOfferProjection';
 import type { CatalogReferencePublic } from "./catalogReference";
 
 export function isPublicReferenceId(id: unknown): id is string {
@@ -8,7 +8,7 @@ export function isPublicReferenceId(id: unknown): id is string {
 }
 
 /** Nueva allowlist en cada frontera: no transporta campos privados. */
-export function parsePublicCatalogReference(id: string, input: unknown, allowConsultation=false): PublicOfferReference | null {
+export function parsePublicCatalogReference(id: string, input: unknown, allowConsultation=false, today=todayArgentina()): PublicOfferReference | null {
   if (!isPublicReferenceId(id) || !input || typeof input !== "object" || Array.isArray(input)) return null;
   const raw = input as Record<string, unknown>;
   if (raw.referenciaId !== id || raw.publicado !== true || raw.schemaVersion !== 1 ||
@@ -26,20 +26,24 @@ export function parsePublicCatalogReference(id: string, input: unknown, allowCon
     seen.add(plan.cuotas);
     planesPublicados.push({ cuotas: plan.cuotas, cuotaEstimada: plan.cuotaEstimada });
   }
-  const offer=allowConsultation?readOffer(raw.offer):undefined;
+  const hasRenewal = raw.nextOffer !== undefined;
+  const activeOffer = hasRenewal
+    ? readScheduledOffer(raw.offer,raw.nextOffer,today)
+    : allowConsultation ? readOffer(raw.offer,today) : undefined;
+  const offer = allowConsultation ? activeOffer : undefined;
   // Existing publications retain their already-disclosed estimates during the partial rollout.
   // An expired or invalid reviewed offer must never fall back to estimated installments.
   const mode = process.env.NEXT_PUBLIC_CATALOG_RELEASE_MODE;
   const legacy = raw.offer === undefined && (mode === 'preserve-published' ||
     (!mode && process.env.NODE_ENV === 'production'));
   const estimatedCounts = raw.estimatedPlanCounts;
-  const estimates = allowConsultation && Array.isArray(estimatedCounts)
+  const estimates = (allowConsultation || hasRenewal) && Array.isArray(estimatedCounts)
     ? planesPublicados.filter(plan => estimatedCounts.includes(plan.cuotas))
     : [];
-  const reviewedPlans = (offer?.plans ?? []).map(plan => ({
+  const reviewedPlans = (activeOffer?.plans ?? []).map(plan => ({
     cuotas: plan.count, cuotaEstimada: plan.payment / 100,
   }));
-  const publishedPlans = !allowConsultation || legacy ? planesPublicados : [
+  const publishedPlans = (!allowConsultation && !hasRenewal) || legacy ? planesPublicados : [
     ...reviewedPlans,
     ...estimates.filter(plan => !reviewedPlans.some(reviewed => reviewed.cuotas === plan.cuotas)),
   ];

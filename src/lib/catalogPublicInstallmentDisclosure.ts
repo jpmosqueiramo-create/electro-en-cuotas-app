@@ -31,7 +31,7 @@ export function preparePublicEightInstallmentDisclosure(input: {
     cftea: annualRate * 100, calendar: 'ENTREGA_30D', days };
   const plans = [...(existingOffer?.plans ?? []).filter(row => row.count !== 8), eight]
     .sort((a, b) => a.count - b.count);
-  const offer = readOffer({ ...terms, cash, cashEnabled: false, ...existingOffer, plans });
+  const offer = readOffer({ cash, cashEnabled: false, ...existingOffer, ...terms, plans }, terms.from, true);
   if (offer?.plans.length !== plans.length) throw Error('La oferta pública quedó incompleta o fuera de vigencia.');
 
   const estimated = publishedPlans.filter(row => !plans.some(published => published.count === row.cuotas));
@@ -41,4 +41,17 @@ export function preparePublicEightInstallmentDisclosure(input: {
       .sort((a, b) => a.cuotas - b.cuotas),
     ...(estimated.length ? { estimatedPlanCounts: estimated.map(row => row.cuotas) } : {}),
   };
+}
+
+
+/** The next window is explicitly scheduled from the confirmed commercial terms. */
+export function preparePublicOfferRenewal(current: OfferDetails, renewal: OfferDetails) {
+  const nextOffer = readOffer(renewal, renewal.from, true);
+  const first = readOffer(current, current.from, true);
+  if (!first || !nextOffer || nextOffer.plans.length !== renewal.plans.length) {
+    throw Error('Revisá los importes y la vigencia de las ofertas.');
+  }
+  const nextDay = new Date(Date.parse(first.until) + 86_400_000).toISOString().slice(0, 10);
+  if (nextOffer.from !== nextDay) throw Error('La renovación debe comenzar al día siguiente.');
+  return { nextOffer };
 }

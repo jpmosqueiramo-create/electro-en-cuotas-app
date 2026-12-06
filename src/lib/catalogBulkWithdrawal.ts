@@ -46,6 +46,36 @@ function planWithdrawal(ids: string[], term: number, snapshots: DocumentSnapshot
       blocked.push({ id, name, reason: "Publicación inválida. Revisá la referencia." });
       continue;
     }
+    if (raw.nextOffer !== undefined) {
+      const first = typeof raw.offer?.from === "string" ? readOffer(raw.offer, raw.offer.from, true) : undefined;
+      const next = typeof raw.nextOffer?.from === "string" ? readOffer(raw.nextOffer, raw.nextOffer.from, true) : undefined;
+      if (!first || !next) {
+        blocked.push({ id, name, reason: "Los datos de la oferta requieren revisión." });
+        continue;
+      }
+      const estimates = Array.isArray(raw.estimatedPlanCounts) ? raw.estimatedPlanCounts : [];
+      if (![...first.plans, ...next.plans].some(plan => plan.count === term) && !estimates.includes(term)) continue;
+      if (!original || original.planesActivos?.[term] === true) {
+        blocked.push({ id, name, reason: original ? "El plazo sigue habilitado en la ficha." : "No se encontró la ficha privada." });
+        continue;
+      }
+      const firstPlans = first.plans.filter(plan => plan.count !== term);
+      const nextPlans = next.plans.filter(plan => plan.count !== term);
+      const isEnabled = (plan: {count:number}) => original.planesActivos?.[plan.count] === true;
+      if (!firstPlans.some(isEnabled) || !nextPlans.some(isEnabled)) {
+        blocked.push({ id, name, reason: "Debe quedar al menos un plazo habilitado por vigencia." });
+        continue;
+      }
+      const kept = current.planesPublicados.filter(plan => plan.cuotas !== term);
+      rows.push({ id, name, remaining: kept.map(plan => plan.cuotas) });
+      writes.push({ ref: published.ref, patch: {
+        planesPublicados: raw.planesPublicados.filter((plan: {cuotas:number}) => plan.cuotas !== term),
+        estimatedPlanCounts: estimates.filter(count => count !== term),
+        "offer.plans": firstPlans,
+        "nextOffer.plans": nextPlans,
+      } });
+      continue;
+    }
     if (!current.planesPublicados.some(plan => plan.cuotas === term)) continue;
     if (!original || original.planesActivos?.[term] === true) {
       blocked.push({ id, name, reason: original ? "El plazo sigue habilitado en la ficha." : "No se encontró la ficha privada." });
