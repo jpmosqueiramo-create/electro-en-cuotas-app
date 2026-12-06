@@ -30,5 +30,5 @@ function ProposalReview({link}:{link:string}){
  <blockquote>{review.phrase}</blockquote><button type="button" onClick={()=>navigator.clipboard.writeText(review.phrase).catch(()=>setError('Seleccioná y copiá el texto de aceptación.'))}>Copiar texto de aceptación</button>
  <label className="block">Pegá o escribí tu aceptación<textarea className="block w-full border p-2" value={text} onChange={e=>setText(e.target.value)}/></label>
  {!review.sent&&<p>Administración todavía debe confirmar el envío. Volvé a abrir el enlace después de la confirmación.</p>}
- <button className="rounded border p-3 disabled:opacity-50" disabled={busy||!review.sent||text!==review.phrase} onClick={accept}>Enviar mi aceptación</button></>)}</main>;
+ <button className="notice-primary" disabled={busy||!review.sent||text!==review.phrase} onClick={accept}>Enviar mi aceptación</button></>)}</main>;
 }

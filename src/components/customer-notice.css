@@ -1,0 +1,54 @@
+.customer-notice {
+  font-family: var(--public-font);
+  min-height: 100dvh;
+}
+.customer-notice-header {
+  background: var(--public-black);
+  color: white;
+  border-bottom: 4px solid var(--public-yellow);
+}
+.customer-notice-brand {
+  max-width: 56rem;
+  margin: auto;
+  padding: .75rem clamp(1rem, 4vw, 2rem);
+  display: flex;
+  align-items: center;
+  gap: .9rem;
+  font-size: 1.35rem;
+  font-weight: 700;
+}
+.customer-notice-content {
+  padding: clamp(1rem, 4vw, 3rem) 1rem;
+}
+.customer-notice-content > :is(main,section) {
+  margin-inline: auto;
+  border: 1px solid var(--public-line);
+  background: white;
+  border-radius: 1rem;
+  padding: clamp(1rem, 4vw, 2rem);
+  overflow-wrap: anywhere;
+}
+.customer-notice-content button {
+  min-height: 44px;
+  border-radius: .65rem;
+  padding: .65rem 1rem;
+  border: 1px solid var(--public-control-border);
+  background: white;
+  color: var(--public-ink);
+  font-weight: 600;
+}
+.customer-notice-content :is(button.btn-primary, button[type=submit], button.notice-primary) {
+  background: var(--public-yellow);
+  color: var(--public-black);
+  border-color: var(--public-yellow);
+}
+.customer-notice-content button:disabled { opacity: .55; }
+.customer-notice-content :focus-visible { outline: 3px solid var(--public-black); outline-offset: 3px; }
+.customer-notice-content [role=alert]:not(:empty) {
+  background: #fff4ef;
+  border-inline-start: 4px solid #a63822;
+  padding: .85rem 1rem;
+}
+@media(max-width: 36rem) {
+  .customer-notice-actions button { width: 100%; }
+}
