@@ -6,14 +6,14 @@ import {CatalogOffer} from '../../CatalogOffer';
 import type {OfferDetails} from '@/lib/catalogOfferProjection';
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Plus, Pencil, Eye, Package, ArrowUpRight } from "lucide-react";
-import { addDoc, collection, deleteDoc, doc, getDoc, runTransaction, serverTimestamp } from "firebase/firestore";
+import { addDoc, collection, deleteDoc, doc, getDoc, serverTimestamp } from "firebase/firestore";
 import { useAuth } from "@/components/AuthProvider";
 import { PageHeader } from "@/components/PageHeader";
 import { db } from "@/lib/firebase";
 import { referenceConfiguratorReducer } from "@/lib/referenceConfigurator";
 import { ReferenceConfigurator, Field, Section } from "../references/ReferenceConfigurator";
 import { buildCatalogReferencePrivatePatch, catalogPublicationLabel, createCatalogReferenceDraft, type CatalogPublicationPreview as BasePublicationPreview, type CatalogReferenceDraft } from "@/lib/catalogReferenceEditor";
-import { catalogCostChanged, formatCatalogPriceDate } from "@/lib/catalogPriceDate";
+import { formatCatalogPriceDate } from "@/lib/catalogPriceDate";
 import { uploadCatalogReferenceImage } from "@/lib/catalogReferenceImages";
 import { CatalogReferencePreview, money } from "./CatalogReferencePreview";
 import { CatalogDialog, ConfirmDialog } from "./CatalogDialog";
@@ -131,7 +131,7 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
       if (data.error === "OFFER_RENEWAL_CHANGED") throw new Error("La oferta cambió. Cerrá y volvé a abrir la vista previa.");
       if (data.error === "INVALID_OFFER_RENEWAL") throw new Error("Ingresá una fecha de finalización igual o posterior al inicio.");
       if (data.error === "OFFER_RENEWAL_TERMS_INVALID") throw new Error("El calendario y los importes no son compatibles con esta vigencia.");
-      if (action === "aprobacion-privada" && response.status === 400 && typeof data.error === "string") throw new Error(data.error);
+      if ((action === "aprobacion-privada" || action === "guardar") && response.status === 400 && typeof data.error === "string") throw new Error(data.error);
       if (data.error === "OFFER_PUBLICATION_REVIEW_REQUIRED" || data.error === "FINANCED_PUBLICATION_DISCLOSURES_INCOMPLETE") throw new Error("La oferta requiere revisión antes de publicarse.");
       if (data.error === "REFERENCE_CHANGED_SINCE_PREVIEW") throw new Error("La referencia cambió desde la vista previa. Revisá nuevamente antes de publicar.");
       throw new Error(response.status === 401 || response.status === 403 ? "No tenés autorización para esta acción." : "No pudimos completar la acción. Reintentá la consulta.");
@@ -175,17 +175,9 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
       const nextDraft = { ...draft, imagenUrls: [...urls, ...uploaded] };
       const patch = buildCatalogReferencePrivatePatch(nextDraft, editing.original ?? {});
       let id = editing.id;
+      let published = false;
       if (id) {
-        const reference = doc(db, "productos", id);
-        await runTransaction(db, async transaction => {
-          const current = (await transaction.get(reference)).data();
-          if (!current) throw new Error("La referencia ya no está disponible.");
-          const update = buildCatalogReferencePrivatePatch(nextDraft, current);
-          transaction.update(reference, {
-            ...update,
-            ...(catalogCostChanged(current, update.costoProveedor) ? { fechaActualizacionPrecio: serverTimestamp() } : {}),
-          });
-        });
+        ({published} = await request<{published:boolean}>(id,"guardar",{draft:nextDraft}));
       } else {
         const created = await addDoc(collection(db, "productos"), {
           ...patch, activo: false, publicado: false, fechaCreacion: new Date(), fechaActualizacionPrecio: serverTimestamp(),
@@ -197,7 +189,7 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
       const saved = await getDoc(doc(db, "productos", id));
       const original: CatalogReferenceOriginal = { ...saved.data(), id };
       setEditing({ id, original }); setDraft(createCatalogReferenceDraft(original)); setDirty(false); setFiles([]); setExternalUrl("");
-      setMessage("Cambios guardados. La publicación se realiza por separado.");
+      setMessage(published ? "Cambios guardados en el catálogo público." : "Ficha privada guardada.");
       await onRefresh();
     } catch (failure) { setError(failure instanceof Error ? failure.message : "No pudimos guardar la referencia."); }
     finally { setBusy(""); }
@@ -415,7 +407,7 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
             }} />
           <CatalogEconomicPanel productId={editing.id} saved={editing.id?overrides?.[editing.id]:undefined} updated={updatedTariff} draft={draft} config={overrides?tariffConfig:null} dirty={dirty}/>
           <Section number="06" title="Publicación"><p className="text-sm font-semibold text-brand-primary">{dirty ? "Cambios locales sin guardar" : editing.id ? catalogPublicationLabel(statuses[editing.id]) : "Borrador / No publicada"}</p>
-            <p className="mt-2 text-sm text-text-secondary">Guardar actualiza únicamente la ficha privada. Previsualizá el contenido guardado antes de publicarlo.</p>
+            <p className="mt-2 text-sm text-text-secondary">Si la referencia está publicada, los cambios se reflejan en el catálogo al guardar.</p>
             <div className="mt-4 flex flex-wrap gap-3"><button type="submit" className={primary}>{busy === "save" ? "Guardando…" : editing.id ? "Guardar cambios" : "Guardar referencia"}</button><button type="button" className={secondary} disabled={!editing.id || dirty} onClick={() => editing.id && void openPreview(editing.id)}><Eye size={16} aria-hidden="true" />{publicationPreviewLabel(editing.id ? statuses[editing.id] : undefined)}</button></div>
           </Section>
         </fieldset>

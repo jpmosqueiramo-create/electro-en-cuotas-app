@@ -11,7 +11,7 @@ export function CatalogOffer({name,id,cash,plans=[],publishedPlans=[],cashEnable
    {detail && <><p>Precio de contado, precio sin impuestos nacionales, total contractual y costo financiero total efectivo anual (CFTEA) pendientes de confirmación para este producto.</p>
     <details className="catalog-conditions public-details"><summary>Servicios y condiciones</summary><MandateServices mode="plan"/><p>Compra por mandato sujeta a disponibilidad y aceptación de la propuesta.</p>
     <Link className="public-link" href="/terms">Condiciones de contratación y cobertura</Link></details></>}
-   {!detail && (plan?<p>{plan.cuotas} cuotas estimadas de <strong>{plan.cuotaEstimada.toLocaleString('es-AR',{style:'currency',currency:'ARS',maximumFractionDigits:0})}</strong></p>:<p>Consultá los planes disponibles</p>)}
+   {!detail && publishedPlans.map(row=><p key={row.cuotas}>{row.cuotas} cuotas estimadas de <strong>{money(Math.round(row.cuotaEstimada*100))}</strong></p>)}
    {id&&<Link className="public-button public-product-button" href={'/solicitar?id='+encodeURIComponent(id)+(plan?'&cuotas='+plan.cuotas:'')}>Solicitar compra</Link>}
   </section>;
  }

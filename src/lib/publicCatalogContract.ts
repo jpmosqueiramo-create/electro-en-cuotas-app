@@ -30,7 +30,9 @@ export function parsePublicCatalogReference(id: string, input: unknown, allowCon
   const activeOffer = hasRenewal
     ? readScheduledOffer(raw.offer,raw.nextOffer,today)
     : allowConsultation ? readOffer(raw.offer,today) : undefined;
-  const offer = allowConsultation ? activeOffer : undefined;
+  const enabled = Array.isArray(raw.enabledPlanCounts) ? raw.enabledPlanCounts : undefined;
+  if (activeOffer && enabled) activeOffer.plans = activeOffer.plans.filter(plan => enabled.includes(plan.count));
+  const offer = allowConsultation && (activeOffer?.cashEnabled || activeOffer?.plans.length) ? activeOffer : undefined;
   // Existing publications retain their already-disclosed estimates during the partial rollout.
   // An expired or invalid reviewed offer must never fall back to estimated installments.
   const mode = process.env.NEXT_PUBLIC_CATALOG_RELEASE_MODE;
@@ -68,3 +70,8 @@ export function publicCatalogSelection(reference: CatalogReferencePublic, cuotas
   return { productoId: reference.referenciaId, productoNombre: reference.nombre,
     planElegido: String(plan.cuotas), montoCuota: plan.cuotaEstimada };
 }
+
+// catalogo_publico.enabledPlanCounts (number[], optional) selects the plans
+// enabled by the administrator across both saved offer windows. Only the save
+// transaction writes it. Older publications omit it and retain all their plans.
+// Clients receive filtered plans through the DTO, so no migration is required.

@@ -1,4 +1,5 @@
 import '../../public-site.css';
+import {CatalogDetailUpdates} from '@/components/CatalogDetailUpdates';
 import Image from 'next/image';
 import Link from 'next/link';
 import {notFound} from 'next/navigation';
@@ -19,7 +20,7 @@ export default async function ProductOfferPage({params}:{params:Promise<{id:stri
  const product=await readPublicCatalogReference(admin.firestore(),id,true);
  if(!product)notFound();
  return <main className="public-site"><article className="mx-auto max-w-2xl space-y-4 p-6">
- <Link href="/servicio-de-compra">Volver al catálogo</Link>
+ <CatalogDetailUpdates/><Link href="/servicio-de-compra">Volver al catálogo</Link>
  <h1 className="text-2xl font-bold">{product.nombre}</h1>
  <Image unoptimized src={product.imagenUrls[0]} width={640} height={360} alt={product.nombre} className="max-h-72 w-full object-contain"/>
  <p>{product.descripcion}</p><CatalogOffer detail name={product.nombre} id={id} publishedPlans={product.planesPublicados} {...product.offer}/>

@@ -12,6 +12,7 @@ import { createPublicSolicitudSender } from "@/lib/publicSolicitudClient";
 import { db } from "@/lib/firebase";
 import { collection, addDoc, serverTimestamp } from "firebase/firestore";
 import Link from "next/link";
+import { watchPublicCatalog } from "@/lib/watchPublicCatalog";
 import { fetchPublicCatalog } from "@/lib/publicCatalogClient";
 import type { PublicOfferReference as CatalogReferencePublic } from "@/lib/catalogOfferProjection";
 import Image from "next/image";
@@ -58,8 +59,14 @@ export default function HomeTechCatalog() {
       const body = await response.json(); if (typeof body.homeVisible !== 'boolean') throw Error('Respuesta de catálogo inválida.');
       if (!body.homeVisible || controller.signal.aborted) return;
       setHomeCatalogVisible(true);
-      const items = await fetchPublicCatalog(controller.signal);
-      if (!controller.signal.aborted) setProductos(items);
+      let sequence = 0;
+      const refresh = async () => {
+        const version = ++sequence;
+        const items = await fetchPublicCatalog(controller.signal);
+        if (!controller.signal.aborted && version === sequence) { setProductos(items); setCatalogError(""); }
+      };
+      watchPublicCatalog(()=>{ void refresh().catch(()=>{}); },controller.signal);
+      await refresh();
     }).catch(error => {
       if (!controller.signal.aborted) setCatalogError(error instanceof Error ? error.message : "No pudimos cargar las referencias.");
     }).finally(() => { if (!controller.signal.aborted) setLoading(false); });

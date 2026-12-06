@@ -9,6 +9,7 @@ import {
   assertCatalogReferenceId,
   CatalogPublicationError,
   isCurrentCatalogProjection,
+  fingerprintCatalogReference,
   prepareCatalogPublication,
 } from "./catalogPublicationContent";
 
@@ -51,14 +52,19 @@ export async function previewCatalogReferencePublication(db: PublicationStore, i
     if (!privateSnapshot.exists) throw new CatalogPublicationError(404, "REFERENCE_NOT_FOUND");
     const current = await transaction.get(db.doc(`catalogo_publico/${id}`));
     const prepared = await prepareOffer(db,transaction,id,privateSnapshot.data()!,true);
+    const synced = Array.isArray(current.data()?.enabledPlanCounts);
+    const consultation = synced && current.data()?.enabledPlanCounts.length === 0 &&
+      prepared.validation.errors.length === 1 && prepared.validation.errors[0].startsWith("planesActivos:");
+    const base = synced ? prepareCatalogPublication(id,privateSnapshot.data()!).dto : null;
     return {
       referenciaId: id,
       ...prepared,
+      ...(consultation ? {validation:{valid:true,errors:[]}} : {}),
       canPublish: id!==KANJI_TARIFF_PRODUCT_ID && !!(prepared.review?.offer || prepared.review?.consultation || canPublishEstimate(prepared, current.data())),
       ...(id===KANJI_TARIFF_PRODUCT_ID?{privateOnly:true,fingerprint:null}:{}),
       hasPublicProjection: current.exists,
       schedule: catalogOfferSchedule(current.data()),
-      hasUnpublishedChanges: !prepared.dto || (prepared.review?.offer ? !current.exists || contractValueHash(current.data())!==contractValueHash(prepared.dto) : !isCurrentCatalogProjection(current.data(), prepared.dto)),
+      hasUnpublishedChanges: consultation ? false : base ? fingerprintCatalogReference(current.data() as typeof base) !== fingerprintCatalogReference(base) : !prepared.dto || (prepared.review?.offer ? !current.exists || contractValueHash(current.data())!==contractValueHash(prepared.dto) : !isCurrentCatalogProjection(current.data(), prepared.dto)),
     };
   });
 }

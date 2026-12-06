@@ -45,6 +45,13 @@ async function run() {
   const successor = {...offer,from:"2026-12-08",until:"2026-12-31",cash:2_800_000,
     plans:offer.plans.map(plan => ({...plan,payment:399_000,total:3_192_000}))};
   const scheduled = {...mixed,offer:current,...preparePublicOfferRenewal(current,successor)};
+  for (const day of ["2026-12-07","2026-12-08"]) {
+    for (const enabled of [[],[8],[12],[8,12]]) {
+      const visible = parsePublicCatalogReference(dto.referenciaId,{...scheduled,enabledPlanCounts:enabled,
+        planesPublicados:scheduled.planesPublicados.filter(p=>enabled.includes(p.cuotas))},true,day);
+      assert.deepEqual(visible?.planesPublicados.map(p=>p.cuotas),enabled);
+    }
+  }
   const editorialBefore = catalogOfferSchedule(scheduled,"2026-12-07");
   const editorialAfter = catalogOfferSchedule(scheduled,"2026-12-08");
   assert.equal(editorialBefore?.start,"2026-12-08");

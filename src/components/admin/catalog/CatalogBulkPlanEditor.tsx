@@ -1,9 +1,9 @@
 "use client";
 
 import { useMemo, useState, type FormEvent } from "react";
-import { doc, runTransaction } from "firebase/firestore";
-import { db } from "@/lib/firebase";
-import { buildCatalogBulkPlanPatch, catalogPlanTerms, type CatalogBulkPlanChange } from "@/lib/catalogBulkPlans";
+import { useAuth } from "@/components/AuthProvider";
+
+import { catalogPlanTerms, type CatalogBulkPlanChange } from "@/lib/catalogBulkPlans";
 import { createCatalogReferenceDraft } from "@/lib/catalogReferenceEditor";
 import { Field } from "../references/ReferenceConfigurator";
 import { CatalogDialog } from "./CatalogDialog";
@@ -11,7 +11,7 @@ import type { Producto } from "./catalogStockTypes";
 
 const fieldStyle = "min-h-11 w-full rounded-xl border border-border-color bg-surface px-3 py-2 text-base";
 const buttonStyle = "min-h-11 rounded-xl border border-border-color px-3 text-sm font-semibold disabled:opacity-50";
-const batchSize = 100;
+
 
 type PlanFilter = "all" | "enabled" | "disabled";
 type PlanAction = "keep" | "enable" | "disable";
@@ -22,6 +22,7 @@ export function CatalogBulkPlanEditor({ products, selectAll, onRefresh, onClose 
   onRefresh: () => Promise<void>;
   onClose: () => void;
 }) {
+  const {user} = useAuth();
   const [filterTerm, setFilterTerm] = useState(8);
   const [filter, setFilter] = useState<PlanFilter>("all");
   const [selected, setSelected] = useState(() => new Set(selectAll ? products.map(product => product.id) : []));
@@ -64,23 +65,16 @@ export function CatalogBulkPlanEditor({ products, selectAll, onRefresh, onClose 
     let processed = 0;
     let updated = 0;
     try {
-      for (let start = 0; start < targets.length; start += batchSize) {
-        const group = targets.slice(start, start + batchSize);
-        const references = group.map(({ product }) => doc(db, "productos", product.id));
-        updated += await runTransaction(db, async transaction => {
-          const snapshots = await Promise.all(references.map(reference => transaction.get(reference)));
-          let count = 0;
-          for (const [index, snapshot] of snapshots.entries()) {
-            const data = snapshot.data();
-            if (!data) throw new Error(`La referencia ${group[index].product.nombre} ya no está disponible.`);
-            const patch = buildCatalogBulkPlanPatch(data, change);
-            if (!Object.keys(patch).length) continue;
-            transaction.update(snapshot.ref, patch);
-            count++;
-          }
-          return count;
+      if (!user) throw Error("Volvé a iniciar sesión.");
+      for (const {product} of targets) {
+        const response = await fetch('/api/admin/catalogo/referencias/'+encodeURIComponent(product.id)+'/guardar',{
+          method:'POST',headers:{Authorization:'Bearer '+await user.getIdToken(),'Content-Type':'application/json'},
+          body:JSON.stringify({change}),
         });
-        processed += group.length;
+        const result = await response.json();
+        if (!response.ok) throw Error(product.nombre+' · '+(result.error ?? 'No se pudo guardar.'));
+        if (result.updated) updated++;
+        processed++;
         setMessage(`${processed} de ${targets.length} productos procesados.`);
       }
       setSelected(new Set());
@@ -98,7 +92,7 @@ export function CatalogBulkPlanEditor({ products, selectAll, onRefresh, onClose 
 
   return <CatalogDialog title="Editar planes y factores en lote" onClose={onClose} closeDisabled={saving} wide>
     <form onSubmit={save} className="space-y-4">
-      <p className="text-sm text-text-secondary">Los cambios se guardan en las fichas privadas. Para retirar plazos deshabilitados del catálogo público, usá «Publicar retiro de planes en lote».</p>
+      <p className="text-sm text-text-secondary">Al guardar, los productos publicados actualizan sus planes en el catálogo. Los borradores conservan su estado.</p>
       <fieldset disabled={saving} className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Plazo para filtrar productos">
