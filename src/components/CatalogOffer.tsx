@@ -27,6 +27,9 @@ export function CatalogOffer({name,id,cash,plans=[],publishedPlans=[],cashEnable
    <strong>{p.count} cuotas de {money(p.payment)}</strong>
    <small>Total contractual {money(p.total)} · CFTEA {p.cftea.toLocaleString('es-AR',{maximumFractionDigits:2})} %</small>
  </div>)}
+ {publishedPlans.filter(row => !plans.some(plan => plan.count === row.cuotas)).map(row =>
+   <p key={row.cuotas}>{row.cuotas} cuotas estimadas de <strong>{money(Math.round(row.cuotaEstimada * 100))}</strong></p>
+ )}
  <details className="catalog-conditions public-details">
    <summary>Servicios y condiciones</summary>
    <div id={detail ? "condiciones" : undefined}>

@@ -32,9 +32,26 @@ export function parsePublicCatalogReference(id: string, input: unknown, allowCon
   const mode = process.env.NEXT_PUBLIC_CATALOG_RELEASE_MODE;
   const legacy = raw.offer === undefined && (mode === 'preserve-published' ||
     (!mode && process.env.NODE_ENV === 'production'));
-  return { ...(typeof raw.tipoProducto === "string" && raw.tipoProducto.trim() ? {tipoProducto: raw.tipoProducto.trim().slice(0, 100)} : {}), ...(offer?{offer}:{}), referenciaId: id, nombre: raw.nombre, descripcion: raw.descripcion,
-    imagenUrls: raw.imagenUrls.map(url => String(url)), planesPublicados: allowConsultation && !legacy?(offer?.plans??[]).map(p=>({cuotas:p.count,cuotaEstimada:p.payment/100})):planesPublicados.sort((a,b) => a.cuotas-b.cuotas),
-    publicado: true, schemaVersion: 1 };
+  const estimatedCounts = raw.estimatedPlanCounts;
+  const estimates = allowConsultation && Array.isArray(estimatedCounts)
+    ? planesPublicados.filter(plan => estimatedCounts.includes(plan.cuotas))
+    : [];
+  const reviewedPlans = (offer?.plans ?? []).map(plan => ({
+    cuotas: plan.count, cuotaEstimada: plan.payment / 100,
+  }));
+  const publishedPlans = !allowConsultation || legacy ? planesPublicados : [
+    ...reviewedPlans,
+    ...estimates.filter(plan => !reviewedPlans.some(reviewed => reviewed.cuotas === plan.cuotas)),
+  ];
+  return {
+    ...(typeof raw.tipoProducto === "string" && raw.tipoProducto.trim() ? {tipoProducto: raw.tipoProducto.trim().slice(0, 100)} : {}),
+    ...(offer ? {offer} : {}),
+    ...(estimates.length ? {estimatedPlanCounts: estimates.map(plan => plan.cuotas)} : {}),
+    referenciaId: id, nombre: raw.nombre, descripcion: raw.descripcion,
+    imagenUrls: raw.imagenUrls.map(url => String(url)),
+    planesPublicados: publishedPlans.sort((a,b) => a.cuotas-b.cuotas),
+    publicado: true, schemaVersion: 1,
+  };
 }
 
 export function selectPublishedPlan(reference: CatalogReferencePublic, requested?: string | null): string {

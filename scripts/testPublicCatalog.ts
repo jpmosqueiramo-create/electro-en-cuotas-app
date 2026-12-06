@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { parsePublicCatalogReference, isPublicReferenceId, publicCatalogSelection, selectPublishedPlan } from "../src/lib/publicCatalogContract";
+import {preparePublicEightInstallmentDisclosure} from "../src/lib/catalogPublicInstallmentDisclosure";
+import {todayArgentina} from "../src/lib/catalogOfferProjection";
+import {KANJI_TARIFF} from "../src/lib/productTariff";
 import { publicFixture, publicSensitivePaths, forbiddenPublicKeys } from "./helpers/catalogC4Fixtures";
 import { fetchPublicCatalog, fetchPublicCatalogReference } from "../src/lib/publicCatalogClient";
 
@@ -22,6 +25,20 @@ async function run() {
   const consumers=["src/components/HomeTechCatalog.tsx","src/components/PublicCatalog.tsx","src/app/solicitar/page.tsx","src/app/cliente/page.tsx","src/app/afiliado/page.tsx"];
   for(const file of consumers){const source=readFileSync(file,"utf8");assert.ok(!/(?:collection|doc)\(db, ["']productos["']/.test(source),file);assert.ok(!/from ["'][^"']*(?:catalogManager|financialEngine|catalogPublicationService|firebase-admin)/.test(source),file);}
   assert.ok(!readFileSync("src/lib/publicCatalogReader.ts","utf8").includes('"productos"'));
+  const published = [{cuotas: 12, cuotaEstimada: 3690}];
+  const today = todayArgentina();
+  const patch = preparePublicEightInstallmentDisclosure({
+    cost: 14509, factor: 2.12, tariff: KANJI_TARIFF, payment: 3890, publishedPlans: published,
+    terms: {from: today, until: today, territory: "Cobertura de prueba", availability: "Sujeto a disponibilidad"},
+  });
+  const mixed = {...dto,...patch};
+  const parsed = parsePublicCatalogReference(dto.referenciaId,mixed,true);
+  assert.deepEqual(parsed?.planesPublicados,[{cuotas:8,cuotaEstimada:3890},...published]);
+  assert.equal(parsed?.offer?.cash,2_750_900);
+  assert.equal(parsed?.offer?.plans[0]?.cftea.toFixed(2),"55.38");
+  assert.deepEqual(parsePublicCatalogReference(dto.referenciaId,parsed,true),parsed);
+  assert.deepEqual(parsePublicCatalogReference(dto.referenciaId,{...mixed,estimatedPlanCounts:undefined},true)?.planesPublicados,[{cuotas:8,cuotaEstimada:3890}]);
+  assert.deepEqual(parsePublicCatalogReference(dto.referenciaId,{...mixed,offer:{...patch.offer,from:"2000-01-01",until:"2000-01-01"}},true)?.planesPublicados,published);
   const consultation={...dto,planesPublicados:[]};
   const original=globalThis.fetch;
   try {
