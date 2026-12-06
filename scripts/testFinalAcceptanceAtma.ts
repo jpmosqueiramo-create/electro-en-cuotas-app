@@ -2,6 +2,7 @@ import './helpers/requireSafeEmulatorEnvironment';
 import {CatalogBrowser} from './helpers/catalogBrowser';
 import {catalogEconomicsTestRuntime} from '../src/lib/productionV2/catalogEconomicsTestPackage';
 import {startProductionBrowserServer} from './helpers/productionAdapterBrowserServer';
+import {transportAuthorization} from '../src/lib/transportAuthorizationServer';
 import {productionPaths} from '../src/lib/productionV2/freeze';
 import {issueContractEditor} from '../src/lib/productionV2/simpleIssuance';
 import {getBudgetDocumentationBucket} from '../src/lib/budgetDocumentationStorage';
@@ -21,7 +22,7 @@ import {saveLoopTariffs} from '../src/lib/loopServiceTariffsServer';
 import {assertLoopContractForIssuance} from '../src/lib/finalProposalIssuance';
 
 async function run(){
- const db=admin.firestore(),actor=(await admin.auth().createUser({email:process.env.NEXT_PUBLIC_ADMIN_EMAIL!,emailVerified:true})).uid;
+ const db=admin.firestore(),actor=(await admin.auth().createUser({email:process.env.NEXT_PUBLIC_ADMIN_EMAIL!,emailVerified:true,password:'Emulator-only-123'})).uid;
  await saveLoopTariffs(db,loopReferenceTariffs,0,actor);
  const f=await productionReadyFixture(actor,true,true,undefined,'Horno Atma');
  const cmd=async(action:string,data:Record<string,unknown>)=>contractCommand(db,f.id,1,{action,commandId:randomUUID(),expectedRevision:(await f.r.draft.get()).get('revision'),...data},actor);
@@ -46,6 +47,9 @@ async function run(){
     await browser.change('textarea',view.phrase);
     await browser.clickText('Enviar mi aceptación');
     await browser.until("document.body.innerText.includes('Aceptación registrada el')",'constancia');
+    await browser.until("document.body.innerText.includes('Autorizo el traslado a este domicilio')",'domicilio');
+    await browser.clickText('Autorizo el traslado a este domicilio');
+    await browser.until("document.body.innerText.includes('Traslado autorizado')",'traslado confirmado');
    }finally{await browser.close();}
   }finally{await server.stop();}
  }
@@ -65,6 +69,43 @@ async function run(){
   assert.equal(bytes.subarray(0,5).toString(),'%PDF-');
   if(process.env.ATMA_DEMO_OUT)writeFileSync(process.env.ATMA_DEMO_OUT+'/'+kind+'.pdf',bytes);
  }
+ const sourceLink={command:p.commandId,secret:token};
+ const transport=(action:Parameters<typeof transportAuthorization>[3],options:Parameters<typeof transportAuthorization>[4])=>transportAuthorization(db,f.id,1,action,options);
+ const details=await transport('read',sourceLink);
+ assert('digest' in details);
+ const confirmed=await transport('authorize',{...sourceLink,digest:details.digest});
+ assert('at' in confirmed);assert.equal(confirmed.status,'AUTHORIZED');
+ const logistics=await transport('status',{actor});assert('product' in logistics);assert.equal(logistics.product,'Horno Atma');assert.equal(logistics.at,confirmed.at);
+ const invite=await transport('invite',{actor,destination:'Domicilio de prueba 123, Lincoln, Buenos Aires, CP 6070'});
+ assert('secret' in invite);
+ const only={secret:invite.secret,command:'traslado'};
+ const corrected=await transport('read',only);assert('digest' in corrected);
+ await assert.rejects(transport('authorize',{...only,digest:details.digest}));
+ assert.equal((await transport('correction',{...only,digest:corrected.digest})).status,'CORRECTION');
+ const next=await transport('invite',{actor,destination:'Domicilio de prueba 125, Lincoln, Buenos Aires, CP 6070'});assert('secret' in next);
+ await assert.rejects(transport('read',only));
+ const reply={secret:next.secret,command:'traslado',digest:next.digest};
+ if(process.argv.includes('--browser')){
+  const server=await startProductionBrowserServer(runtime);
+  try{
+   const browser=await CatalogBrowser.open();
+   try{
+    await browser.navigate('/aceptacion-final#'+[f.id,1,'traslado',next.secret].join('/'));
+    await browser.until("document.body.innerText.includes('Domicilio de prueba 125')",'destino corregido');
+    assert.equal(await browser.evaluate("!!document.querySelector('blockquote')"),false);
+    await browser.clickText('Autorizo el traslado a este domicilio');
+    await browser.until("document.body.innerText.includes('Traslado autorizado')",'constancia del traslado');
+    await browser.navigate('/login');await browser.until("typeof window.__FIREBASE_SIGN_IN__==='function'",'login');
+    await browser.evaluate("window.__FIREBASE_SIGN_IN__('admin@example.invalid','Emulator-only-123').then(()=>true)");
+    await browser.navigate('/admin/operaciones/'+f.id+'/1?section=logistics');
+    await browser.until("document.body.innerText.includes('Traslado autorizado')&&document.body.innerText.includes('Domicilio de prueba 125')",'constancia en Logística');
+   }finally{await browser.close();}
+  }finally{await server.stop();}
+ }
+ const receipt=await transport('authorize',reply);const replay=await transport('authorize',reply);assert('at' in replay&&'at' in receipt);assert.equal(replay.at,receipt.at);
+ assert.equal((await transport('status',{actor})).status,'AUTHORIZED');
+ assert.equal((await f.r.draft.collection('transportAuthorization').doc('current').collection('responses').get()).size,3);
+ console.log('ATMA_TRANSPORT_SAME_LINK_AND_STANDALONE_PASS');
  console.log('Atma: contrato, anexos I a III y pagaré revisados. Envío y aceptación registrados en la solicitud. Reintento sin duplicado.');
 }
 run().catch(e=>{console.error(e.message);process.exitCode=1;});
