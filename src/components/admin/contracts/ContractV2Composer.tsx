@@ -114,6 +114,7 @@ export function ContractV2Composer({budgetId,version,budget:initialBudget,initia
     {!locked&&<ContractEditorPanel key={`${budgetId}:${version}:${d.revision}`} draft={d} busy={busy} onDirty={()=>setEditorDirty(true)} onSave={async fields=>{if(await cmd('SAVE_CONTRACT_EDITOR',fields))setEditorDirty(false);}}/>}
     <fieldset data-testid="contract-editable-fields" disabled={busy||locked} className="min-w-0 space-y-5">
     <details className={panel} data-testid="contract-review" open={standalone||(conformity?.required&&!conformity.confirmed)||undefined}><summary className="min-h-11 cursor-pointer font-bold">Revisión y conformidad</summary><div className="space-y-4 pt-3">
+    <p>Presupuesto aceptado el {new Date(d.acceptedAt).toLocaleDateString('es-AR',{timeZone:'America/Argentina/Buenos_Aires'})}. {conformity?.required&&!conformity.confirmed&&'Falta registrar la respuesta del cliente a la propuesta final con las condiciones y el domicilio de pago vigentes.'}</p>
     {appliedSubmission&&<details data-testid="contract-applied-submission"><summary className="min-h-11 cursor-pointer font-semibold">Evidencia del formulario del cliente</summary>
       <p>Datos recibidos por el enlace el {new Date(appliedSubmission.submittedAt).toLocaleString('es-AR',{timeZone:'America/Argentina/Buenos_Aires'})} (Argentina).</p>
       <PurchaseMandateRecord receipt={appliedSubmission.purchaseMandate}/>

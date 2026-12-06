@@ -1,5 +1,6 @@
 "use client";
 
+import {supplierKey,type CatalogSupplier} from '@/lib/catalogSupplier';
 import {loopCategories,loopCategoryLabels,type LoopCategory} from "@/lib/loopServiceTariffs";
 import type { ReactNode } from "react";
 import { ImagePlus, ShieldCheck } from "lucide-react";
@@ -20,9 +21,10 @@ export function Section({ number, title, children, id }: { number: string; title
 }
 
 /** Controlled Admin fields. All IO and pending image state belong to the caller. */
-export function ReferenceConfigurator({ draft, onChange: change, legacyCode, externalUrl, files,
+export function ReferenceConfigurator({ draft, supplierDirectory=[], onChange: change, legacyCode, externalUrl, files,
   onExternalUrlChange, onAddUrl, onAddFiles, onRemoveFile, context = "CATALOG",
 }: {
+  supplierDirectory?: CatalogSupplier[];
   context?: "CATALOG" | "BUDGET";
   draft: CatalogReferenceDraft;
   onChange: (patch: Partial<CatalogReferenceDraft>) => void;
@@ -34,6 +36,7 @@ export function ReferenceConfigurator({ draft, onChange: change, legacyCode, ext
   onAddFiles: (files: File[]) => void;
   onRemoveFile: (index: number) => void;
 }) {
+  const supplier=supplierDirectory.find(s=>supplierKey(s.name)===supplierKey(draft.proveedor));
   return <>
           <Section number="01" title="Identificación"><div className="space-y-4"><Field label="Nombre de la referencia"><input className={input} required value={draft.nombre} onChange={e => change({ nombre: e.target.value })} /></Field>
             {context === "CATALOG" && <><div className="grid gap-4 sm:grid-cols-2"><Field label="Marca"><input className={input} maxLength={80} value={draft.marca ?? ""} onChange={e=>change({marca:e.target.value})} placeholder="Ej.: Kanji" /></Field><Field label="Tipo de producto"><input className={input} maxLength={100} value={draft.tipoProducto ?? ""} onChange={e=>change({tipoProducto:e.target.value})} placeholder="Ej.: Lavarropas" list="catalog-product-types" /></Field></div>
@@ -41,7 +44,8 @@ export function ReferenceConfigurator({ draft, onChange: change, legacyCode, ext
             <p className="text-xs text-text-secondary">Marca y tipo son opcionales y permiten organizar el catálogo. El tipo de producto es independiente de la categoría de servicios A/B/C/D.</p></>}
             <div className="grid gap-4 sm:grid-cols-2"><Field label="SKU interno"><input className={input} value={draft.skuInterno} onChange={e => change({ skuInterno: e.target.value })} /></Field><Field label="Código de barras / EAN"><input className={input} value={draft.codigoBarras} onChange={e => change({ codigoBarras: e.target.value })} /></Field></div><p className="text-xs text-text-secondary">Códigos opcionales de uso interno. No forman parte de la vista pública.</p></div></Section>
           <Section number="02" title="Información interna"><p className="mb-4 flex items-center gap-2 text-xs font-bold tracking-wider text-brand-secondary"><ShieldCheck size={16} aria-hidden="true" />SOLO ADMINISTRACIÓN</p>
-            <div className="grid gap-4 sm:grid-cols-2"><Field label="Costo proveedor"><input className={input} required type="number" step="0.01" min="0.01" value={draft.costoProveedor} onChange={e => change({ costoProveedor: e.target.value })} /></Field><Field label="Nombre del proveedor"><input className={input} value={draft.proveedor} onChange={e => change({ proveedor: e.target.value })} /></Field></div>
+            <div className="grid gap-4 sm:grid-cols-2"><Field label="Costo proveedor"><input className={input} required type="number" step="0.01" min="0.01" value={draft.costoProveedor} onChange={e => change({ costoProveedor: e.target.value })} /></Field><Field label="Nombre del proveedor"><input className={input} list={context==="CATALOG"?"catalog-supplier-names":undefined} value={draft.proveedor} onChange={e => change({ proveedor: e.target.value })} /></Field></div>
+            {supplier&&<p>Proveedor vinculado: {supplier.name} · CUIT {supplier.taxId} · {supplier.address}</p>}
             <div className="mt-4"><Field label="Categoría de servicios y logística"><select className={input} value={draft.categoriaLogistica ?? ""} onChange={e=>change({categoriaLogistica:(e.target.value || null) as LoopCategory|null})}><option value="">Sin asignar</option>{loopCategories.map(c=><option key={c} value={c}>{c} · {loopCategoryLabels[c]}</option>)}</select></Field><p className="mt-2 text-sm text-text-secondary">Determina el desglose del mandato. No modifica factores ni cuotas.</p></div>
             {legacyCode && <p data-testid="legacy-code" className="mt-4 rounded-xl bg-background-main p-3 text-sm text-text-secondary">Código legacy: <span className="font-mono">{legacyCode}</span><span className="mt-1 block text-xs">Pendiente de clasificación. No se asigna automáticamente a SKU o EAN.</span></p>}
           </Section>

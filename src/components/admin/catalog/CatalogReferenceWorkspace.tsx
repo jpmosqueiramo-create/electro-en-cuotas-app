@@ -1,5 +1,7 @@
 "use client";
 
+import {SupplierDirectory} from './SupplierDirectory';
+import type {CatalogSupplier} from '@/lib/catalogSupplier';
 import {CatalogOffer} from '../../CatalogOffer';
 import type {OfferDetails} from '@/lib/catalogOfferProjection';
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -49,6 +51,7 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
 }) {
   const [tariffConfig,setTariffConfig]=useState<LoopTariffConfiguration|null>(null);
   const { user } = useAuth();
+  const [supplierDirectory,setSupplierDirectory]=useState<CatalogSupplier[]>([]);
   const [overrides,setOverrides]=useState<Record<string,ProductTariffRevision>|null>(null);
   const [overrideError,setOverrideError]=useState('');
   useEffect(()=>{
@@ -296,6 +299,7 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
       <button type="button" className={secondary} disabled={selectionDisabled || !visible.length}
         onClick={() => setPublishPlanIds(visible.map(product => product.id))}>Publicar retiro de planes en lote</button>
     </div>
+    <SupplierDirectory names={suppliers} onList={setSupplierDirectory}/>
     <LoopServiceTariffsEditor onRead={setTariffConfig} />
     {overrideError&&<p role="alert">{overrideError}</p>}
     <CatalogCashList products={productos} config={overrides?tariffConfig:null} overrides={overrides??{}}/>
@@ -362,7 +366,7 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
       <form id="reference-editor" data-testid="reference-editor" onSubmit={save} className="min-w-0 space-y-4">
         {(error || message || busy === "preview") && <div className="sticky top-0 z-10 space-y-2 bg-surface">{feedback}</div>}
         <fieldset disabled={!!busy} className="min-w-0 space-y-4 disabled:opacity-70">
-          <ReferenceConfigurator draft={draft} onChange={change} legacyCode={editing.original?.codigoProducto}
+          <ReferenceConfigurator supplierDirectory={supplierDirectory} draft={draft} onChange={change} legacyCode={editing.original?.codigoProducto}
             externalUrl={externalUrl} files={files} onAddUrl={addUrl}
             onExternalUrlChange={value => { setExternalUrl(value); setDirty(true); }}
             onRemoveFile={index => { setFiles(values => values.filter((_, i) => i !== index)); setDirty(true); }}
