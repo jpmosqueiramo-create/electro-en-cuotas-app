@@ -1,4 +1,5 @@
-import {localEconomicEnvironment} from "./productTariffServer";
+import {localEconomicEnvironment,productionKanjiTariffEnvironment} from "./productTariffServer";
+import {KANJI_TARIFF_PRODUCT_ID} from "./productTariff";
 import {createCatalogReferenceDraft} from './catalogReferenceEditor';
 import {reviewCatalogOffer} from './catalogOfferReviewServer';
 import {contractValueHash} from './contractIntegrityV2';
@@ -12,14 +13,15 @@ import {
 
 type PublicationStore = Pick<Firestore, "doc" | "runTransaction">;
 
-export async function prepareOffer(db:PublicationStore,tx:Transaction,id:string,raw:FirebaseFirestore.DocumentData){
+export async function prepareOffer(db:PublicationStore,tx:Transaction,id:string,raw:FirebaseFirestore.DocumentData,privatePreview=false){
  const base=prepareCatalogPublication(id,raw);
  const production=process.env.CATALOG_OFFER_PUBLICATION==='APPROVED_V1' &&
    process.env.NODE_ENV==='production' && process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID==='negocio-facil-page' &&
    (db as PublicationStore & {projectId?:string}).projectId==='negocio-facil-page' &&
    !process.env.FIRESTORE_EMULATOR_HOST && !process.env.FIREBASE_AUTH_EMULATOR_HOST;
- if(!localEconomicEnvironment(db as Firestore)&&!production)return {...base,review:undefined};
- const review=await reviewCatalogOffer(db,tx,id,raw);
+ const privateKanji=privatePreview&&id===KANJI_TARIFF_PRODUCT_ID&&productionKanjiTariffEnvironment(db as Firestore);
+ if(!localEconomicEnvironment(db as Firestore)&&!production&&!privateKanji)return {...base,review:undefined};
+ const review=await reviewCatalogOffer(db as Firestore,tx,id,raw,privatePreview);
  let dto=base.dto;
  if(!dto && base.validation.errors.length===1 && base.validation.errors[0]==='planesActivos: se requiere al menos un plan' && (review.offer?.cashEnabled || review.consultation)){
   const {nombre,descripcion,imagenUrls}=createCatalogReferenceDraft(raw);
@@ -47,11 +49,12 @@ export async function previewCatalogReferencePublication(db: PublicationStore, i
     const privateSnapshot = await transaction.get(db.doc(`productos/${id}`));
     if (!privateSnapshot.exists) throw new CatalogPublicationError(404, "REFERENCE_NOT_FOUND");
     const current = await transaction.get(db.doc(`catalogo_publico/${id}`));
-    const prepared = await prepareOffer(db,transaction,id,privateSnapshot.data()!);
+    const prepared = await prepareOffer(db,transaction,id,privateSnapshot.data()!,true);
     return {
       referenciaId: id,
       ...prepared,
-      canPublish: !!(prepared.review?.offer || prepared.review?.consultation || canPublishEstimate(prepared, current.data())),
+      canPublish: id!==KANJI_TARIFF_PRODUCT_ID && !!(prepared.review?.offer || prepared.review?.consultation || canPublishEstimate(prepared, current.data())),
+      ...(id===KANJI_TARIFF_PRODUCT_ID?{privateOnly:true,fingerprint:null}:{}),
       hasPublicProjection: current.exists,
       hasUnpublishedChanges: !prepared.dto || (prepared.review?.offer ? !current.exists || contractValueHash(current.data())!==contractValueHash(prepared.dto) : !isCurrentCatalogProjection(current.data(), prepared.dto)),
     };

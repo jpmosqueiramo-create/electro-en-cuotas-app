@@ -20,6 +20,14 @@ El componente `CatalogReferencePreview` recibe exclusivamente `{ reference: Cata
 
 Despublicar usa ConfirmDialog con foco contenido, Escape y retorno de foco. C2 elimina sólo público. Eliminar mantiene la baja privada legacy, sin cascadas ni borrado de archivos; se bloquea si existe proyección pública o el estado es desconocido. Antes de la baja se vuelve a comprobar preview; la confirmación advierte que se pierde el registro privado de unidades. No se introduce una garantía transaccional nueva de baja frente a publicación concurrente.
 
+## Aprobación privada de la Kanji KJH-204
+
+En la vista previa privada de la Kanji, un administrador puede registrar la aprobación del plan de 8 cuotas de $3.890 después de guardar la tarifa particular de $15.000. El servidor valida el plan con los respaldos informados antes de guardar el registro y comprueba en la misma transacción que la ficha y la tarifa coincidan con la revisión de la vista previa.
+
+El registro vive en `catalogo_tarifas_particulares/{referenciaId}/publicationReview/privatePreview`. Contiene el hash `source`, el alcance `KANJI_PRIVATE_PREVIEW`, el UID del administrador, la fecha de registro, las fechas de vigencia, la cobertura, la disponibilidad, las referencias documentales, los importes fiscales enteros en centavos y la política de pagos del plan de ocho cuotas. Solo lo consume la vista previa privada autenticada. El registro de aprobación para publicación `current`, el lote y las proyecciones públicas conservan sus contratos. Las fichas existentes no requieren migración.
+
+La vista previa privada no entrega un fingerprint de publicación. Al cambiar la ficha o la tarifa, se requiere una nueva aprobación para la revisión vigente.
+
 ## Stock e imágenes
 
 Stock no condiciona referencia, planes, preview ni publicación. Son válidos stock=[] y stock=0. El DTO público omite stock. El stock se consulta desde Stock / unidades y el traslado desde Traslado interno; se conservaron handlers de alta/baja de unidades, selección, actualización de ubicación y generación de remito. Sólo se adaptaron tipos y contenedores/presentación. El formulario logístico no reemplaza el editor de referencia.

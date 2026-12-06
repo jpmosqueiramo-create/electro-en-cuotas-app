@@ -3,7 +3,7 @@ import {modalityRows} from "@/lib/mandateModalities";
 import {contractAmountCents} from '@/lib/contractCommercialPreparation';
 import {CatalogOffer} from '../../CatalogOffer';
 import {useAuth} from "@/components/AuthProvider";
-import {activeProductTariff,type ProductTariffRevision} from "@/lib/productTariff";
+import {activeProductTariff,KANJI_TARIFF,KANJI_TARIFF_PRODUCT_ID,type ProductTariffRevision} from "@/lib/productTariff";
 import {useState} from 'react';
 import type {CatalogReferenceDraft} from '@/lib/catalogReferenceEditor';
 import {catalogEligibility,recommendation} from '@/lib/catalogPlanEligibility';
@@ -18,7 +18,7 @@ const keys=Object.keys(fields) as (keyof LoopTariff)[];
 interface Persistence {productId:string|null;saved?:ProductTariffRevision;updated:(row:ProductTariffRevision)=>void}
 export function CatalogEconomicPanel({draft,config,dirty,...persistence}:Persistence & {draft:CatalogReferenceDraft;config:LoopTariffConfiguration|null;dirty:boolean}){
  const tariff=draft.categoriaLogistica&&config?.tariffs?.[draft.categoriaLogistica];
- return <details data-economic-panel className="space-y-3 rounded-xl border p-4"><summary className="cursor-pointer font-semibold">Liquidación económica y financiera</summary>
+ return <details data-economic-panel open={persistence.productId===null||undefined} className="space-y-3 rounded-xl border p-4"><summary className="cursor-pointer font-semibold">Liquidación económica y financiera</summary>
  {tariff&&config?<Simulation key={[persistence.productId,draft.categoriaLogistica,config.revision,persistence.saved?.revision].join('-')} {...{draft,tariff,revision:config.revision,dirty,...persistence}}/>:<p>DATOS INSUFICIENTES · Contado pendiente de cálculo. Verificá la categoría y la revisión tarifaria guardada.</p>}</details>;
 }
 function Simulation({draft,tariff,revision,dirty,productId,saved,updated}:Persistence & {draft:CatalogReferenceDraft;tariff:LoopTariff;revision:number;dirty:boolean}){
@@ -26,6 +26,8 @@ function Simulation({draft,tariff,revision,dirty,productId,saved,updated}:Persis
  const [date,setDate]=useState(()=>new Date().toLocaleDateString('en-CA',{timeZone:'America/Argentina/Buenos_Aires'}));
  const [day,setDay]=useState(9);
  const {user}=useAuth();
+ const kanjiPreset=productId===KANJI_TARIFF_PRODUCT_ID&&draft.categoriaLogistica==='A';
+ const canPersist=process.env.NODE_ENV!=='production'||kanjiPreset;
  const mismatch=!!saved&&saved.mode==='PARTICULAR'&&saved.category!==draft.categoriaLogistica;
  const effective=mismatch?undefined:activeProductTariff(saved,draft.categoriaLogistica);
  const [reason,setReason]=useState(''),[message,setMessage]=useState(''),[busy,setBusy]=useState(false);
@@ -57,16 +59,16 @@ function Simulation({draft,tariff,revision,dirty,productId,saved,updated}:Persis
  {r.status==='CERO'&&<p>Sin intereses compensatorios.</p>}
  {r.minimum&&<><p>El plan de {r.count} cuotas no cubre el valor de adquisición y los servicios incluidos.</p>
  <p>Proveedor {pesos(r.capital)} · Servicios {pesos(r.services)} · Subtotal {pesos(r.subtotal)} · Total contractual {pesos(r.total)} · Diferencia {pesos(r.residual)}</p>
- <p>Factor actual {r.factor} · Factor mínimo efectivo {String(r.minimum.factor)} · Cuota mínima {pesos(r.minimum.payment*100)}. Referencia matemática de cobertura sujeta al redondeo comercial.</p></>}</div>)}
+ <p><strong>Cuota mínima de cobertura: {pesos(r.minimum.payment*100)}</strong> · Factor actual {r.factor} · Factor mínimo efectivo {String(r.minimum.factor)}. Podés guardar el borrador y corregir el plan antes de publicarlo.</p></>}</div>)}
  {recommendation(eligibility)&&<p>{recommendation(eligibility)}</p>}</section>
- <button type="button" className="underline" onClick={()=>{setCustom(custom?null:{...active});setOther(effective?.extra.cents??0);setDescription(effective?.extra.description??'');setApplies(effective?.extra.appliesTo??'BOTH');}}>{custom?(effective?'Descartar simulación':'Restablecer tarifas generales'):'Personalizar tarifas de este producto'}</button>
- <div className="grid gap-2 sm:grid-cols-3">{keys.map(k=><label key={k}>{fields[k]} · General {pesos(tariff[k])} · Aplicada {pesos(active[k])}{custom&&<input form="private-economic-simulation" className="w-full border p-2" aria-label={fields[k]} type="number" min="0" step=".01" value={Number.isFinite(custom[k])?custom[k]/100:''} onChange={e=>setCustom({...custom,[k]:Math.round(e.target.valueAsNumber*100)})}/>}</label>)}</div>
- {process.env.NODE_ENV!=='production'&&(custom||effective||mismatch)&&productId&&<div className="space-y-2"><label>Motivo del ajuste <input form="private-economic-simulation" value={reason} onChange={e=>setReason(e.target.value)}/></label>
+ <button type="button" className="underline" onClick={()=>{setCustom(custom?null:{...(kanjiPreset?KANJI_TARIFF:active)});setOther(kanjiPreset?0:effective?.extra.cents??0);setDescription(kanjiPreset?'':effective?.extra.description??'');setApplies(kanjiPreset?'BOTH':effective?.extra.appliesTo??'BOTH');}}>{custom?(effective?'Descartar simulación':'Restablecer tarifas generales'):kanjiPreset?'Simular tarifa Kanji de $15.000':'Personalizar tarifas de este producto'}</button>
+ <div className="grid gap-2 sm:grid-cols-3">{keys.map(k=><label key={k}>{fields[k]} · General {pesos(tariff[k])} · Aplicada {pesos(active[k])}{custom&&!kanjiPreset&&<input form="private-economic-simulation" className="w-full border p-2" aria-label={fields[k]} type="number" min="0" step=".01" value={Number.isFinite(custom[k])?custom[k]/100:''} onChange={e=>setCustom({...custom,[k]:Math.round(e.target.valueAsNumber*100)})}/>}</label>)}</div>
+ {canPersist&&(custom||effective||mismatch)&&productId&&<div className="space-y-2"><label>Motivo del ajuste <input form="private-economic-simulation" value={reason} onChange={e=>setReason(e.target.value)}/></label>
  {custom&&<button type="button" disabled={busy||!reason.trim()||!cash} onClick={()=>void persist('PARTICULAR')}>Guardar tarifas particulares</button>}
  {(effective||mismatch)&&<button type="button" disabled={busy||!reason.trim()} onClick={()=>void persist('GENERAL')}>Restablecer tarifas generales</button>}</div>}
  {message&&<p role="alert">{message}</p>}
  {mismatch&&<p>La categoría cambió. Revisá el ajuste antes de calcular.</p>}
- {custom&&<div><label>Modalidad adicional <select value={applies} onChange={e=>setApplies(e.target.value as typeof applies)}><option value="BOTH">Ambas</option><option value="INSTALLMENTS">Solo cuotas</option></select></label><label>Otro servicio identificado <input form="private-economic-simulation" value={description} onChange={e=>setDescription(e.target.value)}/></label><label>Importe bruto <input form="private-economic-simulation" type="number" min="0" step=".01" value={Number.isFinite(other)?other/100:''} onChange={e=>setOther(Math.round(e.target.valueAsNumber*100))}/></label></div>}
+ {custom&&!kanjiPreset&&<div><label>Modalidad adicional <select value={applies} onChange={e=>setApplies(e.target.value as typeof applies)}><option value="BOTH">Ambas</option><option value="INSTALLMENTS">Solo cuotas</option></select></label><label>Otro servicio identificado <input form="private-economic-simulation" value={description} onChange={e=>setDescription(e.target.value)}/></label><label>Importe bruto <input form="private-economic-simulation" type="number" min="0" step=".01" value={Number.isFinite(other)?other/100:''} onChange={e=>setOther(Math.round(e.target.valueAsNumber*100))}/></label></div>}
  <p>Adquisición: {pesos(capital)} · {cash?'Servicios de contado: '+pesos(cash.serviceGrossCents)+' · Precio de contado: '+pesos(cash.priceCents):'Contado pendiente de cálculo'}</p>
  <div className="flex flex-wrap gap-3"><label>Entrega hipotética <input form="private-economic-simulation" type="date" value={date} onChange={e=>setDate(e.target.value)}/></label><label>Día de vencimiento <input form="private-economic-simulation" type="number" min="1" max="31" value={day||''} onChange={e=>setDay(Number(e.target.value))}/></label></div>
  {cash&&Object.entries(draft.planesActivos).filter(([,enabled])=>enabled).map(([n])=>{

@@ -3,9 +3,16 @@ import {assertCatalogReferenceId} from './catalogPublicationContent';
 import {exact,opaque,stable} from './contractV2';
 import {isLoopCategory,type LoopTariff} from './loopServiceTariffs';
 import {loopTariffsPath,parseLoopTariffConfiguration} from './loopServiceTariffsServer';
-import type {ProductTariffRevision} from './productTariff';
+import {isKanjiTariff,KANJI_TARIFF_PRODUCT_ID,type ProductTariffRevision} from './productTariff';
+import type {FirebaseEnvironment} from './firebaseEnvironment';
 
 export const productTariffRoot='catalogo_tarifas_particulares';
+export function productionKanjiTariffEnvironment(db:object,env:FirebaseEnvironment=process.env){
+ const {projectId}=db as {projectId?:string};
+ return env.NODE_ENV==='production' && projectId==='negocio-facil-page' &&
+ env.NEXT_PUBLIC_FIREBASE_PROJECT_ID===projectId &&
+ !env.FIRESTORE_EMULATOR_HOST && !env.FIREBASE_AUTH_EMULATOR_HOST;
+}
 export function localEconomicEnvironment(db:Firestore){
  return (db as Firestore & {projectId:string}).projectId==='demo-cuenta-hogar' && process.env.GCLOUD_PROJECT==='demo-cuenta-hogar' &&
  process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID==='demo-cuenta-hogar' && process.env.FIRESTORE_EMULATOR_HOST==='127.0.0.1:8080' &&
@@ -20,11 +27,14 @@ function note(x:unknown,required:boolean){
  return x.trim();
 }
 export async function writeProductTariff(db:Firestore,actor:string,raw:unknown){
- if(!localEconomicEnvironment(db))throw Error('Guardado habilitado solo en emuladores.');
+ const local=localEconomicEnvironment(db);
+ const kanji=productionKanjiTariffEnvironment(db);
+ if(!local&&!kanji)throw Error('Guardado de tarifa particular no habilitado en este entorno.');
  const x=exact(raw,['productId','category','generalRevision','expectedRevision','mode','reason','tariff','extra','validUntil','commandId']);
  if(typeof x.productId!=='string')throw Error('Producto inválido.');
  assertCatalogReferenceId(x.productId);
  const id=x.productId,commandId=opaque(x.commandId);
+ if(!local&&id!==KANJI_TARIFF_PRODUCT_ID)throw Error('Esta referencia no admite tarifa particular.');
  const ref=db.collection(productTariffRoot).doc(id), receipt=ref.collection('commands').doc(commandId);
  const digest=stable(x);
  return db.runTransaction(async tx=>{
@@ -42,6 +52,7 @@ export async function writeProductTariff(db:Firestore,actor:string,raw:unknown){
   const fields=exact(x.tariff,['managementCents','deliveryCents','assistanceCents']);
   const tariff:LoopTariff={managementCents:amount(fields.managementCents),deliveryCents:amount(fields.deliveryCents),assistanceCents:amount(fields.assistanceCents)};
   const e=exact(x.extra,['description','cents','appliesTo']),cents=amount(e.cents);
+  if(id===KANJI_TARIFF_PRODUCT_ID&&x.mode==='PARTICULAR'&&!isKanjiTariff(category,tariff,cents))throw Error('La tarifa particular autorizada para la Kanji es de $15.000.');
   if(e.appliesTo!=='BOTH'&&e.appliesTo!=='INSTALLMENTS')throw Error('Modalidad inválida.');
   const description=note(e.description,cents>0);
   const now=new Date().toISOString(),end=x.validUntil;

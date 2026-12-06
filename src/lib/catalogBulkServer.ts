@@ -1,6 +1,7 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { catalogCostChanged } from "./catalogPriceDate";
 import { prepareOffer } from './catalogPublicationService';
+import { reviewCatalogOffer } from './catalogOfferReviewServer';
 import type {Transaction} from 'firebase-admin/firestore';
 import { createHash } from 'node:crypto';
 import type { Firestore, QuerySnapshot } from 'firebase-admin/firestore';
@@ -37,13 +38,19 @@ async function reviewBulk(db:Firestore,tx:Transaction,text:string,updatePublishe
   const plan=planBulk(text,updatePublished,products(privateSnapshot),products(publicSnapshot));
   const revisions=await Promise.all(plan.writes.map(async write=>{
     const row=plan.rows.find(r=>r.id===write.id)!;
-    const prepared=await prepareOffer(db,tx,write.id,{...originals.get(write.id),...write.patch});
-    for(const p of row.plans)p.eligibility=prepared.review?.economicStatus[p.cuotas]??'DATOS INSUFICIENTES';
+    const draft={...originals.get(write.id),...write.patch};
+    const prepared=await prepareOffer(db,tx,write.id,draft);
+    const review=prepared.review??await reviewCatalogOffer(db,tx,write.id,draft);
+    for(const p of row.plans){
+      p.eligibility=review.economicStatus[p.cuotas]??'DATOS INSUFICIENTES';
+      const minimum=review.minimumCoverage?.[p.cuotas];
+      if(minimum)p.minimumCoverage=minimum;
+    }
     if(write.publicDto){
       if(prepared.review?.offer&&prepared.dto)write.publicDto=prepared.dto;
       else {write.publicDto=null;row.errors.push('Publicación pendiente de revisión económica, fiscal y jurídica. Podés guardar la actualización privada.');}
     }
-    return [prepared.review?.source??null,row.plans,write.publicDto];
+    return [review.source,row.plans,write.publicDto];
   }));
   return {...plan,publishedUpdates:plan.writes.filter(w=>w.publicDto).length,digest:hash(JSON.stringify([plan.digest,revisions])),valid:plan.rows.every(r=>!r.errors.length)};
 }
