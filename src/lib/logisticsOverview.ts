@@ -45,9 +45,11 @@ export function logisticsTimeline(s: FulfillmentV2, acceptedAt: string, delivere
     { label: 'Entregado al cliente', date: logisticsStage(s) === 'DELIVERED' && deliveredAt && Number.isFinite(Date.parse(deliveredAt)) ? argentinaBusinessDate(new Date(deliveredAt)) : null, planned: false },
   ];
 }
-export interface LogisticsRow { key: string; budgetId: string; version: number; client: string; product: string; quantity: number | null; acceptedAt: string | null; view: FulfillmentViewV2 | null }
-export type LogisticsFilter = LogisticsStage | 'ALL' | 'ACTIVE' | 'SUPPLIER' | 'IN_HAND' | 'SENT';
+export interface LogisticsRow { archived?: boolean; archiveReason?: string; key: string; budgetId: string; version: number; client: string; product: string; quantity: number | null; acceptedAt: string | null; view: FulfillmentViewV2 | null }
+export type LogisticsFilter = LogisticsStage | 'ARCHIVED' | 'ALL' | 'ACTIVE' | 'SUPPLIER' | 'IN_HAND' | 'SENT';
 export function matchesLogistics(row: LogisticsRow, filter: LogisticsFilter) {
+  if (filter === 'ARCHIVED') return row.archived === true;
+  if (row.archived) return false;
   const stage = logisticsStage(row.view?.state ?? null);
   if (filter === 'SENT') return !!row.view?.sentAt && stage === 'WAITING';
   if (filter === 'ALL') return true;
@@ -71,8 +73,10 @@ export async function loadLogistics(read: (url: string) => Promise<unknown>) {
       const row: LogisticsRow = { key: `${budget.id}:${budget.version}`, budgetId: budget.id, version: budget.version, client: budget.clienteSnapshot.nombre || 'Cliente', product: 'Producto sin verificar', quantity: null, acceptedAt: null, view: null };
       const base = `/api/admin/presupuestos-v2/${encodeURIComponent(budget.id)}/versions/${budget.version}`;
       try {
-        const { operation, draft } = await read(`${base}/contract`) as { operation: OperationViewV2 | null; draft: ContractDraftV2 | null };
+        const { operation, draft, logisticsRecord } = await read(`${base}/contract`) as { logisticsRecord?: import("./adminRecordRemoval").AdminRecordStatus|null; operation: OperationViewV2 | null; draft: ContractDraftV2 | null };
         if (!operation) return null;
+        row.archived = logisticsRecord?.state === "ARCHIVED";
+        row.archiveReason = logisticsRecord?.reason;
         row.client = draft?.personalData.fullName?.trim() || row.client; row.quantity = draft?.productDetails?.quantity ?? null;
         row.acceptedAt = operation.identity.acceptedAt;
         row.product = budget.options.find(o => o.optionId === operation.identity.acceptedOptionId)?.referenceSnapshot.nombre || row.product;

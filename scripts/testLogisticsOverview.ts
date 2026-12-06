@@ -35,6 +35,9 @@ async function main() {
   assert.equal(selectLogistics(rows, 'lavarropas', 'DELIVERED').length, 6);
   assert.equal(selectLogistics(rows, '', 'UNKNOWN').length, 1); assert.equal(selectLogistics(rows, '', 'ACTIVE').length, 1);
   assert.equal(matchesLogistics({ ...rows[0], view: { ...rows[0].view!, state: { ...delivered, logisticsState: 'RECIBIDO', deliveryClosure: 'BLOCKED_PHYSICAL_SIGNATURES_REQUIRED' } } } as LogisticsRow, 'IN_HAND'), true);
+  const archived = {...rows[0],archived:true};
+  for(const filter of ['ACTIVE','ALL','DELIVERED','SENT'] as const) assert.equal(matchesLogistics(archived,filter),false);
+  assert.equal(selectLogistics([archived,...rows],'perez','ARCHIVED').length,1);
   assert(rows.every(r => r.quantity === null));
   console.log('LOGISTICS_GUIDED_STEPS_DATES_ESTIMATES_FILTERS_UNKNOWN_HISTORY_NO_INVENTED_QUANTITY = PASS');
 }

@@ -8,10 +8,11 @@ import {POST} from '../src/app/api/admin/registros/eliminacion/route';
 import {budgetFixture} from './helpers/budgetV2Fixtures';
 import {persistBudgetV2} from '../src/lib/budgetV2Persistence';
 import {acceptBudgetV2} from '../src/lib/budgetAcceptanceV2Server';
-import {contractCommand,contractRefs,publicContractData} from '../src/lib/contractV2Server';
+import {getContract,contractCommand,contractRefs,publicContractData} from '../src/lib/contractV2Server';
 import {readySource} from '../src/lib/productionV2/source';
 import {ADMIN_EMAIL} from '../src/lib/adminIdentity';
 import {p1Token,p1User} from './testPortalP1Emulator';
+import {previewLogisticsArchive,manageLogisticsArchive} from "../src/lib/logisticsArchiveServer";
 const db=admin.firestore();
 async function command(subject:AdminRecordSubject,action='REMOVE') {const p=await previewAdministrativeRemoval(db,subject);return {subject,action,commandId:randomUUID(),fingerprint:p.fingerprint,confirmed:true,reason:'Prueba sintética de administración'};}
 async function main(){
@@ -45,6 +46,15 @@ async function main(){
  assert((await refs.draft.get()).updateTime!.isEqual(ds.updateTime!));
  await manageAdministrativeRecord(db,await command(contract,'RESTORE'),'admin-test');const restoredLink=await publicContractData(db,link.requestId!,link.secret!);assert.ok('available' in restoredLink&&restoredLink.available);
  const financial=refs.draft.collection('operation').doc('financial');await financial.create({status:'ACTIVE',balanceCents:174000000,marker:'synthetic-financial-preservation'});const f=await financial.get();
+ const logistics={kind:'LOGISTICS',id:budget.id,version:1} as const;
+ const archiveCommand=async(action:string)=>({subject:logistics,action,commandId:randomUUID(),reason:'Prueba',confirmed:true,fingerprint:(await previewLogisticsArchive(db,logistics)).fingerprint});
+ const retire=await archiveCommand('REMOVE');
+ assert.equal((await manageLogisticsArchive(db,retire,'admin-test')).state,'ARCHIVED');
+ assert.equal((await getContract(db,budget.id,1)).logisticsRecord?.state,'ARCHIVED');
+ assert.equal((await manageLogisticsArchive(db,retire,'admin-test')).replayed,true);
+ await manageLogisticsArchive(db,await archiveCommand('RESTORE'),'admin-test');
+ assert.equal((await getContract(db,budget.id,1)).logisticsRecord?.state,'ACTIVE');
+ assert((await financial.get()).updateTime!.isEqual(f.updateTime!));
  const archived=await manageAdministrativeRecord(db,await command(contract),'admin-test');assert.equal(archived.state,'ARCHIVED');assert((await financial.get()).updateTime!.isEqual(f.updateTime!));assert((await refs.draft.get()).updateTime!.isEqual(ds.updateTime!));
  const request=(body:unknown,token?:string)=>new Request('http://localhost/api/admin/registros/eliminacion',{method:'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify(body)});
  const previewBody={mode:'PREVIEW',subject};assert.equal((await POST(request(previewBody))).status,401);

@@ -1,3 +1,4 @@
+import {readLogisticsArchive} from './logisticsArchiveServer';
 import {missingMandateServicesMessage} from './approvedDocumentEdition';
 import type {PurchaseMandateSubmission} from '@/lib/purchaseMandate';
 import {purchaseMandateText,purchaseMandateVersion} from './purchaseMandate';
@@ -39,7 +40,7 @@ export function contractRefs(db:Firestore,budgetId:string,version:number) {
 export async function getContract(db:Firestore,id:string,v:number){
   const r=contractRefs(db,id,v);
   return db.runTransaction(async tx=>{
-    const administrativeState=await readAdministrativeStatus(db,{kind:'CONTRACT',id,version:v},tx);
+    const [administrativeState,logisticsRecord]=await Promise.all([readAdministrativeStatus(db,{kind:'CONTRACT',id,version:v},tx),readLogisticsArchive(db,{kind:'LOGISTICS',id,version:v},tx)]);
     const [snapshot, bs, as, os, docs] = await Promise.all([tx.get(r.draft), tx.get(r.budget), tx.get(r.acceptance), tx.get(operationRef(db,id,v)), tx.get(r.family.collection('documentation').doc(String(v)))]);
     let operation: OperationViewV2 | null = null;
     if (as.exists) {
@@ -56,7 +57,7 @@ export async function getContract(db:Firestore,id:string,v:number){
         pendingProcesses:['COBRANZA']};
     } else if (os.exists || snapshot.exists) reject('Falta aceptación de origen.');
     const identityReview=bs.exists?await readOperationIdentity(db,tx,id,v):null;
-    if(!snapshot.exists)return {administrativeState,identityReview,draft:null,budget:bs.data() as BudgetV2,requests:[],submissions:(await tx.get(r.draft.collection("submissions"))).docs.map(doc=>doc.data() as PurchaseMandateSubmission),readiness:null,operation};
+    if(!snapshot.exists)return {administrativeState,logisticsRecord,identityReview,draft:null,budget:bs.data() as BudgetV2,requests:[],submissions:(await tx.get(r.draft.collection("submissions"))).docs.map(doc=>doc.data() as PurchaseMandateSubmission),readiness:null,operation};
     const draft=snapshot.data() as ContractDraftV2;
     const consent=await tx.get(r.draft.collection('conformity').doc('current'));
     const addressHash=paymentAddressHashOrNull(draft.personalData);
@@ -69,7 +70,7 @@ export async function getContract(db:Firestore,id:string,v:number){
       readiness=e.data() as ContractReadyEvidenceV1;verifyReadyEvidence(b.data() as BudgetV2,a.data() as BudgetAcceptanceV2,draft,readiness);
     }
     const [requests,submissions]=await Promise.all([tx.get(r.draft.collection('requests')),tx.get(r.draft.collection('submissions'))]);
-    return {administrativeState,identityReview,draft,budget:bs.data() as BudgetV2,readiness,operation,clientConformity,requests:requests.docs.map(x=>{const {tokenHash:_hash,submissionDigest:_digest,...safe}=x.data();void _hash;void _digest;return safe;}),submissions:submissions.docs.map(x=>x.data() as PurchaseMandateSubmission)};
+    return {administrativeState,logisticsRecord,identityReview,draft,budget:bs.data() as BudgetV2,readiness,operation,clientConformity,requests:requests.docs.map(x=>{const {tokenHash:_hash,submissionDigest:_digest,...safe}=x.data();void _hash;void _digest;return safe;}),submissions:submissions.docs.map(x=>x.data() as PurchaseMandateSubmission)};
   });
 }
 const actionKeys:Record<string,string[]>={SAVE_CONTRACT_EDITOR:['personalData','employmentData','productDetails','contractPlanCuotas','firstInstallmentDueDate','preferredMonthlyDueDay','issuePlace'],OPEN_OR_CREATE:[],RECORD_CLIENT_CONFORMITY:['evidence'],MARK_READY_TO_FORMALIZE:[],RETURN_TO_DRAFT:['reason'],UPDATE_PRODUCT_DETAILS:['productDetails'],UPDATE_PERSONAL_DATA:['personalData'],UPDATE_EMPLOYMENT_DATA:['employmentData'],SET_CONTRACT_PLAN:['contractPlanCuotas'],SET_PAYMENT_DATES:['firstInstallmentDueDate','preferredMonthlyDueDay'],CREATE_CLIENT_DATA_REQUEST:[],REVOKE_CLIENT_DATA_REQUEST:[],APPLY_CLIENT_SUBMISSION:['submissionId']};
