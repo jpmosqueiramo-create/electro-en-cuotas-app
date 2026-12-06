@@ -29,6 +29,19 @@ async function run(){
   const reader=GET(new Request('http://localhost',{signal:controller.signal})).body!.getReader();
   try{
     await reader.read();
+    // A private plan may not be part of the approved public projection.
+    const privateDraft = createCatalogReferenceDraft(product);
+    privateDraft.planesActivos[6] = true;
+    await ref.set({...product,planesActivos:privateDraft.planesActivos});
+    const nextOffer = {...offer,from:'2099-01-02',until:'2099-02-01'};
+    await pub.update({nextOffer});
+    const previous = (await pub.get()).data()!;
+    const edit = await POST(new NextRequest('http://localhost',{method:'POST',headers:{Authorization:'Bearer '+idToken},
+      body:JSON.stringify({draft:{...privateDraft,descripcion:'Descripción actualizada',imagenUrls:['/nueva.jpg']}})}),{params:Promise.resolve({id})});
+    assert.equal(edit.status,200,await edit.text());
+    assert.deepEqual((await pub.get()).data(),{...previous,descripcion:'Descripción actualizada',imagenUrls:['/nueva.jpg']});
+    await ref.set(product);
+    await pub.set({...dto,offer,estimatedPlanCounts:[12]});
     for(const enabled of [[12],[8,12],[8],[],[12]]){
       const draft=createCatalogReferenceDraft(product);
       draft.planesActivos[8]=enabled.includes(8); draft.planesActivos[12]=enabled.includes(12);
