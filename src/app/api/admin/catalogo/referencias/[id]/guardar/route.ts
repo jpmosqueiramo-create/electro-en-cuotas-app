@@ -32,6 +32,7 @@ export async function POST(req: NextRequest, context: {params: Promise<{id: stri
       } catch(error) { throw new InvalidEdit(error instanceof Error ? error.message : 'Ficha inválida.'); }
       const raw = {...original,...patch};
       const draft = createCatalogReferenceDraft(raw);
+      let offerPending = false;
       if (current?.publicado) {
         const base = prepareCatalogPublication(id,raw);
         const errors = base.validation.errors.filter(e=>!e.startsWith('planesActivos:'));
@@ -58,13 +59,15 @@ export async function POST(req: NextRequest, context: {params: Promise<{id: stri
             !covered(p.cuotas,p.cuotaEstimada) && (reviewedCounts.includes(p.cuotas) || (p.cuotas!==12 &&
             !current.planesPublicados?.some((old:{cuotas:number;cuotaEstimada:number})=>old.cuotas===p.cuotas && old.cuotaEstimada===p.cuotaEstimada))));
           if (needsReview) {
-            if (id === KANJI_TARIFF_PRODUCT_ID) throw new InvalidEdit("Los nuevos importes de la Kanji requieren una oferta pública revisada.");
-            const prepared = await prepareOffer(db,tx,id,raw);
-            if (current.nextOffer || !prepared.review?.offer || !prepared.dto ||
-                counts.some(n=>!prepared.review?.offer?.plans.some(p=>p.count===n))) {
-              throw new InvalidEdit('La oferta vigente no cubre estos importes o plazos. Revisá las condiciones comerciales antes de guardar.');
+            const prepared = id !== KANJI_TARIFF_PRODUCT_ID && !current.nextOffer
+              ? await prepareOffer(db,tx,id,raw)
+              : undefined;
+            const reviewed = prepared?.review?.offer;
+            if (prepared?.dto && reviewed && counts.every(n=>reviewed.plans.some(p=>p.count===n))) {
+              tx.set(publicRef,prepared.dto);
+            } else {
+              offerPending = true;
             }
-            tx.set(publicRef,prepared.dto);
           } else {
             tx.update(publicRef,{...publicDetails,planesPublicados:plans,enabledPlanCounts:counts,
               estimatedPlanCounts:counts.filter(n=>!reviewedCounts.includes(n))});
@@ -73,7 +76,7 @@ export async function POST(req: NextRequest, context: {params: Promise<{id: stri
       }
       if (typeof patch.costoProveedor==='number' && catalogCostChanged(original,patch.costoProveedor)) patch.fechaActualizacionPrecio=FieldValue.serverTimestamp();
       if (Object.keys(patch).length) tx.update(privateRef,patch as FirebaseFirestore.UpdateData<FirebaseFirestore.DocumentData>);
-      return {published:current?.publicado===true,updated:!!Object.keys(patch).length};
+      return {published:current?.publicado===true,updated:!!Object.keys(patch).length,offerPending};
     });
     return Response.json(result);
   } catch(error) {

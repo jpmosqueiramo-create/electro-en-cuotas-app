@@ -176,8 +176,9 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
       const patch = buildCatalogReferencePrivatePatch(nextDraft, editing.original ?? {});
       let id = editing.id;
       let published = false;
+      let offerPending = false;
       if (id) {
-        ({published} = await request<{published:boolean}>(id,"guardar",{draft:nextDraft}));
+        ({published,offerPending} = await request<{published:boolean;offerPending:boolean}>(id,"guardar",{draft:nextDraft}));
       } else {
         const created = await addDoc(collection(db, "productos"), {
           ...patch, activo: false, publicado: false, fechaCreacion: new Date(), fechaActualizacionPrecio: serverTimestamp(),
@@ -189,7 +190,7 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
       const saved = await getDoc(doc(db, "productos", id));
       const original: CatalogReferenceOriginal = { ...saved.data(), id };
       setEditing({ id, original }); setDraft(createCatalogReferenceDraft(original)); setDirty(false); setFiles([]); setExternalUrl("");
-      setMessage(published ? "Cambios guardados en el catálogo público." : "Ficha privada guardada.");
+      setMessage(offerPending ? "Cambios guardados en la ficha interna. La actualización de la oferta pública queda pendiente." : published ? "Cambios guardados en el catálogo público." : "Ficha privada guardada.");
       await onRefresh();
     } catch (failure) { setError(failure instanceof Error ? failure.message : "No pudimos guardar la referencia."); }
     finally { setBusy(""); }
@@ -407,7 +408,7 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
             }} />
           <CatalogEconomicPanel productId={editing.id} saved={editing.id?overrides?.[editing.id]:undefined} updated={updatedTariff} draft={draft} config={overrides?tariffConfig:null} dirty={dirty}/>
           <Section number="06" title="Publicación"><p className="text-sm font-semibold text-brand-primary">{dirty ? "Cambios locales sin guardar" : editing.id ? catalogPublicationLabel(statuses[editing.id]) : "Borrador / No publicada"}</p>
-            <p className="mt-2 text-sm text-text-secondary">Si la referencia está publicada, los cambios se reflejan en el catálogo al guardar.</p>
+            <p className="mt-2 text-sm text-text-secondary">En fichas publicadas, los cambios comerciales se reflejan cuando la oferta los admite.</p>
             <div className="mt-4 flex flex-wrap gap-3"><button type="submit" className={primary}>{busy === "save" ? "Guardando…" : editing.id ? "Guardar cambios" : "Guardar referencia"}</button><button type="button" className={secondary} disabled={!editing.id || dirty} onClick={() => editing.id && void openPreview(editing.id)}><Eye size={16} aria-hidden="true" />{publicationPreviewLabel(editing.id ? statuses[editing.id] : undefined)}</button></div>
           </Section>
         </fieldset>

@@ -40,6 +40,19 @@ async function run(){
       body:JSON.stringify({draft:{...privateDraft,descripcion:'Descripción actualizada',imagenUrls:['/nueva.jpg']}})}),{params:Promise.resolve({id})});
     assert.equal(edit.status,200,await edit.text());
     assert.deepEqual((await pub.get()).data(),{...previous,descripcion:'Descripción actualizada',imagenUrls:['/nueva.jpg']});
+    const beforeCommercial = (await pub.get()).data();
+    const changedCost = {...privateDraft,costoProveedor:"581000"};
+    const cost = await POST(new NextRequest('http://localhost',{method:'POST',headers:{Authorization:'Bearer '+idToken},
+      body:JSON.stringify({draft:changedCost})}),{params:Promise.resolve({id})});
+    assert.equal(cost.status,200);
+    assert.equal((await cost.json()).offerPending,true);
+    assert.equal((await ref.get()).get('costoProveedor'),581000);
+    const factor = await POST(new NextRequest('http://localhost',{method:'POST',headers:{Authorization:'Bearer '+idToken},
+      body:JSON.stringify({change:{terms:[8],factor:2.75}})}),{params:Promise.resolve({id})});
+    assert.equal(factor.status,200);
+    assert.equal((await factor.json()).offerPending,true);
+    assert.equal((await ref.get()).get('factoresPlanes.8'),2.75);
+    assert.deepEqual((await pub.get()).data(),beforeCommercial);
     await ref.set(product);
     await pub.set({...dto,offer,estimatedPlanCounts:[12]});
     for(const enabled of [[12],[8,12],[8],[],[12]]){

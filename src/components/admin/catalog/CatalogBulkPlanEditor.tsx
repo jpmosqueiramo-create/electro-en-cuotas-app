@@ -64,6 +64,7 @@ export function CatalogBulkPlanEditor({ products, selectAll, onRefresh, onClose 
     setMessage("");
     let processed = 0;
     let updated = 0;
+    let pendingOffers = 0;
     try {
       if (!user) throw Error("Volvé a iniciar sesión.");
       for (const {product} of targets) {
@@ -74,11 +75,12 @@ export function CatalogBulkPlanEditor({ products, selectAll, onRefresh, onClose 
         const result = await response.json();
         if (!response.ok) throw Error(product.nombre+' · '+(result.error ?? 'No se pudo guardar.'));
         if (result.updated) updated++;
+        if (result.offerPending) pendingOffers++;
         processed++;
         setMessage(`${processed} de ${targets.length} productos procesados.`);
       }
       setSelected(new Set());
-      setMessage(`${updated} productos actualizados. ${processed - updated} ya tenían esos valores.`);
+      setMessage(`${updated} productos actualizados. ${processed - updated} ya tenían esos valores.${pendingOffers ? ` ${pendingOffers} con actualización de oferta pública pendiente.` : ""}`);
     } catch (failure) {
       setSelected(new Set(targets.slice(processed).map(({ product }) => product.id)));
       const detail = failure instanceof Error ? failure.message : "Reintentá la operación.";
@@ -92,7 +94,7 @@ export function CatalogBulkPlanEditor({ products, selectAll, onRefresh, onClose 
 
   return <CatalogDialog title="Editar planes y factores en lote" onClose={onClose} closeDisabled={saving} wide>
     <form onSubmit={save} className="space-y-4">
-      <p className="text-sm text-text-secondary">Al guardar, los productos publicados actualizan sus planes en el catálogo. Los borradores conservan su estado.</p>
+      <p className="text-sm text-text-secondary">Los cambios se guardan en las fichas. Los planes se actualizan en el catálogo cuando la oferta los admite.</p>
       <fieldset disabled={saving} className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Plazo para filtrar productos">
