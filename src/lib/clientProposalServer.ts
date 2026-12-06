@@ -1,4 +1,4 @@
-import {editionBinding} from './approvedDocumentEdition';
+import {editionBinding,missingMandateServicesMessage} from './approvedDocumentEdition';
 import {approvedProposalPdf} from './approvedDocumentRenderer';
 import {catalogEligibility} from './catalogPlanEligibility';
 import {createHash} from 'node:crypto';
@@ -39,6 +39,7 @@ export async function prepareClientProposal(db:Firestore,id:string,version:numbe
   if(d.budgetId!==id||d.budgetVersion!==version||d.acceptedOptionId!==origin.acceptedOptionId||stable(d.acceptedReferenceSnapshot)!==stable(origin.acceptedReferenceSnapshot))throw Error('Origen inconsistente.');
   if(editionBinding(d).documentEdition){
    const source=(d as ContractDraftV2 & {pricingSource?:{modality?:string}}).pricingSource;
+   if(!d.commercialPreparation?.loop)throw Error(missingMandateServicesMessage(d.acceptedReferenceSnapshot.categoriaLogisticaSnapshot));
    if(source?.modality!=='INSTALLMENTS')throw Error('Esta edición requiere mandato en cuotas.');
  }
  const projection=clientProposal(d),digest=proposalDigest(d);

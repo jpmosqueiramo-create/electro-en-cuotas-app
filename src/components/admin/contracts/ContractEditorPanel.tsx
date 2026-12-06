@@ -1,4 +1,5 @@
 'use client';
+import {editionBinding,missingMandateServicesMessage} from '@/lib/approvedDocumentEdition';
 import Link from 'next/link';
 import {proposalAcceptanceIssues} from '@/lib/contractIssuanceGuidance';
 import {LoopContractServicePanel} from './LoopContractServicePanel';
@@ -15,6 +16,7 @@ export function ContractEditorPanel({draft,busy,onDirty,onSave}:{draft:ContractD
  const [loopServices,setLoopServices]=useState<LoopServiceSelection|null>(draft.commercialPreparation?.loop?{...draft.commercialPreparation.loop,cftPolicy:AUTOMATIC_CFT_POLICY}:null);
  const cftUpgradePending=Boolean(draft.commercialPreparation?.loop&&draft.commercialPreparation.loop.cftPolicy!==AUTOMATIC_CFT_POLICY),upgradeNotified=useRef(false);
  useEffect(()=>{if(cftUpgradePending&&!upgradeNotified.current){upgradeNotified.current=true;onDirty();}},[cftUpgradePending,onDirty]);
+ const missingServices=Boolean(editionBinding(draft).documentEdition && !loopServices);
  const reference={...draft.acceptedReferenceSnapshot,imagenUrls:[]};let previewError='';let preview:ReturnType<typeof prepareContractCommercial>|null=null,rows:ReturnType<typeof contractSchedule>=[],amount=0;
  try{const e=contractEconomics(reference,plan);amount=e.contractInstallmentAmount;if(first)rows=contractSchedule(e,first,day);preview=loopServices&&rows.length?prepareLoopContractCommercial(e,place.trim()||'PENDIENTE',loopServices,rows):prepareContractCommercial(e,place.trim()||'PENDIENTE');}catch(e){previewError=e instanceof Error?e.message:'Revisá los importes y las fechas.';}
  const serviceParts=preview&&rows.length?contractServiceInstallmentParts(preview,rows):[];
@@ -32,7 +34,8 @@ export function ContractEditorPanel({draft,busy,onDirty,onSave}:{draft:ContractD
    <div className="grid gap-3 sm:grid-cols-2"><label>Fecha de entrega y primera cuota<input aria-label="Primera cuota" required type="date" className={control} value={first} onChange={e=>setFirst(e.target.value)}/></label><label>Día habitual<input aria-label="Día habitual" required type="number" min="1" max="31" className={control} value={day} onChange={e=>setDay(Number(e.target.value))}/></label><label className="sm:col-span-2">Lugar de emisión<input aria-label="Lugar de emisión" required maxLength={200} className={control} value={place} onChange={e=>setPlace(e.target.value)}/></label></div>
    {rows.length>0&&<section className="space-y-2"><h3 className="font-bold">Cronograma</h3><div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr><th>Cuota</th><th>Vencimiento</th><th>Importe</th><th>Servicio incluido</th></tr></thead><tbody>{rows.map((r,index)=><tr key={r.installmentNumber}><td>{r.installmentNumber}</td><td>{r.dueDate.split('-').reverse().join('/')}</td><td>{money(Math.round(r.amount*100))}</td><td>{preview?money(serviceParts[index]):"Pendiente"}</td></tr>)}</tbody></table></div></section>}
    {preview?.loop&&<section className="space-y-2"><h3 className="font-bold">Amortización por fechas reales</h3><p>TEM equivalente con IVA: {preview.loop.monthlyEquivalentRate===null?'No corresponde':`${(preview.loop.monthlyEquivalentRate*100).toFixed(4)} %`} · TEA implícita con IVA: {preview.loop.effectiveAnnualRate===null?'No corresponde':`${(preview.loop.effectiveAnnualRate*100).toFixed(4)} %`} · TNA mensual equivalente con IVA: {preview.loop.nominalMonthlyAnnualRate===null?'No corresponde':`${(preview.loop.nominalMonthlyAnnualRate*100).toFixed(4)} %`}</p><div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr><th>Cuota</th><th>Capital</th><th>Interés neto</th><th>IVA interés</th><th>Saldo</th></tr></thead><tbody>{preview.loop.amortization.map(r=><tr key={r.installmentNumber}><td>{r.installmentNumber}</td><td>{money(r.principalCents)}</td><td>{money(r.interestNetCents)}</td><td>{money(r.interestVatCents)}</td><td>{money(r.balanceCents)}</td></tr>)}</tbody></table></div></section>}
-   <button className={btn}>{busy?'Guardando…':'Guardar datos del contrato'}</button>
+   {missingServices&&<p role="status">{missingMandateServicesMessage(reference.categoriaLogisticaSnapshot)}</p>}
+   <button className={btn} disabled={missingServices}>{busy?'Guardando…':'Guardar datos del contrato'}</button>
   </fieldset>
  </form>;
 }

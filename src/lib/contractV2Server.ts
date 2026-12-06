@@ -1,3 +1,4 @@
+import {missingMandateServicesMessage} from './approvedDocumentEdition';
 import type {PurchaseMandateSubmission} from '@/lib/purchaseMandate';
 import {purchaseMandateText,purchaseMandateVersion} from './purchaseMandate';
 import {approvedEdition,editionBinding} from './approvedDocumentEdition';
@@ -175,6 +176,7 @@ export async function contractCommand(db:Firestore,id:string,v:number,input:unkn
       if(editionBinding(d).documentEdition && o.contractPlanCuotas<=1)reject('Esta edición requiere una operación financiada.');
       const economicTerms=contractEconomics({...d.acceptedReferenceSnapshot,imagenUrls:[]},Number(o.contractPlanCuotas));
       const firstInstallmentDueDate=calendarDate(o.firstInstallmentDueDate),preferredMonthlyDueDay=dueDay(o.preferredMonthlyDueDay);
+      if(editionBinding(d).documentEdition && o.loopServices===undefined && !d.commercialPreparation?.loop)reject(missingMandateServicesMessage(d.acceptedReferenceSnapshot.categoriaLogisticaSnapshot));
       if(d.commercialPreparation?.loop&&o.loopServices===undefined)reject('Recargá el panel para conservar el desglose del nuevo contrato.');
       let commercialPreparation=prepareContractCommercial(economicTerms,o.issuePlace as string);
       if(o.loopServices!==undefined){
