@@ -7,6 +7,7 @@ import { buildCatalogReferencePrivatePatch, createCatalogReferenceDraft } from "
 import { buildCatalogBulkPlanPatch } from "@/lib/catalogBulkPlans";
 import { catalogCostChanged } from "@/lib/catalogPriceDate";
 import { KANJI_TARIFF_PRODUCT_ID } from "@/lib/productTariff";
+import { repriceCatalogOffers } from "@/lib/catalogOfferRepricingServer";
 import { prepareOffer } from "@/lib/catalogPublicationService";
 import type { OfferPlan } from "@/lib/catalogOfferProjection";
 
@@ -33,21 +34,30 @@ export async function POST(req: NextRequest, context: {params: Promise<{id: stri
       const raw = {...original,...patch};
       const draft = createCatalogReferenceDraft(raw);
       let offerPending = false;
+      let minimum: {count:number; payment:number}[] | undefined;
       if (current?.publicado) {
         const base = prepareCatalogPublication(id,raw);
         const errors = base.validation.errors.filter(e=>!e.startsWith('planesActivos:'));
         if (errors.length) throw new InvalidEdit(errors.join('. '));
         const originalDraft = createCatalogReferenceDraft(original);
-        const economicChange = catalogCostChanged(original,Number(draft.costoProveedor)) ||
-          originalDraft.categoriaLogistica !== draft.categoriaLogistica;
-        const plansChanged = Object.entries(draft.planesActivos).some(([key,active]) => {
-          const term = Number(key);
-          return active !== originalDraft.planesActivos[term] ||
-            (active && draft.factoresPlanes[term] !== originalDraft.factoresPlanes[term]);
-        });
+        const costChanged = catalogCostChanged(original,Number(draft.costoProveedor));
+        const categoryChanged = originalDraft.categoriaLogistica !== draft.categoriaLogistica;
+        const economicChange = costChanged || categoryChanged;
+        const plansChanged = Object.entries(draft.planesActivos).some(([key,active]) =>
+          active !== originalDraft.planesActivos[Number(key)]);
+        const factorsChanged = Object.keys(draft.planesActivos).map(Number).filter(term =>
+          draft.planesActivos[term] && draft.factoresPlanes[term] !== originalDraft.factoresPlanes[term]);
+        const sameProvider = originalDraft.proveedor === draft.proveedor;
         const publicDetails = {nombre:draft.nombre,descripcion:draft.descripcion,imagenUrls:draft.imagenUrls,
           tipoProducto:draft.tipoProducto || FieldValue.delete()};
-        if (!body.change && !economicChange && !plansChanged && originalDraft.proveedor === draft.proveedor) {
+        if (current.offer && !categoryChanged && !plansChanged && sameProvider && (costChanged || factorsChanged.length)) {
+          const result = await repriceCatalogOffers(db,tx,id,current,draft,costChanged,factorsChanged);
+          if (result.patch) tx.update(publicRef,{...publicDetails,...result.patch});
+          else {
+            offerPending = true;
+            minimum = result.minimum;
+          }
+        } else if (!body.change && !economicChange && !plansChanged && !factorsChanged.length && sameProvider) {
           tx.update(publicRef,publicDetails);
         } else {
           const plans = base.dto?.planesPublicados ?? [];
@@ -76,7 +86,7 @@ export async function POST(req: NextRequest, context: {params: Promise<{id: stri
       }
       if (typeof patch.costoProveedor==='number' && catalogCostChanged(original,patch.costoProveedor)) patch.fechaActualizacionPrecio=FieldValue.serverTimestamp();
       if (Object.keys(patch).length) tx.update(privateRef,patch as FirebaseFirestore.UpdateData<FirebaseFirestore.DocumentData>);
-      return {published:current?.publicado===true,updated:!!Object.keys(patch).length,offerPending};
+      return {published:current?.publicado===true,updated:!!Object.keys(patch).length,offerPending,...(minimum?.length ? {minimum} : {})};
     });
     return Response.json(result);
   } catch(error) {

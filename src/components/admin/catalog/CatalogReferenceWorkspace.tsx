@@ -177,8 +177,11 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
       let id = editing.id;
       let published = false;
       let offerPending = false;
+      let minimum: {count:number; payment:number}[] = [];
       if (id) {
-        ({published,offerPending} = await request<{published:boolean;offerPending:boolean}>(id,"guardar",{draft:nextDraft}));
+        const result = await request<{published:boolean;offerPending:boolean;minimum?:{count:number;payment:number}[]}>(id,"guardar",{draft:nextDraft});
+        ({published,offerPending} = result);
+        minimum = result.minimum ?? [];
       } else {
         const created = await addDoc(collection(db, "productos"), {
           ...patch, activo: false, publicado: false, fechaCreacion: new Date(), fechaActualizacionPrecio: serverTimestamp(),
@@ -190,7 +193,10 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
       const saved = await getDoc(doc(db, "productos", id));
       const original: CatalogReferenceOriginal = { ...saved.data(), id };
       setEditing({ id, original }); setDraft(createCatalogReferenceDraft(original)); setDirty(false); setFiles([]); setExternalUrl("");
-      setMessage(offerPending ? "Cambios guardados en la ficha interna. La actualización de la oferta pública queda pendiente." : published ? "Cambios guardados en el catálogo público." : "Ficha privada guardada.");
+      const minimumLabel = minimum.map(({count,payment}) => `${count} cuotas de ${money(payment)}`).join(", ");
+      setMessage(offerPending
+        ? `Cambios guardados en la ficha interna. La actualización de la oferta pública queda pendiente.${minimumLabel ? ` Mínimo para cubrir el producto y los servicios: ${minimumLabel}.` : ""}`
+        : published ? "Cambios guardados en el catálogo público." : "Ficha privada guardada.");
       await onRefresh();
     } catch (failure) { setError(failure instanceof Error ? failure.message : "No pudimos guardar la referencia."); }
     finally { setBusy(""); }
