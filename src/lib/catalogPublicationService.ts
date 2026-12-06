@@ -2,6 +2,7 @@ import {localEconomicEnvironment,productionKanjiTariffEnvironment} from "./produ
 import {KANJI_TARIFF_PRODUCT_ID} from "./productTariff";
 import {createCatalogReferenceDraft} from './catalogReferenceEditor';
 import {reviewCatalogOffer} from './catalogOfferReviewServer';
+import {catalogOfferSchedule} from "./catalogOfferSchedulingServer";
 import {contractValueHash} from './contractIntegrityV2';
 import type { Firestore,Transaction } from "firebase-admin/firestore";
 import {
@@ -56,6 +57,7 @@ export async function previewCatalogReferencePublication(db: PublicationStore, i
       canPublish: id!==KANJI_TARIFF_PRODUCT_ID && !!(prepared.review?.offer || prepared.review?.consultation || canPublishEstimate(prepared, current.data())),
       ...(id===KANJI_TARIFF_PRODUCT_ID?{privateOnly:true,fingerprint:null}:{}),
       hasPublicProjection: current.exists,
+      schedule: catalogOfferSchedule(current.data()),
       hasUnpublishedChanges: !prepared.dto || (prepared.review?.offer ? !current.exists || contractValueHash(current.data())!==contractValueHash(prepared.dto) : !isCurrentCatalogProjection(current.data(), prepared.dto)),
     };
   });

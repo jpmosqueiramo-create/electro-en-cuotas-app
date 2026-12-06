@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { parsePublicCatalogReference, isPublicReferenceId, publicCatalogSelection, selectPublishedPlan } from "../src/lib/publicCatalogContract";
 import {preparePublicEightInstallmentDisclosure,preparePublicOfferRenewal} from "../src/lib/catalogPublicInstallmentDisclosure";
+import {catalogOfferSchedule} from "../src/lib/catalogOfferSchedulingServer";
 import {todayArgentina} from "../src/lib/catalogOfferProjection";
 import {KANJI_TARIFF} from "../src/lib/productTariff";
 import { publicFixture, publicSensitivePaths, forbiddenPublicKeys } from "./helpers/catalogC4Fixtures";
@@ -44,6 +45,13 @@ async function run() {
   const successor = {...offer,from:"2026-12-08",until:"2026-12-31",cash:2_800_000,
     plans:offer.plans.map(plan => ({...plan,payment:399_000,total:3_192_000}))};
   const scheduled = {...mixed,offer:current,...preparePublicOfferRenewal(current,successor)};
+  const editorialBefore = catalogOfferSchedule(scheduled,"2026-12-07");
+  const editorialAfter = catalogOfferSchedule(scheduled,"2026-12-08");
+  assert.equal(editorialBefore?.start,"2026-12-08");
+  assert.equal(editorialBefore?.next?.until,"2026-12-31");
+  assert.equal(editorialAfter?.start,"2027-01-01");
+  assert.notEqual(editorialBefore?.source,editorialAfter?.source);
+  assert.equal(catalogOfferSchedule({...scheduled,publicado:false},"2026-12-07"),undefined);
   const before = parsePublicCatalogReference(dto.referenciaId,scheduled,true,"2026-12-07");
   const after = parsePublicCatalogReference(dto.referenciaId,scheduled,true,"2026-12-08");
   assert.equal(before?.offer?.plans[0]?.cftea.toFixed(2),"55.38");

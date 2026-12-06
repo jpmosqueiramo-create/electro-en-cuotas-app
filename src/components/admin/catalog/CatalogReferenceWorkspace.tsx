@@ -42,6 +42,7 @@ const primary = "inline-flex min-h-11 items-center justify-center gap-2 rounded-
 const input = "min-h-11 w-full min-w-0 rounded-xl border border-border-color bg-surface px-3 py-2 text-base text-text-primary focus:outline-2 focus:outline-brand-primary";
 type ReferencePreview = CatalogPublicationPreview & {
   privateOnly?: boolean;
+  schedule?: {active: OfferDetails; start: string; next?: OfferDetails; source: string};
   review?: {source: string; cashStatus: string; planStatus: Record<number, string>; consultation?: boolean; offer?: OfferDetails; privateApprovalAvailable?: boolean};
 };
 
@@ -117,6 +118,7 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
   }
 
 
+  const [scheduleError, setScheduleError] = useState("");
   const request = useCallback(async <T,>(id: string, action: string, body?: unknown): Promise<T> => {
     if (!user) throw new Error("Tu sesión no está disponible. Volvé a ingresar.");
     const response = await fetch(`/api/admin/catalogo/referencias/${encodeURIComponent(id)}/${action}`, {
@@ -126,6 +128,9 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
     });
     const data = await response.json();
     if (!response.ok && !(action === "preview" && response.status === 400 && data.validation)) {
+      if (data.error === "OFFER_RENEWAL_CHANGED") throw new Error("La oferta cambió. Cerrá y volvé a abrir la vista previa.");
+      if (data.error === "INVALID_OFFER_RENEWAL") throw new Error("Ingresá una fecha de finalización igual o posterior al inicio.");
+      if (data.error === "OFFER_RENEWAL_TERMS_INVALID") throw new Error("El calendario y los importes no son compatibles con esta vigencia.");
       if (action === "aprobacion-privada" && response.status === 400 && typeof data.error === "string") throw new Error(data.error);
       if (data.error === "OFFER_PUBLICATION_REVIEW_REQUIRED" || data.error === "FINANCED_PUBLICATION_DISCLOSURES_INCOMPLETE") throw new Error("La oferta requiere revisión antes de publicarse.");
       if (data.error === "REFERENCE_CHANGED_SINCE_PREVIEW") throw new Error("La referencia cambió desde la vista previa. Revisá nuevamente antes de publicar.");
@@ -198,6 +203,7 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
     finally { setBusy(""); }
   }
   async function openPreview(id: string) {
+    setScheduleError("");
     if (dirty && editing?.id === id) { setError("Guardá los cambios privados antes de previsualizar su publicación."); return; }
     setError(""); setMessage(""); setBusy("preview");
     try {
@@ -219,6 +225,19 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
     } finally {
       setBusy("");
     }
+  }
+  async function scheduleNextOffer(until: FormDataEntryValue | null) {
+    if (!preview?.schedule || busy || typeof until !== "string") return;
+    const {referenciaId, schedule} = preview;
+    setBusy("schedule"); setScheduleError("");
+    try {
+      await request(referenciaId, "programar-vigencia", {source:schedule.source,until});
+      const value = await request<ReferencePreview>(referenciaId, "preview");
+      setPreview(value);
+      setStatuses(previous => ({...previous,[referenciaId]:value}));
+    } catch (failure) {
+      setScheduleError(failure instanceof Error ? failure.message : "No se pudo programar la vigencia.");
+    } finally { setBusy(""); }
   }
   async function publish() {
     if (!preview?.fingerprint || !preview.dto || busy) return;
@@ -403,6 +422,24 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
       </form>
     </CatalogDialog>}
     {preview && <CatalogDialog title={preview.privateOnly ? "Vista previa privada de la Kanji" : "Vista previa de publicación"} onClose={closePreview} closeDisabled={!!busy}>
+      {preview.schedule && <section className="mb-4 rounded-xl border border-border-color p-4" aria-label="Próxima vigencia">
+        <h3 className="font-semibold">Próxima vigencia</h3>
+        <p className="text-sm">Oferta actual hasta el <time dateTime={preview.schedule.active.until}>{preview.schedule.active.until}</time>.</p>
+        {preview.schedule.next && <p role="status" className="text-sm font-semibold">Vigencia programada del {preview.schedule.next.from} al {preview.schedule.next.until}.</p>}
+        <form key={preview.schedule.source} onSubmit={event => {
+          event.preventDefault();
+          void scheduleNextOffer(new FormData(event.currentTarget).get("until"));
+        }}>
+          <fieldset disabled={!!busy} className="mt-2 space-y-2">
+            <p className="text-sm">Inicio el {preview.schedule.start}. Se conservan las condiciones de la oferta.</p>
+            <label className="block text-sm">Fecha de finalización
+              <input className={input} name="until" type="date" min={preview.schedule.start} defaultValue={preview.schedule.next?.until ?? preview.schedule.start} required/>
+            </label>
+            <button type="submit" className={secondary}>{busy === "schedule" ? "Guardando…" : preview.schedule.next ? "Actualizar próxima vigencia" : "Programar próxima vigencia"}</button>
+          </fieldset>
+        </form>
+        {scheduleError && <p role="alert" className="text-sm text-red-700">{scheduleError}</p>}
+      </section>}
       {preview.privateOnly ? <>
         <p className="text-sm font-semibold">{preview.review?.planStatus[8] === "Completa" ? "8 cuotas · Completa" : "8 cuotas · Pendiente de validación"}</p>
         {preview.review?.offer && <CatalogOffer name={preview.dto?.nombre ?? "Kanji KJH-204"} {...preview.review.offer} preview/>}
