@@ -90,9 +90,13 @@ async function run(){
   try{
    const browser=await CatalogBrowser.open();
    try{
+    await browser.navigate('/aceptacion-final#'+[f.id,1,'traslado',invite.secret].join('/'));
+    await browser.until("document.body.innerText.includes('Solicitá a Logística un enlace vigente')",'enlace anterior vencido');
+    const timeOrigin=await browser.evaluate<number>('performance.timeOrigin');
     await browser.navigate('/aceptacion-final#'+[f.id,1,'traslado',next.secret].join('/'));
     await browser.until("document.body.innerText.includes('Domicilio de prueba 125')",'destino corregido');
-    assert.equal(await browser.evaluate("!!document.querySelector('blockquote')"),false);
+    assert.equal(await browser.evaluate('performance.timeOrigin'),timeOrigin);
+    assert.equal(await browser.evaluate("!!document.querySelector('[role=alert],blockquote')"),false);
     await browser.clickText('Autorizo el traslado a este domicilio');
     await browser.until("document.body.innerText.includes('Traslado autorizado')",'constancia del traslado');
     await browser.navigate('/login');await browser.until("typeof window.__FIREBASE_SIGN_IN__==='function'",'login');
