@@ -2,6 +2,13 @@ import './helpers/requireSafeEmulatorEnvironment';
 import {CatalogBrowser} from './helpers/catalogBrowser';
 import {catalogEconomicsTestRuntime} from '../src/lib/productionV2/catalogEconomicsTestPackage';
 import {startProductionBrowserServer} from './helpers/productionAdapterBrowserServer';
+import {productionPaths} from '../src/lib/productionV2/freeze';
+import {issueContractEditor} from '../src/lib/productionV2/simpleIssuance';
+import {getBudgetDocumentationBucket} from '../src/lib/budgetDocumentationStorage';
+import {readIssuedDocument} from '../src/lib/productionV2/documents';
+import {readFinancial} from '../src/lib/operationFinancialV2Server';
+import {readFulfillment} from '../src/lib/operationFulfillmentV2Server';
+import {writeFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {randomBytes,randomUUID} from 'node:crypto';
 import {productionReadyFixture} from './helpers/productionAdapterFixtures';
@@ -14,15 +21,12 @@ import {saveLoopTariffs} from '../src/lib/loopServiceTariffsServer';
 import {assertLoopContractForIssuance} from '../src/lib/finalProposalIssuance';
 
 async function run(){
- const db=admin.firestore(),actor='atma-test';
+ const db=admin.firestore(),actor=(await admin.auth().createUser({email:process.env.NEXT_PUBLIC_ADMIN_EMAIL!,emailVerified:true})).uid;
  await saveLoopTariffs(db,loopReferenceTariffs,0,actor);
- const f=await productionReadyFixture(actor,true,true);
+ const f=await productionReadyFixture(actor,true,true,undefined,'Horno Atma');
  const cmd=async(action:string,data:Record<string,unknown>)=>contractCommand(db,f.id,1,{action,commandId:randomUUID(),expectedRevision:(await f.r.draft.get()).get('revision'),...data},actor);
  const {draft:d}=await cmd('RETURN_TO_DRAFT',{reason:'Prueba de aceptación final'});
- // Give all three synthetic origin snapshots the same example product.
- const b=(await f.r.budget.get()).data()!,a=(await f.r.acceptance.get()).data()!;
- b.options.find((o:{optionId:string})=>o.optionId===a.acceptedOptionId).referenceSnapshot.nombre='Horno Atma';
- await Promise.all([f.r.budget.update({options:b.options}),f.r.acceptance.update({'optionSnapshot.referenceSnapshot.nombre':'Horno Atma'}),f.r.draft.update({'acceptedReferenceSnapshot.nombre':'Horno Atma'})]);
+ const b=f.b;
  const saved=await cmd('SAVE_CONTRACT_EDITOR',{personalData:d.personalData,employmentData:d.employmentData,productDetails:d.productDetails,contractPlanCuotas:12,firstInstallmentDueDate:'2026-12-09',preferredMonthlyDueDay:10,issuePlace:'Lugar sintético',loopServices:{category:'A',tariffRevision:1,otherServicesCents:0,cftAnnualPercent:null,cftBasis:'',supplierTaxId:'20123456786',notePaymentPlace:'Domicilio sintético',noteDueDate:'2027-11-10',acceptanceChannel:'',proposalSentAt:'',clientAcceptedAt:''}});
  const p=await prepareClientProposal(db,f.id,1,{commandId:randomUUID(),expectedRevision:saved.draft.revision},actor);
  const token=randomBytes(32).toString('hex');
@@ -50,6 +54,17 @@ async function run(){
  assert.equal(assertLoopContractForIssuance(loaded.draft!).acceptanceChannel,'WEB_LINK');
  const receipts=await db.collection(b.sourceCollection).doc(b.solicitudId).collection('aceptacionesFinales').get();
  assert.equal(receipts.size,1);assert.equal(receipts.docs[0].get('sentAt'),sent.sentAt);assert.equal(receipts.docs[0].get('text'),view.phrase);
+ const tracking=await readFulfillment(db,f.id,1);assert.equal(tracking.state.productName,'Horno Atma');
+ const funds=await readFinancial(db,f.id,1,{uid:actor,admin:true},'ADMIN');assert.equal(funds.active,false);
+ const runtime=catalogEconomicsTestRuntime(db,admin.auth(),[actor]),bucket=await getBudgetDocumentationBucket();
+ await db.doc(productionPaths.counter).create({schemaVersion:'CONTRACT_NUMBER_COUNTER_V1',policyId:'CONTRACT_NUMBERING_V1',executionMode:'PRODUCTION',active:true,lastAllocatedSequence:'0',initializationAuthorizationReference:'SYNTHETIC_ONLY'});
+ const issued=await issueContractEditor(runtime,bucket,f.id,1,{commandId:randomUUID(),expectedRevision:loaded.draft!.revision,confirmed:true},actor);
+ console.log('Emitido',issued.contractNumber);
+ for(const kind of ['MANDATE','PAGARE'] as const){
+  const bytes=await readIssuedDocument(runtime,bucket,f.id,1,kind,actor);
+  assert.equal(bytes.subarray(0,5).toString(),'%PDF-');
+  if(process.env.ATMA_DEMO_OUT)writeFileSync(process.env.ATMA_DEMO_OUT+'/'+kind+'.pdf',bytes);
+ }
  console.log('Atma: contrato, anexos I a III y pagaré revisados. Envío y aceptación registrados en la solicitud. Reintento sin duplicado.');
 }
 run().catch(e=>{console.error(e.message);process.exitCode=1;});

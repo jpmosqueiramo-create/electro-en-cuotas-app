@@ -18,11 +18,11 @@ import { getBudgetDocumentationBucket } from '../src/lib/budgetDocumentationStor
 import * as affiliateApi from '../src/app/api/afiliado/operaciones-v2/[budgetId]/[version]/route';
 import * as adminApi from '../src/app/api/admin/presupuestos-v2/[budgetId]/versions/[version]/custody/route';
 const db=admin.firestore();
-export async function custodyFixture(productId?:string) {
+export async function custodyFixture(productId?:string,productName?:string) {
  const id=`custody-${randomUUID()}`,r=contractRefs(db,id,1),{b}=fixture(id);
- if(productId){
+ if(productName||productId){
   const index=b.options.findIndex(o=>o.optionId==='option-1'),option=b.options[index];
-  b.options[index]={...option,referenceSnapshot:{...option.referenceSnapshot,source:'EXISTING_REFERENCE',referenceId:productId}};
+  b.options[index]={...option,referenceSnapshot:{...option.referenceSnapshot,...(productName?{nombre:productName}:{}),...(productId?{source:'EXISTING_REFERENCE' as const,referenceId:productId}:{})}};
  }
  await r.family.set({sourceCollection:b.sourceCollection,solicitudId:b.solicitudId,lastVersion:1});await r.budget.set(b);
  await acceptBudgetV2(db,{budgetId:id,version:1,acceptedOptionId:'option-1',preferredPlanCuotas:12,commandId:'accept'},'admin-demo');

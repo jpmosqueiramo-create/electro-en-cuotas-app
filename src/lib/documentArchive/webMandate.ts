@@ -13,7 +13,7 @@ export function webMandate(s:FinalSnapshot,p:FinalPackage,kind:FinalDocumentKind
  const commercial=snapshotCommercial(s.documentContext.parameters,s.economicTerms);
  const x=assertLoopContractForIssuance({economicTerms:s.economicTerms,commercialPreparation:commercial,paymentScheduleDraft:[...s.paymentSchedule.installments],acceptedReferenceSnapshot:s.acceptedReference},Date.parse(s.freeze.termsFrozenAt));
  const modalities:MandateModalities|undefined=p.id===modalitiesPackageId?JSON.parse(String(s.documentContext.parameters.modalitiesJson)):undefined;
- return mandateBlocks(s,p,kind,x,modalities);
+ return mandateBlocks(s,p,kind,x,modalities,true);
 }
 
 type ReviewSnapshot = Pick<FinalSnapshot,'issuer'|'economicTerms'|'employmentData'|'acceptedReference'|'productDetails'> & {
@@ -22,7 +22,7 @@ type ReviewSnapshot = Pick<FinalSnapshot,'issuer'|'economicTerms'|'employmentDat
  sourceDraft:Pick<FinalSnapshot['sourceDraft'],'budgetId'|'budgetVersion'>;
  documentContext:Pick<FinalSnapshot['documentContext'],'parameters'|'contractIssuePlace'|'contractIssueDate'|'promissoryNoteIssuePlace'|'promissoryNoteIssueDate'>;
 };
-export function mandateBlocks(s:ReviewSnapshot,p:FinalPackage,kind:FinalDocumentKind,x:ReturnType<typeof assertLoopContractForIssuance>,modalities:MandateModalities|undefined){
+export function mandateBlocks(s:ReviewSnapshot,p:FinalPackage,kind:FinalDocumentKind,x:ReturnType<typeof assertLoopContractForIssuance>,modalities:MandateModalities|undefined,issued=false){
  if(modalities && (modalities.subtotal!==x.cashPriceCents||modalities.finance!==x.financeGrossCents))throw Error('MODALITIES_PACKAGE_MISMATCH');
  const money=(n:number)=>n<0?'-'+formatDraftAmount(-n/100):formatDraftAmount(n/100),date=(v:string)=>v.split('-').reverse().join('/'),rate=(v:number|null)=>v===null?'No corresponde':(v*100).toLocaleString('es-AR',{maximumFractionDigits:6})+' %';
  const c=s.personalData,context=s.documentContext,provider=s.acceptedReference.proveedorSnapshot;
@@ -69,7 +69,7 @@ export function mandateBlocks(s:ReviewSnapshot,p:FinalPackage,kind:FinalDocument
   table(['Dato','Completar / verificar en la entrega'],[['Producto / marca / modelo',s.acceptedReference.nombre],['Serie / IMEI',serial],['Localidad / provincia',`${c.locality}, ${s.addressInterpretation.provinceDisplayName}`],['Domicilio efectivo de entrega',address],['Fecha y hora','____________________________'],['Responsable y carácter','____________________________ (Conductor LOOP / vendedor afiliado autorizado)']]);
   line('Inspección exterior y resultado',true);line('[ ] RECIBIDO sin daños visibles   [ ] RECIBIDO con observaciones aceptadas expresamente   [ ] RECHAZADO - NO ENTREGADO');line('Observaciones / embalaje / daños: __________________________________________________');line('Fotos y evidencia: __________  Responsable de custodia en rechazo: __________  Administración informada: __________');
   line(section(source.sources['04'].text,'La recepción física','Control documental de entrega por mandato'));
-  line('Control documental de entrega por mandato',true);line('[ ] Aceptación previa por enlace privado archivada [ ] Coincidencia con propuesta aceptada verificada [ ] Contrato físico firmado [ ] Anexo I firmado [ ] Anexo II firmado [ ] Pagaré original firmado [ ] Remito/constancia de rechazo');
+  line('Control documental de entrega por mandato',true);line((issued?'[ ] Aceptación previa por WhatsApp/email archivada':'[ ] Aceptación previa por enlace privado archivada')+' [ ] Coincidencia con propuesta aceptada verificada [ ] Contrato físico firmado [ ] Anexo I firmado [ ] Anexo II firmado [ ] Pagaré original firmado [ ] Remito/constancia de rechazo');
   line(section(source.sources['04'].text,'El responsable verificará','Firmas'));signatures(['Cliente / destinatario: firma y DNI','Responsable: firma y aclaración']);
  }else throw Error('LOOP_DOCUMENT_KIND_INVALID');
  return blocks;
