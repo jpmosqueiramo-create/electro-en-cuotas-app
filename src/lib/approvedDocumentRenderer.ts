@@ -1,4 +1,6 @@
 import {createHash} from 'node:crypto';
+import {webMandate} from './documentArchive/webMandate';
+import {snapshotCommercial} from './contractCommercialPreparation';
 import {archiveMandate} from './documentArchive/mandate';
 import {archiveProposal} from './documentArchive/proposal';
 import type {ContractBlock} from './documentArchive/content';
@@ -57,7 +59,8 @@ export async function renderBoundDocument(s:FinalSnapshot,p:FinalPackage,kind:Fi
     params.documentEdition!==approvedEdition || params.archiveManifestSha!==archiveManifestSha ||
     !params.modalitiesJson || !/^[a-f0-9]{64}$/.test(String(params.loopAcceptedProposalPdfHash)))throw Error('DOCUMENT_EDITION_MISMATCH');
  const parts:ContractBlock[][]=[[]];
- for(const block of archiveMandate(s,p,kind)){
+ const blocks=snapshotCommercial(params,s.economicTerms)?.loop?.acceptanceChannel==='WEB_LINK'?webMandate(s,p,kind):archiveMandate(s,p,kind);
+ for(const block of blocks){
   if(block.kind==='section')parts.push([]);
   parts.at(-1)!.push(block);
  }

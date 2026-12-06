@@ -1,7 +1,7 @@
 import {editionBinding} from '../approvedDocumentEdition';
 import {v9PackageId} from '../productionV9Policy';
 import {LOOP_PACKAGE_ID} from './loopDocuments';
-import {assertLoopContractForIssuance} from '../loopContractIssuance';
+import {assertLoopContractForIssuance} from '../finalProposalIssuance';
 import type {ContractDraftV2} from '../contractV2';
 import {OWNER_FINAL_PACKAGE_ID} from './ownerFinalDocuments';
 import {readProductionReadiness} from '../productionReadinessV2Server';

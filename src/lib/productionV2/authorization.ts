@@ -8,7 +8,7 @@ import type { ContractDraftV2 } from '../contractV2';
 import { assertFinalRenderer } from './pdf';
 import { argentinaBusinessDate, ISSUE_DATE_POLICY, ISSUE_DATE_TIME_ZONE } from './businessDate';
 import type { Transaction } from 'firebase-admin/firestore';
-import {assertLoopContractForIssuance} from '../loopContractIssuance';
+import {assertLoopContractForIssuance} from '../finalProposalIssuance';
 import {clientTermsDigest} from '../contractV2Server';
 import { exact, opaque, calendarDate } from '../contractV2';
 import { contractValueHash } from '../contractIntegrityV2';

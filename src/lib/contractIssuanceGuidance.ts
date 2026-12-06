@@ -7,7 +7,7 @@ export type AcceptanceIssue={field:AcceptanceField;message:string};
 export function proposalAcceptanceIssues(value:Pick<LoopServiceSelection,AcceptanceField>|null|undefined,quotedAt:string,asOf=Date.now()):AcceptanceIssue[]{
  if(!value)return [];
  const issues:AcceptanceIssue[]=[];
- if(!['WHATSAPP','EMAIL'].includes(value.acceptanceChannel))issues.push({field:'acceptanceChannel',message:'Seleccioná el canal por el que el cliente aceptó la propuesta.'});
+ if(!['WHATSAPP','EMAIL','WEB_LINK'].includes(value.acceptanceChannel))issues.push({field:'acceptanceChannel',message:'Seleccioná el canal por el que el cliente aceptó la propuesta.'});
  const dates=([['proposalSentAt','envío de la propuesta'],['clientAcceptedAt','aceptación del cliente']] as const).map(([field,label])=>{
   const text=value[field];let timestamp=NaN;
   try{if(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(text)){calendarDate(text.slice(0,10));timestamp=Date.parse(text+'-03:00');}}catch{/* Invalid calendar dates are reported below. */}
