@@ -38,6 +38,21 @@ async function main() {
     await browser.navigate("/admin/productos");
     const row=`document.querySelector('[data-reference-row="${id}"]')`;
     await browser.until(`!!${row}`,"bicicleta en el panel");
+    const bmx = "document.querySelector('[data-reference-row=bmx-demo]')";
+    await browser.until(`${bmx}?.querySelector('[data-minimum-term="8"]')?.innerText.includes('50.390')`,"mínimo en la BMX");
+    assert.equal(await browser.evaluate(`${row}.querySelector('[data-minimum-term]')`),null);
+    assert.equal(await browser.evaluate(`${bmx}.querySelector('[data-minimum-term="12"]')`),null);
+    await browser.clickText("Editar",bmx);
+    await browser.until("document.querySelector('#minimum-factor-8')?.innerText.includes('50.390')","mínimo junto al factor");
+    await browser.evaluate(`(()=>{
+      const input=document.querySelector('input[aria-label="Factor 8 cuotas"]');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'2.32');
+      input.dispatchEvent(new Event('input',{bubbles:true}));
+    })()`);
+    await browser.until("!document.querySelector('#minimum-factor-8')","factor suficiente");
+    await browser.clickText("Guardar cambios");
+    await browser.until(`!${bmx}.querySelector('[data-minimum-term]')`,"aviso retirado al guardar");
+    if(await browser.evaluate("!!document.querySelector('dialog[open]')")) await browser.clickText("Cerrar editor");
     await browser.clickText("Previsualizar publicación",row);
     await browser.until("!!document.querySelector('dialog input[name=until]')","oferta inicial");
     for(const [key,value] of Object.entries(terms)) await browser.evaluate(`document.querySelector('dialog [name=${key}]').value=${JSON.stringify(value)}`);

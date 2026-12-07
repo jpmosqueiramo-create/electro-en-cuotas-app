@@ -21,9 +21,10 @@ export function Section({ number, title, children, id }: { number: string; title
 }
 
 /** Controlled Admin fields. All IO and pending image state belong to the caller. */
-export function ReferenceConfigurator({ draft, supplierDirectory=[], onChange: change, legacyCode, externalUrl, files,
+export function ReferenceConfigurator({ draft, minimums={}, supplierDirectory=[], onChange: change, legacyCode, externalUrl, files,
   onExternalUrlChange, onAddUrl, onAddFiles, onRemoveFile, context = "CATALOG",
 }: {
+  minimums?: Record<number,number>;
   supplierDirectory?: CatalogSupplier[];
   context?: "CATALOG" | "BUDGET";
   draft: CatalogReferenceDraft;
@@ -60,8 +61,9 @@ export function ReferenceConfigurator({ draft, supplierDirectory=[], onChange: c
               try { estimated = calcularPlanReferenciaCatalogo({ costoProveedor: Number(draft.costoProveedor), cuotas: n, factor: draft.factoresPlanes[n] }).cuotaExhibidaCatalogo; } catch { /* Se informa dato pendiente, sin inventar importes. */ }
               return <div key={n} data-plan-row={n} className={`grid min-w-0 grid-cols-[minmax(90px,1fr)_90px_minmax(85px,1fr)] items-center gap-2 rounded-xl border p-2 sm:gap-3 sm:p-3 ${active ? "border-brand-primary/30 bg-background-main" : "border-border-color"}`}>
                 <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold"><input aria-label={`Habilitar ${n} cuotas`} type="checkbox" className="size-5 shrink-0 accent-brand-primary" checked={active} onChange={e => change({ planesActivos: { ...draft.planesActivos, [n]: e.target.checked } })} /><span>{n} {n === 1 ? "cuota" : "cuotas"}</span></label>
-                <label className="min-w-0 text-xs text-text-secondary">Factor<input aria-label={`Factor ${n} cuotas`} className={`${input} mt-1 px-2 text-sm`} type="number" step="0.01" min="0.01" value={Number.isFinite(draft.factoresPlanes[n]) ? draft.factoresPlanes[n] : ""} onChange={e => change({ factoresPlanes: { ...draft.factoresPlanes, [n]: e.target.value === "" ? NaN : Number(e.target.value) } })} /></label>
+                <label className="min-w-0 text-xs text-text-secondary">Factor<input aria-label={`Factor ${n} cuotas`} aria-describedby={minimums[n] ? `minimum-factor-${n}` : undefined} className={`${input} mt-1 px-2 text-sm`} type="number" step="0.01" min="0.01" value={Number.isFinite(draft.factoresPlanes[n]) ? draft.factoresPlanes[n] : ""} onChange={e => change({ factoresPlanes: { ...draft.factoresPlanes, [n]: e.target.value === "" ? NaN : Number(e.target.value) } })} /></label>
                 <div data-estimate={n} className="min-w-0 text-right"><span className="block text-[11px] text-text-secondary">{active ? "Cuota estimada" : context === "BUDGET" ? "Sin seleccionar" : "No habilitado"}</span><span className={`break-words text-sm font-bold ${active ? "text-brand-primary" : "text-text-secondary"}`}>{active ? estimated === null ? "Revisá los datos" : money(estimated) : "—"}</span></div>
+                {minimums[n] && <p id={`minimum-factor-${n}`} className="col-span-3 text-sm font-semibold text-amber-900">Ajustá el factor de {n} cuotas hasta que la cuota estimada alcance el mínimo de {money(minimums[n])}.</p>}
               </div>;
             })}</div>
           </Section>

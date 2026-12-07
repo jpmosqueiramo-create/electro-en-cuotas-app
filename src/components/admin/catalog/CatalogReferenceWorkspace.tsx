@@ -18,7 +18,8 @@ import { uploadCatalogReferenceImage } from "@/lib/catalogReferenceImages";
 import { CatalogReferencePreview, money } from "./CatalogReferencePreview";
 import { CatalogDialog, ConfirmDialog } from "./CatalogDialog";
 import { LoopServiceTariffsEditor } from "./LoopServiceTariffsEditor";
-import type { ProductTariffRevision } from "@/lib/productTariff";
+import { catalogEligibility } from "@/lib/catalogPlanEligibility";
+import { activeProductTariff, type ProductTariffRevision } from "@/lib/productTariff";
 import { CatalogEconomicPanel } from "./CatalogEconomicPanel";
 import type { LoopTariffConfiguration } from "@/lib/loopServiceTariffs";
 import { CatalogCashList } from "./CatalogCashList";
@@ -50,6 +51,21 @@ type ReferencePreview = CatalogPublicationPreview & {
 function publicationPreviewLabel(state?: CatalogPublicationPreview): string {
   if (!state?.hasPublicProjection) return "Previsualizar publicación";
   return state.hasUnpublishedChanges ? "Previsualizar cambios" : "Ver publicación";
+}
+
+function planMinimums(draft: CatalogReferenceDraft, config: LoopTariffConfiguration | null, saved?: ProductTariffRevision) {
+  const minimums: Record<number,number> = {};
+  const category = draft.categoriaLogistica;
+  if (!category || !config?.tariffs || (saved?.mode === "PARTICULAR" && saved.category !== category)) return minimums;
+  const override = activeProductTariff(saved,category);
+  const tariff = override?.tariff ?? config.tariffs[category];
+  for (const [term,enabled] of Object.entries(draft.planesActivos)) {
+    if (!enabled) continue;
+    const count = Number(term);
+    const plan = catalogEligibility(Number(draft.costoProveedor),count,draft.factoresPlanes[count],tariff,override?.extra.cents);
+    if (plan.minimum) minimums[count] = plan.minimum.payment;
+  }
+  return minimums;
 }
 
 export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRefresh, onStock, onTransfer }: {
@@ -378,12 +394,13 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
         <div role="list" aria-label="Productos del catálogo" className="space-y-2">{visibleRows.map(row => {
           const product=row.product,state=statuses[product.id],saved=createCatalogReferenceDraft(product);
           const plans=Object.entries(saved.planesActivos).filter(([,active])=>active).map(([n])=>n);
+          const minimums = planMinimums(saved,overrides ? tariffConfig : null,overrides?.[product.id]);
           const priceDate = formatCatalogPriceDate(product.fechaActualizacionPrecio);
           return <article role="listitem" key={product.id} data-reference-row={product.id} className="grid min-w-0 grid-cols-[24px_minmax(0,1fr)] items-start gap-3 rounded-xl border border-border-color bg-surface p-3 sm:p-4 lg:grid-cols-[24px_minmax(180px,1.5fr)_minmax(100px,.6fr)_minmax(100px,.6fr)_minmax(220px,1fr)]">
             <input type="checkbox" className="mt-2 size-5 shrink-0 accent-brand-primary" aria-label={`Seleccionar ${product.nombre}`} disabled={selectionDisabled} checked={selected.includes(product.id)} onChange={e=>setSelectedIds(previous=>e.target.checked?[...new Set([...previous,product.id])]:previous.filter(id=>id!==product.id))}/>
             <div className="flex min-w-0 items-start gap-3"><div className="size-14 shrink-0 rounded-lg bg-background-main p-1">{/* eslint-disable-next-line @next/next/no-img-element */}
               <img loading="lazy" onError={event=>{if(!event.currentTarget.src.endsWith('/logo-cuenta-hogar-oficial.png'))event.currentTarget.src='/logo-cuenta-hogar-oficial.png';}} src={saved.imagenUrls[0]||'/logo-cuenta-hogar-oficial.png'} alt="" className="h-full w-full object-contain" /></div>
-              <div className="min-w-0"><h3 className="break-words text-sm font-bold text-brand-primary">{product.nombre}</h3><p data-product-classification className="mt-1 break-words text-xs text-text-secondary">{row.brand||'Sin marca'} · {row.kind||'Sin clasificar'}</p><p data-publication-status className="mt-1 text-xs font-semibold text-text-secondary">{catalogPublicationLabel(state)}</p><p className="mt-1 text-xs text-text-secondary">Categoría de servicios: {saved.categoriaLogistica||'Sin asignar'} · Planes: {plans.join(', ')||'Ninguno habilitado'}</p></div>
+              <div className="min-w-0"><h3 className="break-words text-sm font-bold text-brand-primary">{product.nombre}</h3><p data-product-classification className="mt-1 break-words text-xs text-text-secondary">{row.brand||'Sin marca'} · {row.kind||'Sin clasificar'}</p><p data-publication-status className="mt-1 text-xs font-semibold text-text-secondary">{catalogPublicationLabel(state)}</p><p className="mt-1 text-xs text-text-secondary">Categoría de servicios: {saved.categoriaLogistica||'Sin asignar'} · Planes: {plans.join(', ')||'Ninguno habilitado'}</p>{Object.entries(minimums).map(([count,payment]) => <p key={count} data-minimum-term={count} className="mt-2 text-sm font-semibold text-amber-900">{count} cuotas · Mínimo por cuota {money(payment)}. Ajustá el factor de este plazo en Editar.</p>)}</div>
             </div>
             <div className="col-start-2 grid min-w-0 grid-cols-2 gap-3 lg:contents"><dl className="min-w-0 text-sm"><dt className="text-xs text-text-secondary">Costo producto · Admin</dt><dd data-catalog-cost className="mt-1 break-words font-semibold tabular-nums">{row.cost===null?'Sin configurar':money(row.cost)}</dd><dd className="mt-1 text-xs text-text-secondary">Última actualización de precio: {priceDate ?? "Sin fecha registrada"}</dd><dt className="mt-2 text-xs text-text-secondary">Proveedor</dt><dd className="break-words text-xs">{saved.proveedor||'Sin registrar'}</dd></dl>
             <div className="min-w-0 text-sm"><p className="text-xs text-text-secondary">Cuota estimada × 12</p><p data-catalog-installment12 className="mt-1 break-words font-bold tabular-nums text-brand-primary">{row.installment12===null?'No disponible':money(row.installment12)}</p>{row.installment12===null&&<p className="mt-1 text-xs text-text-secondary">{saved.planesActivos[12]?'Revisá costo y factor':'Plan no habilitado'}</p>}</div></div>
@@ -411,7 +428,7 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
       <form id="reference-editor" data-testid="reference-editor" onSubmit={save} className="min-w-0 space-y-4">
         {(error || message || busy === "preview") && <div className="sticky top-0 z-10 space-y-2 bg-surface">{feedback}</div>}
         <fieldset disabled={!!busy} className="min-w-0 space-y-4 disabled:opacity-70">
-          <ReferenceConfigurator supplierDirectory={supplierDirectory} draft={draft} onChange={change} legacyCode={editing.original?.codigoProducto}
+          <ReferenceConfigurator minimums={planMinimums(draft,overrides ? tariffConfig : null,editing.id ? overrides?.[editing.id] : undefined)} supplierDirectory={supplierDirectory} draft={draft} onChange={change} legacyCode={editing.original?.codigoProducto}
             externalUrl={externalUrl} files={files} onAddUrl={addUrl}
             onExternalUrlChange={value => { setExternalUrl(value); setDirty(true); }}
             onRemoveFile={index => { setFiles(values => values.filter((_, i) => i !== index)); setDirty(true); }}
