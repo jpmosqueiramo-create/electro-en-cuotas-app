@@ -21,7 +21,8 @@ export async function handleCatalogPublication(
     const { id } = await context.params;
     assertCatalogReferenceId(id);
     if (action === "preview") {
-      const preview = await previewCatalogReferencePublication(admin.firestore(), id);
+      const initialTerms = req.method === "POST" ? await req.json().catch(() => null) : undefined;
+      const preview = await previewCatalogReferencePublication(admin.firestore(), id, initialTerms);
       return NextResponse.json(preview, { status: preview.validation.valid ? 200 : 400, headers });
     }
     if (action === "unpublish") {
@@ -35,12 +36,12 @@ export async function handleCatalogPublication(
     }
     // El ID viene de ruta; el cliente sólo puede aportar el fingerprint revisado.
     if (!body || typeof body !== "object" || Array.isArray(body) ||
-        Object.keys(body).length !== 1 || !("expectedFingerprint" in body) ||
+        Object.keys(body).some(key => key !== "expectedFingerprint" && key !== "initialTerms") || !("expectedFingerprint" in body) ||
         typeof body.expectedFingerprint !== "string") {
       throw new CatalogPublicationError(400, "INVALID_PUBLICATION_COMMAND");
     }
     return NextResponse.json(await publishCatalogReference(
-      admin.firestore(), id, body.expectedFingerprint,
+      admin.firestore(), id, body.expectedFingerprint, "initialTerms" in body ? body.initialTerms : undefined,
     ), { headers });
   } catch (error) {
     if (error instanceof CatalogPublicationError) {

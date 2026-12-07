@@ -41,6 +41,7 @@ const secondary = "inline-flex min-h-11 items-center justify-center gap-2 rounde
 const primary = "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-brand-primary px-4 text-sm font-semibold text-white hover:bg-[#123230] disabled:opacity-50";
 const input = "min-h-11 w-full min-w-0 rounded-xl border border-border-color bg-surface px-3 py-2 text-base text-text-primary focus:outline-2 focus:outline-brand-primary";
 type ReferencePreview = CatalogPublicationPreview & {
+  initialOffer?: OfferDetails;
   privateOnly?: boolean;
   schedule?: {active: OfferDetails; start: string; next?: OfferDetails; source: string};
   review?: {source: string; cashStatus: string; planStatus: Record<number, string>; consultation?: boolean; offer?: OfferDetails; privateApprovalAvailable?: boolean};
@@ -118,16 +119,22 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
   }
 
 
+  const [initialTerms,setInitialTerms] = useState<Record<string,string> | null>(null);
+  const [initialError,setInitialError] = useState("");
   const [scheduleError, setScheduleError] = useState("");
   const request = useCallback(async <T,>(id: string, action: string, body?: unknown): Promise<T> => {
     if (!user) throw new Error("Tu sesión no está disponible. Volvé a ingresar.");
     const response = await fetch(`/api/admin/catalogo/referencias/${encodeURIComponent(id)}/${action}`, {
-      method: action === "preview" ? "GET" : "POST", cache: "no-store",
+      method: action === "preview" && body === undefined ? "GET" : "POST", cache: "no-store",
       headers: { Authorization: `Bearer ${await user.getIdToken()}`, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     const data = await response.json();
     if (!response.ok && !(action === "preview" && response.status === 400 && data.validation)) {
+      if (data.error === "INITIAL_OFFER_UNAVAILABLE") throw new Error("Esta referencia ya tiene una publicación, revisión o tarifa particular. Revisá sus condiciones específicas.");
+      if (data.error === "INVALID_INITIAL_TERMS") throw new Error("Revisá la vigencia, la cobertura y la disponibilidad.");
+      if (data.error === "INITIAL_REFERENCE_INCOMPLETE") throw new Error("Revisá la categoría, su tarifa, el costo y los factores de los planes activos.");
+      if (typeof data.error === "string" && data.error.startsWith("El plan de ")) throw new Error(data.error);
       if (data.error === "OFFER_RENEWAL_CHANGED") throw new Error("La oferta cambió. Cerrá y volvé a abrir la vista previa.");
       if (data.error === "INVALID_OFFER_RENEWAL") throw new Error("Ingresá una fecha de finalización igual o posterior al inicio.");
       if (data.error === "OFFER_RENEWAL_TERMS_INVALID") throw new Error("El calendario y los importes no son compatibles con esta vigencia.");
@@ -202,6 +209,7 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
     finally { setBusy(""); }
   }
   async function openPreview(id: string) {
+    setInitialTerms(null); setInitialError("");
     setScheduleError("");
     if (dirty && editing?.id === id) { setError("Guardá los cambios privados antes de previsualizar su publicación."); return; }
     setError(""); setMessage(""); setBusy("preview");
@@ -243,7 +251,7 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
     const id = preview.referenciaId;
     setBusy("publish"); setError("");
     try {
-      await request(id, "publicar", { expectedFingerprint: preview.fingerprint });
+      await request(id, "publicar", { expectedFingerprint: preview.fingerprint, ...(preview.initialOffer && initialTerms ? {initialTerms} : {}) });
       const value = await request<CatalogPublicationPreview>(id, "preview");
       setStatuses(previous => ({ ...previous, [id]: value })); setPreview(null); setMessage("Referencia publicada.");
     } catch (failure) {
@@ -421,6 +429,26 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
       </form>
     </CatalogDialog>}
     {preview && <CatalogDialog title={preview.privateOnly ? "Vista previa privada de la Kanji" : "Vista previa de publicación"} onClose={closePreview} closeDisabled={!!busy}>
+      {preview.initialOffer && <CatalogOffer name={preview.dto?.nombre ?? "Referencia"} {...preview.initialOffer} preview/>}
+      {!preview.privateOnly && !preview.hasPublicProjection && preview.dto && !preview.canPublish && <form className="grid gap-3" onSubmit={async event=>{
+        event.preventDefault();
+        if (busy) return;
+        const data = new FormData(event.currentTarget);
+        const terms = Object.fromEntries(["until","territory","availability"].map(key=>[key,String(data.get(key) ?? "")]));
+        setBusy("initial"); setInitialError("");
+        try {
+          const value = await request<ReferencePreview>(preview.referenciaId,"preview",terms);
+          setInitialTerms(terms); setPreview(value);
+        } catch (failure) { setInitialError((failure as Error).message); }
+        finally { setBusy(""); }
+      }}>
+        <h3 className="font-semibold">Preparar oferta inicial en cuotas</h3>
+        <label>Vigente desde hoy hasta<input className={input} type="date" name="until" required/></label>
+        <label>Zona de cobertura<input className={input} name="territory" maxLength={300} required/></label>
+        <label>Disponibilidad<input className={input} name="availability" maxLength={300} required/></label>
+        <button className={secondary} disabled={!!busy}>Calcular cuotas y CFTEA</button>
+        {initialError && <p role="alert">{initialError}</p>}
+      </form>}
       {preview.schedule && <section className="mb-4 rounded-xl border border-border-color p-4" aria-label="Próxima vigencia">
         <h3 className="font-semibold">Próxima vigencia</h3>
         <p className="text-sm">Oferta actual hasta el <time dateTime={preview.schedule.active.until}>{preview.schedule.active.until}</time>.</p>
@@ -445,7 +473,7 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
         {preview.review?.privateApprovalAvailable && <KanjiPrivateApprovalForm key={preview.review.source} busy={!!busy} onSave={savePrivateApproval}/>}
         {!preview.review?.privateApprovalAvailable && <p className="text-sm">Guardá la tarifa particular y verificá que el plan habilitado sea de 8 cuotas de $3.890.</p>}
       </> : <>
-      {preview.review&&<><p>Contado · {preview.review.cashStatus}</p>{Object.entries(preview.review.planStatus).map(([n,state])=><p key={n}>{n} cuotas · {state}</p>)}<CatalogOffer name={preview.dto?.nombre??"Referencia"} {...preview.review.offer} preview/></>}{preview.dto ? <><p className="mb-4 text-sm font-semibold text-brand-primary">{preview.hasPublicProjection && !preview.hasUnpublishedChanges ? "Publicación actual" : preview.review?.consultation?"Lista para publicar · Consultar condiciones":preview.canPublish===false?"Pendiente de validación":"Lista para publicar"}</p>{!preview.review&&<CatalogReferencePreview reference={preview.dto} />}{(!preview.hasPublicProjection || preview.hasUnpublishedChanges) && <button type="button" disabled={!!busy||preview.canPublish===false} className={`${primary} mt-5 w-full`} onClick={() => void publish()}><ArrowUpRight size={18} aria-hidden="true" />{busy === "publish" ? "Publicando…" : preview.hasPublicProjection ? "Publicar cambios" : "Publicar"}</button>}</> : <div><p className="font-semibold">No válida para publicar</p><ul className="mt-3 list-inside list-disc space-y-2 text-sm text-text-secondary">{preview.validation.errors.map(value => <li key={value}>{value}</li>)}</ul></div>}
+      {preview.review&&<><p>Contado · {preview.review.cashStatus}</p>{Object.entries(preview.review.planStatus).map(([n,state])=><p key={n}>{n} cuotas · {state}</p>)}<CatalogOffer name={preview.dto?.nombre??"Referencia"} {...preview.review.offer} preview/></>}{preview.dto ? <><p className="mb-4 text-sm font-semibold text-brand-primary">{preview.hasPublicProjection && !preview.hasUnpublishedChanges ? "Publicación actual" : preview.review?.consultation?"Lista para publicar · Consultar condiciones":preview.canPublish===false?"Pendiente de validación":"Lista para publicar"}</p>{!preview.review&&!preview.initialOffer&&<CatalogReferencePreview reference={preview.dto} />}{(!preview.hasPublicProjection || preview.hasUnpublishedChanges) && <button type="button" disabled={!!busy||preview.canPublish===false} className={`${primary} mt-5 w-full`} onClick={() => void publish()}><ArrowUpRight size={18} aria-hidden="true" />{busy === "publish" ? "Publicando…" : preview.hasPublicProjection ? "Publicar cambios" : "Publicar"}</button>}</> : <div><p className="font-semibold">No válida para publicar</p><ul className="mt-3 list-inside list-disc space-y-2 text-sm text-text-secondary">{preview.validation.errors.map(value => <li key={value}>{value}</li>)}</ul></div>}
       </>}
     </CatalogDialog>}
     {deletePreview && <CatalogDialog title={`Eliminar ${deletePreview.rows.length} productos`} onClose={closeDelete} closeDisabled={!!busy}>

@@ -1,3 +1,4 @@
+import {initialCatalogOffer} from "./catalogInitialOfferServer";
 import {localEconomicEnvironment,productionKanjiTariffEnvironment} from "./productTariffServer";
 import {KANJI_TARIFF_PRODUCT_ID} from "./productTariff";
 import {createCatalogReferenceDraft} from './catalogReferenceEditor';
@@ -45,12 +46,16 @@ function canPublishEstimate(prepared: Awaited<ReturnType<typeof prepareOffer>>, 
 }
 
 /** Infraestructura servidor; callers HTTP deben autorizar mediante verifyAdminAuth. */
-export async function previewCatalogReferencePublication(db: PublicationStore, id: string) {
+export async function previewCatalogReferencePublication(db: PublicationStore, id: string, initialTerms?: unknown) {
   assertCatalogReferenceId(id);
   return db.runTransaction(async transaction => {
     const privateSnapshot = await transaction.get(db.doc(`productos/${id}`));
     if (!privateSnapshot.exists) throw new CatalogPublicationError(404, "REFERENCE_NOT_FOUND");
     const current = await transaction.get(db.doc(`catalogo_publico/${id}`));
+    if (initialTerms !== undefined) {
+      const prepared = await initialCatalogOffer(db,transaction,id,privateSnapshot.data()!,current.exists,initialTerms);
+      return {...prepared,referenciaId:id,privateOnly:false,initialOffer:prepared.dto.offer,hasPublicProjection:false,hasUnpublishedChanges:true,review:undefined};
+    }
     const prepared = await prepareOffer(db,transaction,id,privateSnapshot.data()!,true);
     const synced = Array.isArray(current.data()?.enabledPlanCounts);
     const consultation = synced && current.data()?.enabledPlanCounts.length === 0 &&
@@ -70,7 +75,7 @@ export async function previewCatalogReferencePublication(db: PublicationStore, i
 }
 
 export async function publishCatalogReference(
-  db: PublicationStore, id: string, expectedFingerprint: string,
+  db: PublicationStore, id: string, expectedFingerprint: string, initialTerms?: unknown,
 ) {
   assertCatalogReferenceId(id);
   if (typeof expectedFingerprint !== "string" || !/^[a-f0-9]{64}$/.test(expectedFingerprint)) {
@@ -79,6 +84,15 @@ export async function publishCatalogReference(
   return db.runTransaction(async transaction => {
     const privateSnapshot = await transaction.get(db.doc(`productos/${id}`));
     if (!privateSnapshot.exists) throw new CatalogPublicationError(404, "REFERENCE_NOT_FOUND");
+    if (initialTerms !== undefined) {
+      const ref = db.doc(`catalogo_publico/${id}`);
+      const current = await transaction.get(ref);
+      if (current.exists && contractValueHash(current.data()) === expectedFingerprint) return {status:"ALREADY_CURRENT" as const,referenciaId:id,fingerprint:expectedFingerprint};
+      const prepared = await initialCatalogOffer(db,transaction,id,privateSnapshot.data()!,current.exists,initialTerms);
+      if (prepared.fingerprint !== expectedFingerprint) throw new CatalogPublicationError(409,"REFERENCE_CHANGED_SINCE_PREVIEW");
+      transaction.set(ref,prepared.dto);
+      return {status:"PUBLISHED" as const,referenciaId:id,fingerprint:prepared.fingerprint};
+    }
     const prepared = await prepareOffer(db,transaction,id,privateSnapshot.data()!);
     if (!prepared.dto || !prepared.fingerprint) {
       throw new CatalogPublicationError(400, "INVALID_REFERENCE_FOR_PUBLICATION");
