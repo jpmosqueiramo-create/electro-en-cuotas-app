@@ -1,4 +1,5 @@
 import "./helpers/requireSafeEmulatorEnvironment";
+import {readFileSync} from "node:fs";
 import assert from "node:assert/strict";
 import {randomUUID} from "node:crypto";
 import {spawn} from "node:child_process";
@@ -64,6 +65,30 @@ async function main() {
     const offer=(await db.doc("catalogo_publico/"+id).get()).get("offer");
     assert.deepEqual(offer.plans.map((p:{count:number;payment:number})=>[p.count,p.payment]),[[8,6479000],[12,6119000]]);
     assert(offer.plans.every((p:{cftea:number})=>p.cftea>0));
+    await browser.clickText("Abrir carga masiva");
+    const excel=readFileSync("scripts/fixtures/ofertas-bicicletas.xlsx").toString("base64");
+    await browser.evaluate(`(()=>{
+      const files=new DataTransfer();
+      files.items.add(new File([Uint8Array.from(atob(${JSON.stringify(excel)}),c=>c.charCodeAt(0))],"bicicletas.xlsx"));
+      const input=document.querySelector('[data-testid=catalog-bulk] input[type=file]');
+      input.files=files.files;input.dispatchEvent(new Event('change',{bubbles:true}));
+    })()`);
+    await browser.until("document.body.innerText.includes('Listo para revisar')","Excel leído");
+    await browser.clickText("Revisar carga");
+    await browser.until("document.querySelectorAll('[data-testid=catalog-bulk-row]').length===3","tres filas del Excel");
+    await browser.clickText("Confirmar carga de 3 productos");
+    await browser.until("document.querySelectorAll('[data-reference-row] input:checked').length===3","selección de la carga");
+    await browser.until("document.body.innerText.includes('La carga quedó seleccionada')","carga guardada");
+    await browser.clickText("Publicar seleccionados");
+    await browser.until("!!document.querySelector('dialog input[name=until]')","condiciones del lote");
+    for(const [key,value] of Object.entries(terms)) await browser.evaluate(`document.querySelector('dialog [name=${key}]').value=${JSON.stringify(value)}`);
+    await browser.clickText("Calcular ofertas del lote");
+    await browser.until("document.querySelector('dialog')?.innerText.includes('50.390')","mínimo del producto afectado");
+    await browser.clickText("Confirmar publicación");
+    await browser.until("document.body.innerText.includes('2 referencias publicadas. Omitidas: 1')","publicación del lote");
+    const published=(await db.collection("catalogo_publico").get()).docs.filter(doc=>doc.id.startsWith("carga_"));
+    assert.deepEqual(published.map(doc=>doc.get("nombre")).sort(),["Bicicleta Excel 0","Bicicleta Excel 1"]);
+    for(const doc of published) assert.deepEqual(doc.get("offer.plans").map((p:{count:number})=>p.count),[8,12]);
     await browser.navigate("/servicio-de-compra");
     await browser.until(`document.querySelector('[data-public-reference="${id}"]')?.innerText.includes('CFTEA')`,"CFTEA en catálogo");
     console.log("PASS Futura publicada desde Chrome en emuladores",offer.plans);

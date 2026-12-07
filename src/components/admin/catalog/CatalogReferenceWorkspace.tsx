@@ -104,7 +104,7 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
   const [search, setSearch] = useState("");
   const [brandFilter,setBrandFilter]=useState(''),[kindFilter,setKindFilter]=useState('');
   const [publicationFilter,setPublicationFilter]=useState('');
-  type BatchRow = {id:string;name:string;fingerprint:string|null;skip:string};
+  type BatchRow = {id:string;name:string;fingerprint:string|null;skip:string;needsTerms?:boolean;initialTerms?:Record<string,string>};
   const [publicationBatch,setPublicationBatch]=useState<{publish:boolean;rows:BatchRow[]}|null>(null);
   const [batchProgress,setBatchProgress]=useState(0);
   const publicationFlight=useRef(false);
@@ -309,17 +309,41 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
   const visibleIds=visible.map(product=>product.id);
   const selectedProducts=productos.filter(product=>selectedIds.includes(product.id));
   const deleteEnabled=selectedProducts.length>0 && selectedProducts.length<=100 && selectedProducts.every(canDelete);
-  function reviewSelection(publish:boolean){
-    const rows=selectedProducts.map(({id,nombre:name})=>{
-      const state=statuses[id];
+  async function reviewSelection(publish:boolean){
+    if (publicationFlight.current) return;
+    publicationFlight.current=true; setBusy("reviewBatch");
+    try {
+    const rows:BatchRow[]=[];
+    for(const {id,nombre:name} of selectedProducts){
+      let state:CatalogPublicationPreview | undefined;
+      try {state=await request<CatalogPublicationPreview>(id,"preview");}
+      catch {rows.push({id,name,fingerprint:null,skip:"No se pudo verificar la referencia."}); continue;}
       let skip='';
       if(!state)skip='Estado pendiente de verificar';
       else if(!publish && !state.hasPublicProjection)skip='Ya está sin publicar';
       else if(publish && state.hasPublicProjection && !state.hasUnpublishedChanges)skip='Ya está publicada sin cambios';
       else if(publish && (!state.canPublish || !state.dto || !state.fingerprint))skip=state.validation.errors.join(' · ') || 'Requiere revisión antes de publicar';
-      return {id,name,fingerprint:state?.fingerprint??null,skip};
-    });
+      rows.push({id,name,fingerprint:state?.fingerprint??null,skip,needsTerms:publish && !!state?.dto && !state.hasPublicProjection && !state.canPublish});
+    }
     setBatchProgress(0);setPublicationBatch({publish,rows});
+    } finally {publicationFlight.current=false;setBusy("");}
+  }
+  async function prepareBatchTerms(terms:Record<string,string>) {
+    if (!publicationBatch || publicationFlight.current) return;
+    publicationFlight.current=true; setBusy("prepareBatch");
+    try {
+      const rows:BatchRow[]=[];
+      for (const row of publicationBatch.rows) {
+        if (!row.needsTerms) { rows.push(row); continue; }
+        try {
+          const value=await request<ReferencePreview>(row.id,"preview",terms);
+          rows.push({...row,needsTerms:false,skip:"",fingerprint:value.fingerprint,initialTerms:terms});
+        } catch (failure) {
+          rows.push({...row,needsTerms:false,skip:failure instanceof Error ? failure.message : "Revisá la referencia."});
+        }
+      }
+      setPublicationBatch({publish:true,rows});
+    } finally {publicationFlight.current=false;setBusy("");}
   }
   async function applyPublicationBatch(){
     if(!publicationBatch || publicationFlight.current)return;
@@ -330,7 +354,7 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
     try{
       for(const row of targets){
         try{
-          if(publish)await request(row.id,'publicar',{expectedFingerprint:row.fingerprint});
+          if(publish)await request(row.id,'publicar',{expectedFingerprint:row.fingerprint,...(row.initialTerms ? {initialTerms:row.initialTerms} : {})});
           else await request(row.id,'despublicar');
           successes.add(row.id);
         }catch(err){failures.push(row.name+' — '+(err instanceof Error?err.message:'Revisá el estado antes de reintentar.'));}
@@ -364,7 +388,7 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
     <LoopServiceTariffsEditor onRead={setTariffConfig} />
     {overrideError&&<p role="alert">{overrideError}</p>}
     <CatalogCashList products={productos} config={overrides?tariffConfig:null} overrides={overrides??{}}/>
-    <CatalogBulkImport products={productos} onSaved={onRefresh} onBusyChange={setBulkBusy} editingOpen={!!editing} disabled={!!busy || !!editing || fetching || !!loadError} />
+    <CatalogBulkImport products={productos} onSaved={async ids=>{await onRefresh();setSelectedIds(ids);}} onBusyChange={setBulkBusy} editingOpen={!!editing} disabled={!!busy || !!editing || fetching || !!loadError} />
     {!editing && feedback}
     <div className="min-w-0">
       <section className="min-w-0 space-y-4" aria-label="Listado de referencias">
@@ -413,8 +437,19 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
       </section>
     </div>
     {publicationBatch && <CatalogDialog title={publicationBatch.publish?'Publicar productos seleccionados':'Despublicar productos seleccionados'} closeDisabled={!!busy} onClose={()=>setPublicationBatch(null)}>
+      {publicationBatch.rows.some(row=>row.needsTerms) && <form className="grid gap-3" onSubmit={event=>{
+        event.preventDefault();
+        const data=new FormData(event.currentTarget);
+        void prepareBatchTerms(Object.fromEntries(["until","territory","availability"].map(key=>[key,String(data.get(key) ?? "")])));
+      }}>
+        <h3 className="font-semibold">Condiciones para todas las ofertas nuevas del lote</h3>
+        <label>Vigente desde hoy hasta<input className={input} name="until" type="date" required/></label>
+        <label>Zona de cobertura<input className={input} name="territory" maxLength={300} required/></label>
+        <label>Disponibilidad<input className={input} name="availability" maxLength={300} required/></label>
+        <button className={secondary} disabled={!!busy}>Calcular ofertas del lote</button>
+      </form>}
       <ul className="divide-y divide-border-color">{publicationBatch.rows.map(row=><li key={row.id} className="py-2"><strong>{row.name}</strong> · {row.skip || (publicationBatch.publish?'Se publicará':'Se retirará del catálogo público')}</li>)}</ul>
-      <button type="button" className={primary} disabled={!!busy||publicationBatch.rows.every(row=>!!row.skip)} onClick={()=>void applyPublicationBatch()}>{busy ? `Procesando · ${batchProgress} de ${publicationBatch.rows.filter(row=>!row.skip).length}` : publicationBatch.publish?'Confirmar publicación':'Confirmar despublicación'}</button>
+      <button type="button" className={primary} disabled={!!busy||publicationBatch.rows.some(row=>row.needsTerms)||publicationBatch.rows.every(row=>!!row.skip)} onClick={()=>void applyPublicationBatch()}>{busy ? `Procesando · ${batchProgress} de ${publicationBatch.rows.filter(row=>!row.skip).length}` : publicationBatch.publish?'Confirmar publicación':'Confirmar despublicación'}</button>
     </CatalogDialog>}
     {publishPlanIds && <CatalogBulkPublishPlans ids={publishPlanIds} onClose={() => setPublishPlanIds(null)} onPublished={onRefresh} />}
     {bulkPlansMode && <CatalogBulkPlanEditor products={visible} selectAll={bulkPlansMode === "all"} onRefresh={onRefresh} onClose={() => setBulkPlansMode(null)} />}

@@ -9,7 +9,7 @@ export interface BulkProduct { id: string; data: Record<string, unknown>; versio
 export interface BulkRow { row: number; id: string; action: 'CREATE' | 'UPDATE'; name: string; previousCost: number | null; cost: number; supplier: string; marca?:string|null; tipoProducto?:string|null; categoriaLogistica: LoopCategory | null; plans: { cuotas: number; cuotaEstimada: number; factor: number; eligibility?: string; minimumCoverage?: {payment:number;shortfallCents:number} }[]; errors: string[] }
 export const normalizeSku = (sku: string) => sku.trim().normalize('NFKC').toLocaleUpperCase('es-AR');
 const header = (s: string) => s.trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[ _-]/g, '');
-const aliases: Record<string,string> = { marca:'marca', tipoproducto:'tipo_producto', id:'id', sku:'sku', skuinterno:'sku', nombre:'nombre', costo:'costo', costoproveedor:'costo', proveedor:'proveedor', cuotas:'cuotas', cuotasdisponibles:'cuotas', categoria:'categoria_logistica', categorialogistica:'categoria_logistica', categoriaservicios:'categoria_logistica', categoriadeservicios:'categoria_logistica', descripcion:'descripcion', codigobarras:'codigo_barras' };
+const aliases: Record<string,string> = { imagenurl:'imagen_url', marca:'marca', tipoproducto:'tipo_producto', id:'id', sku:'sku', skuinterno:'sku', nombre:'nombre', costo:'costo', costoproveedor:'costo', proveedor:'proveedor', cuotas:'cuotas', cuotasdisponibles:'cuotas', categoria:'categoria_logistica', categorialogistica:'categoria_logistica', categoriaservicios:'categoria_logistica', categoriadeservicios:'categoria_logistica', descripcion:'descripcion', codigobarras:'codigo_barras' };
 /** CSV quoted cells/newlines or clipboard TSV; never evaluates spreadsheet formulas. */
 export function parseBulk(text: string): BulkRecord[] {
   if (typeof text !== 'string' || text.length > 200000 || !text.trim()) throw new BulkInputError('Pegá una planilla de hasta 100 productos (200 KB de texto).');
@@ -45,6 +45,11 @@ export function prepareBulkRow(record:BulkRecord, original?:Record<string,unknow
   if(c.tipo_producto)draft.tipoProducto=c.tipo_producto;
   if(c.sku)draft.skuInterno=c.sku;
   if(c.proveedor)draft.proveedor=c.proveedor;
+  if(c.imagen_url && !draft.imagenUrls.includes(c.imagen_url)){
+    const url=c.imagen_url;
+    if(!/^https:\/\//i.test(url) && !/^\/(?!\/)/.test(url))throw Error('Indicá una URL de imagen HTTPS o una ruta del sitio.');
+    draft.imagenUrls=[...draft.imagenUrls,url];
+  }
   if(c.descripcion)draft.descripcion=c.descripcion;
   if(c.codigo_barras)draft.codigoBarras=c.codigo_barras;
   if(c.categoria_logistica){
