@@ -40,7 +40,7 @@ export function parsePublicCatalogReference(id: string, input: unknown, allowCon
     (!mode && process.env.NODE_ENV === 'production'));
   const estimatedCounts = raw.estimatedPlanCounts;
   const estimates = (allowConsultation || hasRenewal) && Array.isArray(estimatedCounts)
-    ? planesPublicados.filter(plan => estimatedCounts.includes(plan.cuotas))
+    ? planesPublicados.filter(plan => estimatedCounts.includes(plan.cuotas) && (!enabled || enabled.includes(plan.cuotas)))
     : [];
   const reviewedPlans = (activeOffer?.plans ?? []).map(plan => ({
     cuotas: plan.count, cuotaEstimada: plan.payment / 100,

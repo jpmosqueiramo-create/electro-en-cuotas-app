@@ -12,7 +12,7 @@ export function CatalogOffer({name,id,cash,plans=[],publishedPlans=[],cashEnable
     <details className="catalog-conditions public-details"><summary>Servicios y condiciones</summary><MandateServices mode="plan"/><p>Compra por mandato sujeta a disponibilidad y aceptación de la propuesta.</p>
     <Link className="public-link" href="/terms">Condiciones de contratación y cobertura</Link></details></>}
    {!detail && publishedPlans.map(row=><p key={row.cuotas}>{row.cuotas} cuotas estimadas de <strong>{money(Math.round(row.cuotaEstimada*100))}</strong></p>)}
-   {id&&<Link className="public-button public-product-button" href={'/solicitar?id='+encodeURIComponent(id)+(plan?'&cuotas='+plan.cuotas:'')}>Solicitar compra</Link>}
+   {id&&<Link className="public-button public-product-button" href={'/solicitar?id='+encodeURIComponent(id)+(plan?'&cuotas='+plan.cuotas:'')}>Consultar condiciones</Link>}
   </section>;
  }
  return <section aria-label={'Condiciones de '+name} className="catalog-offer space-y-2">

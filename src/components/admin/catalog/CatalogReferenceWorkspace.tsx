@@ -1,5 +1,6 @@
 "use client";
 
+import {CatalogRenewalDialog} from "./CatalogRenewalDialog";
 import {SupplierDirectory} from './SupplierDirectory';
 import type {CatalogSupplier} from '@/lib/catalogSupplier';
 import {CatalogOffer} from '../../CatalogOffer';
@@ -103,6 +104,7 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
   const [files, setFiles] = useState<File[]>([]);
   const [search, setSearch] = useState("");
   const [brandFilter,setBrandFilter]=useState(''),[kindFilter,setKindFilter]=useState('');
+  const [renewal,setRenewal]=useState<{id:string;name:string}[]|null|undefined>(undefined);
   const [publicationFilter,setPublicationFilter]=useState('');
   type BatchRow = {id:string;name:string;fingerprint:string|null;skip:string;needsTerms?:boolean;initialTerms?:Record<string,string>};
   const [publicationBatch,setPublicationBatch]=useState<{publish:boolean;rows:BatchRow[]}|null>(null);
@@ -407,6 +409,8 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
           <label className="flex min-h-11 items-center gap-2 text-sm font-semibold"><input type="checkbox" className="size-5 shrink-0" disabled={selectionDisabled||!visibleIds.length} checked={!!visibleIds.length&&visibleIds.every(id=>selected.includes(id))} onChange={e=>setSelectedIds(e.target.checked?[...new Set([...selected,...visibleIds])]:selected.filter(id=>!visibleIds.includes(id)))}/>Seleccionar todos los visibles</label>
           <span role="status" className="text-sm">{selected.length} seleccionados</span>
           <button type="button" className={secondary} disabled={selectionDisabled||!selected.length} onClick={()=>setSelectedIds([])}>Limpiar selección</button>
+          <button type="button" className={secondary} disabled={selectionDisabled} onClick={()=>setRenewal(null)}>Renovar todas las publicadas</button>
+          <button type="button" className={secondary} disabled={selectionDisabled||!selected.length} onClick={()=>setRenewal(selectedProducts.map(p=>({id:p.id,name:p.nombre})))}>Renovar vigencia de la selección</button>
           <button type="button" className={primary} disabled={selectionDisabled||!selected.length} onClick={()=>reviewSelection(true)}>Publicar seleccionados</button>
           <button type="button" className={secondary} disabled={selectionDisabled||!selected.length} onClick={()=>reviewSelection(false)}>Despublicar seleccionados</button>
           <button type="button" className="min-h-11 rounded-xl bg-red-700 px-4 text-sm font-semibold text-white disabled:opacity-40" disabled={selectionDisabled||!deleteEnabled} onClick={()=>void deleteSelected()}>Eliminar seleccionados</button>
@@ -429,6 +433,7 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
             <div className="col-start-2 grid min-w-0 grid-cols-2 gap-3 lg:contents"><dl className="min-w-0 text-sm"><dt className="text-xs text-text-secondary">Costo producto · Admin</dt><dd data-catalog-cost className="mt-1 break-words font-semibold tabular-nums">{row.cost===null?'Sin configurar':money(row.cost)}</dd><dd className="mt-1 text-xs text-text-secondary">Última actualización de precio: {priceDate ?? "Sin fecha registrada"}</dd><dt className="mt-2 text-xs text-text-secondary">Proveedor</dt><dd className="break-words text-xs">{saved.proveedor||'Sin registrar'}</dd></dl>
             <div className="min-w-0 text-sm"><p className="text-xs text-text-secondary">Cuota estimada × 12</p><p data-catalog-installment12 className="mt-1 break-words font-bold tabular-nums text-brand-primary">{row.installment12===null?'No disponible':money(row.installment12)}</p>{row.installment12===null&&<p className="mt-1 text-xs text-text-secondary">{saved.planesActivos[12]?'Revisá costo y factor':'Plan no habilitado'}</p>}</div></div>
             <div className="col-start-2 min-w-0 lg:col-start-auto"><div className="flex flex-wrap gap-2"><button type="button" className={secondary} disabled={!!busy} onClick={()=>edit(product)}><Pencil size={15} aria-hidden="true"/>Editar</button><button type="button" className={secondary} disabled={!!busy} onClick={()=>void openPreview(product.id)}><Eye size={15} aria-hidden="true"/>{publicationPreviewLabel(state)}</button>
+              {state?.hasPublicProjection&&<button type="button" className={secondary} disabled={!!busy} onClick={()=>setRenewal([{id:product.id,name:product.nombre}])}>Renovar vigencia</button>}
               {state?.hasPublicProjection&&<button type="button" className={secondary} disabled={!!busy} onClick={()=>setConfirm({kind:'unpublish',product})}>Despublicar</button>}
               <button type="button" className={secondary} onClick={()=>onStock(product)}>Stock / unidades</button><button type="button" className="min-h-11 px-2 text-sm text-[#B42318] disabled:opacity-40" disabled={!!busy||!state||state.hasPublicProjection} onClick={()=>setConfirm({kind:'delete',product})}>Eliminar</button>
             </div>{state?.hasPublicProjection&&<p className="mt-2 text-xs text-text-secondary">Despublicá antes de eliminar.</p>}</div>
@@ -436,6 +441,7 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
         })}</div>
       </section>
     </div>
+    {renewal!==undefined && <CatalogRenewalDialog items={renewal} onClose={()=>{setRenewal(undefined);void onRefresh();}}/>}
     {publicationBatch && <CatalogDialog title={publicationBatch.publish?'Publicar productos seleccionados':'Despublicar productos seleccionados'} closeDisabled={!!busy} onClose={()=>setPublicationBatch(null)}>
       {publicationBatch.rows.some(row=>row.needsTerms) && <form className="grid gap-3" onSubmit={event=>{
         event.preventDefault();

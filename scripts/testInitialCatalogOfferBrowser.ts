@@ -91,6 +91,31 @@ async function main() {
     for(const doc of published) assert.deepEqual(doc.get("offer.plans").map((p:{count:number})=>p.count),[8,12]);
     await browser.navigate("/servicio-de-compra");
     await browser.until(`document.querySelector('[data-public-reference="${id}"]')?.innerText.includes('CFTEA')`,"CFTEA en catálogo");
+    // Renew expired commercial terms without using unpublished editor changes.
+    const today=new Date().toLocaleDateString("en-CA",{timeZone:"America/Argentina/Buenos_Aires"});
+    const offset=(n:number)=>new Date(Date.parse(today)+n*86400000).toISOString().slice(0,10);
+    const publicRef=db.doc("catalogo_publico/"+id);
+    await publicRef.update({"offer.from":offset(-4),"offer.until":offset(-1),enabledPlanCounts:[8]});
+    await browser.navigate("/admin/productos");
+    await browser.until("!!document.querySelector('[data-reference-row]')","listado cargado");
+    await browser.clickText("Renovar todas las publicadas");
+    await browser.until("!!document.querySelector('dialog input[type=date]')","fecha de renovación");
+    await browser.evaluate(`(()=>{
+      const input=document.querySelector('dialog input[type=date]');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,${JSON.stringify(offset(4))});
+      input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));
+    })()`);
+    await browser.clickText("Revisar vigencias");
+    await browser.until("document.querySelector('dialog')?.innerText.includes('1 para renovar · 2 ya cumplen')","clasificación del lote");
+    await browser.clickText("Confirmar renovación de 1");
+    await browser.until("document.querySelector('dialog')?.innerText.includes('1 renovadas')","reactivación");
+    await browser.clickText("Revisar vigencias");
+    await browser.until("document.querySelector('dialog')?.innerText.includes('0 para renovar · 3 ya cumplen')","repetición idempotente");
+    await browser.navigate("/servicio-de-compra/"+id);
+    await browser.until(`!!document.querySelector('a[href*="cuotas=8"]')`,"solicitud del plan conservado");
+    await browser.click('a[href*="cuotas=8"]');
+    await browser.until(`location.pathname==='/solicitar' && document.querySelector('[aria-label="Plan publicado"]')?.value==='8' && document.body.innerText.includes('CFTEA')`,"solicitud abierta con la oferta renovada");
+    assert.equal((await db.collection("solicitudes_cuenta").get()).size,0);
     console.log("PASS Futura publicada desde Chrome en emuladores",offer.plans);
   } finally {await browser?.close();app.kill();}
 }

@@ -1,4 +1,4 @@
-import type { CatalogReferencePublic } from "./catalogReference";
+import type { PublicOfferReference as CatalogReferencePublic } from "./catalogOfferProjection";
 import { parsePublicCatalogReference, isPublicReferenceId } from "./publicCatalogContract";
 
 async function requestPublicCatalog(url: string, signal?: AbortSignal): Promise<Response> {

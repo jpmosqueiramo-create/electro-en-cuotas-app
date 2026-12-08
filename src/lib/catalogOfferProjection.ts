@@ -9,7 +9,7 @@ export interface OfferDetails {cash:number;cashEnabled:boolean;net?:number;cashE
 export type PublicOfferReference=CatalogReferencePublic & {offer?:OfferDetails;estimatedPlanCounts?:number[];tipoProducto?:string};
 const cents=(x:unknown):x is number=>typeof x==='number'&&Number.isSafeInteger(x)&&x>=0;
 const date=(s:unknown):s is string=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s;
-export function todayArgentina(){return new Date().toLocaleDateString('en-CA',{timeZone:'America/Argentina/Buenos_Aires'});}
+export function todayArgentina(at=new Date()){return at.toLocaleDateString('en-CA',{timeZone:'America/Argentina/Buenos_Aires'});}
 export function readOffer(input:unknown,today=todayArgentina(),recalculate=false):OfferDetails|undefined{
  if(!input||typeof input!=='object')return;
  const v=input as OfferDetails;

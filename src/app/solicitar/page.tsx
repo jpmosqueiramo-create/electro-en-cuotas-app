@@ -10,8 +10,9 @@ import { ChevronRight, ArrowLeft } from "lucide-react";
 import { fetchPublicCatalogReference } from "@/lib/publicCatalogClient";
 import { selectPublishedPlan, publicCatalogSelection } from "@/lib/publicCatalogContract";
 import { createPublicSolicitudSender } from "@/lib/publicSolicitudClient";
-import type { CatalogReferencePublic } from "@/lib/catalogReference";
+import type { PublicOfferReference as CatalogReferencePublic } from "@/lib/catalogOfferProjection";
 
+const formatMoney=(value:number)=>value.toLocaleString("es-AR",{style:"currency",currency:"ARS"});
 function SolicitarForm() {
   const searchParams = useSearchParams();
   const productoId = searchParams.get("id");
@@ -42,6 +43,7 @@ function SolicitarForm() {
     setReferenceState("loading");
     return fetchPublicCatalogReference(productoId, controller.signal).then(reference => {
       if (controller.signal.aborted) return;
+      if(reference?.offer) reference={...reference,planesPublicados:reference.offer.plans.map(p=>({cuotas:p.count,cuotaEstimada:p.payment/100}))};
       setProductoData(reference); setReferenceState(reference ? "ready" : "not_found");
       setActiveSolImage(reference?.imagenUrls[0] ?? "");
       if (reference) setPlanElegido(selectPublishedPlan(reference, cuotasParam));
@@ -137,6 +139,8 @@ function SolicitarForm() {
                       ))}
                     </div>
                   )}
+                  {productoData.offer && <div className="public-note"><p>Contado de referencia {formatMoney(productoData.offer.cash/100)} · Vigente hasta {productoData.offer.until} inclusive.</p>
+                    {productoData.offer.plans.filter(p=>String(p.count)===planElegido).map(p=><p key={p.count}>Total {formatMoney(p.total/100)} · CFTEA {p.cftea.toLocaleString("es-AR",{maximumFractionDigits:2})} %</p>)}</div>}
                   {productoData.planesPublicados.length > 0 && (
                     <div className="space-y-4 border-t border-[var(--public-line)] pt-4">
                       <label>
