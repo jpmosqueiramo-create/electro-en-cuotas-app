@@ -207,26 +207,12 @@ export default function PublicCatalog() {
           </div>
 
           <div className="catalog-browser">
-            <aside className="catalog-filter-panel" aria-labelledby="catalog-filter-title">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <h3 id="catalog-filter-title">Filtros</h3>
-                {query && <button type="button" className="public-link text-sm" onClick={() => changeFilter()}>
-                  Limpiar filtros
-                </button>}
-              </div>
+            <div className="catalog-results-toolbar">
               <label>
                 Buscar
                 <input type="search" value={params.get("q") ?? ""} maxLength={120}
                   onChange={event => changeFilter("q", event.target.value)}
                   placeholder="Buscar por producto, marca o tipo..." />
-              </label>
-              <label>
-                Tipo de producto
-                <select aria-label="Filtrar por tipo de producto" value={params.get("tipo") ?? ""}
-                  onChange={event => changeFilter("tipo", event.target.value)}>
-                  <option value="">Todos los tipos</option>
-                  {tipos.map(tipo => <option key={tipo}>{tipo}</option>)}
-                </select>
               </label>
               <label>
                 Marca
@@ -235,17 +221,33 @@ export default function PublicCatalog() {
                   {marcas.map(marca => <option key={marca}>{marca}</option>)}
                 </select>
               </label>
+              <label>
+                Ordenar por
+                <select value={params.get("orden") ?? ""} onChange={event => changeFilter("orden", event.target.value)}>
+                  {sortOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+                </select>
+              </label>
+              <div className="catalog-results-summary">
+                <p role="status">{!loading && !catalogError && `${productosFiltrados.length} ${productosFiltrados.length === 1 ? "producto" : "productos"}`}</p>
+                {query && <button type="button" className="public-link text-sm" onClick={() => changeFilter()}>
+                  Limpiar filtros
+                </button>}
+              </div>
+            </div>
+            <aside className="catalog-categories" aria-labelledby="catalog-categories-title">
+              <h3 id="catalog-categories-title">Categorías</h3>
+              <ul>
+                {["", ...tipos].map(tipo => (
+                  <li key={tipo}>
+                    <button type="button" aria-pressed={(params.get("tipo") ?? "") === tipo}
+                      onClick={() => changeFilter("tipo", tipo)}>
+                      {tipo || "Todos los productos"}
+                    </button>
+                  </li>
+                ))}
+              </ul>
             </aside>
             <div className="catalog-results">
-              <div className="catalog-results-toolbar">
-                <p role="status">{!loading && !catalogError && `${productosFiltrados.length} ${productosFiltrados.length === 1 ? "producto" : "productos"}`}</p>
-                <label>
-                  Ordenar por
-                  <select value={params.get("orden") ?? ""} onChange={event => changeFilter("orden", event.target.value)}>
-                    {sortOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-                  </select>
-                </label>
-              </div>
 
               {/* LISTADO DE PRODUCTOS */}
               {catalogError ? <p role="alert" className="p-6 text-center">{catalogError}</p> : loading ? (
