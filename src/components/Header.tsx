@@ -55,7 +55,6 @@ export default function Header() {
           <Link href="/servicio-de-compra" className={getLinkStyle("/servicio-de-compra")}>Servicio de compra</Link>
           <Link href="/envios" className={getLinkStyle("/envios")}>Envíos Low Cost</Link>
           <Link href="/nosotros" className={getLinkStyle("/nosotros")}>Nosotros</Link>
-          <Link href="/red-afiliados" className={getLinkStyle("/red-afiliados")}>Red de Afiliados</Link>
         </nav>
 
         {/* ACCIONES DEL HEADER */}
@@ -106,9 +105,6 @@ export default function Header() {
           <Link href="/nosotros" onClick={() => setMobileMenuOpen(false)} className={getMobileLinkStyle("/nosotros")}>
             Nosotros
           </Link>
-          <Link href="/red-afiliados" onClick={() => setMobileMenuOpen(false)} className={getMobileLinkStyle("/red-afiliados")}>
-            Red de Afiliados
-          </Link>
 
           <div className="pt-3 border-t border-[#222530] flex flex-col gap-2.5">
             <Link 
@@ -117,7 +113,7 @@ export default function Header() {
               className="flex items-center justify-center gap-2 text-xs font-bold text-[#E5E7EB] border border-[#2D323E] px-4 py-3 rounded-xl"
             >
               <UserCheck className="w-4 h-4 text-[#FFD21A]" />
-              <span>Acceso Red de Afiliados</span>
+              <span>Acceso para vendedores afiliados</span>
             </Link>
           </div>
         </div>

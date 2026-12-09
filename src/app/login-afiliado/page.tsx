@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { CuentaHogarLogo } from '@/components/CuentaHogarLogo';
 
 import { isAdminEmail } from "@/lib/adminIdentity";
@@ -70,7 +71,7 @@ export default function LoginPage() {
 
   return (
     <div className="min-h-screen bg-[#111318] text-white flex items-center justify-center p-4 font-sans"> 
-      <a href="/red-afiliados" className="absolute top-8 left-6 md:left-12 text-[#9CA3AF] hover:text-[#FFD21A] flex items-center gap-2 text-sm font-bold transition-colors z-50">← Volver a Red de Afiliados</a>
+      <Link href="/" className="absolute top-8 left-6 md:left-12 text-[#9CA3AF] hover:text-[#FFD21A] flex items-center gap-2 text-sm font-bold transition-colors z-50">← Volver al inicio</Link>
 
       <div className="bg-[#161922] border border-[#222530] p-8 sm:p-10 rounded-3xl w-full max-w-md shadow-xl">
         

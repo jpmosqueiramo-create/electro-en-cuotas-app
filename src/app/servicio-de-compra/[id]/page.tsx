@@ -6,6 +6,7 @@ import {notFound} from 'next/navigation';
 import {CatalogOffer} from '@/components/CatalogOffer';
 import {admin} from '@/lib/firebaseAdmin';
 import {readPublicCatalogReference} from '@/lib/publicCatalogReader';
+import {catalogQuery} from '@/lib/publicCatalogFilters';
 import {catalogPreview} from '@/lib/publicSiteMetadata';
 
 export const dynamic='force-dynamic';
@@ -15,12 +16,17 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   return catalogPreview(`/servicio-de-compra/${encodeURIComponent(id)}`);
 }
 
-export default async function ProductOfferPage({params}:{params:Promise<{id:string}>}){
+export default async function ProductOfferPage({params,searchParams}:{params:Promise<{id:string}>;searchParams:Promise<Record<string,string|string[]|undefined>>}){
  const {id}=await params;
+ const filters=await searchParams;
+ const query=catalogQuery({get(key){
+   const value=filters[key];
+   return typeof value==='string'?value:null;
+ }});
  const product=await readPublicCatalogReference(admin.firestore(),id,true);
  if(!product)notFound();
  return <main className="public-site"><article className="mx-auto max-w-2xl space-y-4 p-6">
- <CatalogDetailUpdates/><Link href="/servicio-de-compra">Volver al catálogo</Link>
+ <CatalogDetailUpdates/><Link href={`/servicio-de-compra${query?"?"+query:""}#productos`}>Volver al catálogo</Link>
  <h1 className="text-2xl font-bold">{product.nombre}</h1>
  <Image unoptimized src={product.imagenUrls[0]} width={640} height={360} alt={product.nombre} className="max-h-72 w-full object-contain"/>
  <p>{product.descripcion}</p><CatalogOffer detail name={product.nombre} id={id} publishedPlans={product.planesPublicados} {...product.offer}/>

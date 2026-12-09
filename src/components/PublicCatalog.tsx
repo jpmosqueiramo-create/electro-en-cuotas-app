@@ -1,6 +1,8 @@
 "use client";
 
 import { catalogProductType } from "@/lib/catalogProductType";
+import { catalogBrand, catalogQuery, catalogSortOptions, filterPublicCatalog, sortedCatalogValues } from "@/lib/publicCatalogFilters";
+import { usePublicCatalogQuery } from "./usePublicCatalogQuery";
 import {CatalogOffer} from "./CatalogOffer";
 import { useEffect, useState, useRef } from "react";
 import { createPublicSolicitudSender } from "@/lib/publicSolicitudClient";
@@ -17,7 +19,6 @@ import Image from "next/image";
 import InstagramSection from "@/components/InstagramSection";
 import {
   Search,
-  Filter,
   ChevronRight,
   ChevronLeft,
   ArrowRight,
@@ -38,8 +39,7 @@ export default function PublicCatalog() {
   const [catalogVisible, setCatalogVisible] = useState(false);
 
   // Filtros de búsqueda
-  const [searchQuery, setSearchQuery] = useState("");
-  const [selectedType, setSelectedType] = useState("");
+  const { params, changeFilter } = usePublicCatalogQuery();
 
   // Quick Form State (#contacto)
   const [qfNombre, setQfNombre] = useState("");
@@ -114,6 +114,12 @@ export default function PublicCatalog() {
   }, []);
 
 
+  useEffect(() => {
+    if (catalogVisible && window.location.hash === "#productos") {
+      document.getElementById("productos")?.scrollIntoView();
+    }
+  }, [catalogVisible]);
+
   const handleQuickFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (qfSubmitting) return;
@@ -154,14 +160,11 @@ export default function PublicCatalog() {
     }
   };
 
-  // Filtrado de catálogo
-  const tipos = Array.from(new Set(productos.map(catalogProductType))).sort((a, b) => a.localeCompare(b, "es"));
-  const productosFiltrados = productos.filter(p => {
-    const queryLower = searchQuery.toLowerCase().trim();
-    const matchNombre = !queryLower || p.nombre.toLowerCase().includes(queryLower) || (p.descripcion && p.descripcion.toLowerCase().includes(queryLower));
-
-    return matchNombre && (!selectedType || catalogProductType(p) === selectedType);
-  });
+  const tipos = sortedCatalogValues(productos.map(catalogProductType));
+  const marcas = sortedCatalogValues(productos.map(catalogBrand));
+  const sortOptions = catalogSortOptions(productos);
+  const query = catalogQuery(params);
+  const productosFiltrados = filterPublicCatalog(productos, new URLSearchParams(query));
 
   return (
     <div>
@@ -203,92 +206,103 @@ export default function PublicCatalog() {
             </p>
           </div>
 
-          {/* BUSCADOR Y FILTROS */}
-          <div className="bg-[var(--public-warm)] border border-[var(--public-line)] p-4 sm:p-6 rounded-md space-y-4 max-w-4xl mx-auto">
-            <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
-
-              <div className="sm:col-span-8 relative">
-                <Search className="w-4 h-4 text-[var(--public-muted)] absolute left-3.5 top-1/2" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Buscar por producto, marca o categoría..."
-                  className="w-full bg-[var(--public-warm)] border border-[var(--public-control-border)] text-[var(--public-ink)] placeholder:text-[var(--public-muted)] text-[.875rem] rounded-md pl-10 pr-4 py-3 outline-none font-medium"
-                />
+          <div className="catalog-browser">
+            <aside className="catalog-filter-panel" aria-labelledby="catalog-filter-title">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h3 id="catalog-filter-title">Filtros</h3>
+                {query && <button type="button" className="public-link text-sm" onClick={() => changeFilter()}>
+                  Limpiar filtros
+                </button>}
               </div>
-
-              <div className="sm:col-span-4 flex items-center gap-2">
-                <Filter className="w-4 h-4 text-[var(--public-ink)] shrink-0" />
-                <select
-                  aria-label="Filtrar por tipo de producto"
-                  value={selectedType}
-                  onChange={event => setSelectedType(event.target.value)}
-                  className="w-full bg-[var(--public-warm)] border border-[var(--public-control-border)] text-[var(--public-ink)] text-[.875rem] rounded-md p-3 outline-none font-medium cursor-pointer"
-                >
-                  <option value="">Todos los tipos de producto</option>
-                  {tipos.map(tipo => <option key={tipo} value={tipo}>{tipo}</option>)}
+              <label>
+                Buscar
+                <input type="search" value={params.get("q") ?? ""} maxLength={120}
+                  onChange={event => changeFilter("q", event.target.value)}
+                  placeholder="Buscar por producto, marca o tipo..." />
+              </label>
+              <label>
+                Tipo de producto
+                <select aria-label="Filtrar por tipo de producto" value={params.get("tipo") ?? ""}
+                  onChange={event => changeFilter("tipo", event.target.value)}>
+                  <option value="">Todos los tipos</option>
+                  {tipos.map(tipo => <option key={tipo}>{tipo}</option>)}
                 </select>
+              </label>
+              <label>
+                Marca
+                <select value={params.get("marca") ?? ""} onChange={event => changeFilter("marca", event.target.value)}>
+                  <option value="">Todas las marcas</option>
+                  {marcas.map(marca => <option key={marca}>{marca}</option>)}
+                </select>
+              </label>
+            </aside>
+            <div className="catalog-results">
+              <div className="catalog-results-toolbar">
+                <p role="status">{!loading && !catalogError && `${productosFiltrados.length} ${productosFiltrados.length === 1 ? "producto" : "productos"}`}</p>
+                <label>
+                  Ordenar por
+                  <select value={params.get("orden") ?? ""} onChange={event => changeFilter("orden", event.target.value)}>
+                    {sortOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+                  </select>
+                </label>
               </div>
 
+              {/* LISTADO DE PRODUCTOS */}
+              {catalogError ? <p role="alert" className="p-6 text-center">{catalogError}</p> : loading ? (
+                <div className="py-16 text-center text-[var(--public-muted)] text-sm">
+                  Cargando opciones disponibles...
+                </div>
+              ) : productosFiltrados.length === 0 ? (
+                <div className="py-16 bg-[var(--public-warm)] border border-[var(--public-line)] rounded-md text-center space-y-4 max-w-md mx-auto p-8">
+                  <ShoppingBag className="w-8 h-8 text-[var(--public-ink)] mx-auto" />
+                  <p className="text-sm text-[var(--public-ink)] font-bold">¿No encontrás lo que buscás?</p>
+                  <p className="text-[.875rem] text-[var(--public-muted)]">
+                    Podemos gestionar la compra de cualquier producto que necesites en Capital Federal.
+                  </p>
+                  <a href="#contacto" className="btn-primary text-[.875rem] inline-flex items-center gap-2 px-6 py-3 rounded-xl">
+                    Solicitar una compra personalizada
+                  </a>
+                </div>
+              ) : (
+                <div className="catalog-product-grid">
+                  {productosFiltrados.map((prod) => {
+
+                    return (
+                      <div data-public-reference={prod.referenciaId} key={prod.referenciaId} className="bg-[var(--public-warm)] border border-[var(--public-line)] rounded-md overflow-hidden hover:border-[var(--public-line)] flex flex-col justify-between group">
+
+                        <div>
+                          <div className="relative aspect-3/2 bg-[var(--public-warm)] overflow-hidden flex items-center justify-center p-4">
+                            <img
+                              src={galleryImages[prod.referenciaId] || prod.imagenUrls[0] || "/logo-cuenta-hogar-oficial.png"}
+                              alt={prod.nombre}
+                              className="w-full h-full object-contain duration-500"
+                              onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = "/logo-cuenta-hogar-oficial.png"; }}
+                            />
+                          </div>
+
+                          {prod.imagenUrls.length > 1 && <div className="flex flex-wrap gap-2 px-4 pt-3">{prod.imagenUrls.map((url, index) => <button type="button" key={index} aria-label={`Imagen ${index + 1} de ${prod.nombre}`} onClick={() => setGalleryImages(value => ({ ...value, [prod.referenciaId]: url }))} className="min-h-11 min-w-11 rounded border border-[var(--public-line)] p-1"><img src={url} alt="" className="h-9 w-9 object-contain" /></button>)}</div>}
+                          <div className="p-2 sm:p-3 space-y-2">
+                            <h3 className="text-base font-bold text-[var(--public-ink)] leading-snug">
+                              <Link href={`/servicio-de-compra/${encodeURIComponent(prod.referenciaId)}${query ? "?" + query : ""}`}>{prod.nombre}</Link>
+                            </h3>
+
+
+                            <CatalogOffer name={prod.nombre} id={prod.referenciaId} publishedPlans={prod.planesPublicados} {...prod.offer}/>
+                            {prod.descripcion && (
+                              <details className="public-details"><summary>Características</summary><p>{prod.descripcion}</p></details>
+                            )}
+
+                          </div>
+
+                        </div>
+
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           </div>
-
-          {/* LISTADO DE PRODUCTOS */}
-          {catalogError ? <p role="alert" className="p-6 text-center">{catalogError}</p> : loading ? (
-            <div className="py-16 text-center text-[var(--public-muted)] text-sm">
-              Cargando opciones disponibles...
-            </div>
-          ) : productosFiltrados.length === 0 ? (
-            <div className="py-16 bg-[var(--public-warm)] border border-[var(--public-line)] rounded-md text-center space-y-4 max-w-md mx-auto p-8">
-              <ShoppingBag className="w-8 h-8 text-[var(--public-ink)] mx-auto" />
-              <p className="text-sm text-[var(--public-ink)] font-bold">¿No encontrás lo que buscás?</p>
-              <p className="text-[.875rem] text-[var(--public-muted)]">
-                Podemos gestionar la compra de cualquier producto que necesites en Capital Federal.
-              </p>
-              <a href="#contacto" className="btn-primary text-[.875rem] inline-flex items-center gap-2 px-6 py-3 rounded-xl">
-                Solicitar una compra personalizada
-              </a>
-            </div>
-          ) : (
-            <div className="catalog-product-grid">
-              {productosFiltrados.map((prod) => {
-
-                return (
-                  <div data-public-reference={prod.referenciaId} key={prod.referenciaId} className="bg-[var(--public-warm)] border border-[var(--public-line)] rounded-md overflow-hidden hover:border-[var(--public-line)] flex flex-col justify-between group">
-
-                    <div>
-                      <div className="relative aspect-3/2 bg-[var(--public-warm)] overflow-hidden flex items-center justify-center p-4">
-                        <img
-                          src={galleryImages[prod.referenciaId] || prod.imagenUrls[0] || "/logo-cuenta-hogar-oficial.png"}
-                          alt={prod.nombre}
-                          className="w-full h-full object-contain duration-500"
-                          onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = "/logo-cuenta-hogar-oficial.png"; }}
-                        />
-                      </div>
-
-                      {prod.imagenUrls.length > 1 && <div className="flex flex-wrap gap-2 px-4 pt-3">{prod.imagenUrls.map((url, index) => <button type="button" key={index} aria-label={`Imagen ${index + 1} de ${prod.nombre}`} onClick={() => setGalleryImages(value => ({ ...value, [prod.referenciaId]: url }))} className="min-h-11 min-w-11 rounded border border-[var(--public-line)] p-1"><img src={url} alt="" className="h-9 w-9 object-contain" /></button>)}</div>}
-                      <div className="p-2 sm:p-3 space-y-2">
-                        <h3 className="text-base font-bold text-[var(--public-ink)] leading-snug">
-                          <Link href={`/servicio-de-compra/${encodeURIComponent(prod.referenciaId)}`}>{prod.nombre}</Link>
-                        </h3>
-
-
-                        <CatalogOffer name={prod.nombre} id={prod.referenciaId} publishedPlans={prod.planesPublicados} {...prod.offer}/>
-                        {prod.descripcion && (
-                          <details className="public-details"><summary>Características</summary><p>{prod.descripcion}</p></details>
-                        )}
-
-                      </div>
-
-                    </div>
-
-                  </div>
-                );
-              })}
-            </div>
-          )}
-
         </div>
       </section>}
 
