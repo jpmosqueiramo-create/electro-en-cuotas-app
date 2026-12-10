@@ -1,5 +1,6 @@
 "use client";
 
+import CatalogWhatsAppShare from "@/components/CatalogWhatsAppShare";
 import Header from "@/components/Header";
 import PublicConsultationForm from "@/components/PublicConsultationForm";
 import {CatalogOffer} from "./CatalogOffer";
@@ -236,6 +237,7 @@ export default function HomeTechCatalog() {
                           }} />
                         <h3><Link href={`/servicio-de-compra/${encodeURIComponent(prod.referenciaId)}`}>{prod.nombre}</Link></h3>
                         <CatalogOffer name={prod.nombre} id={prod.referenciaId} publishedPlans={prod.planesPublicados} {...prod.offer}/>
+                        <CatalogWhatsAppShare productId={prod.referenciaId} name={prod.nombre} />
                         {prod.descripcion && (
                           <details className="public-details">
                             <summary>Características</summary>

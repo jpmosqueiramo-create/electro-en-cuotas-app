@@ -1,5 +1,6 @@
 "use client";
 
+import CatalogWhatsAppShare from "@/components/CatalogWhatsAppShare";
 import { catalogProductType } from "@/lib/catalogProductType";
 import { catalogBrand, catalogQuery, catalogSortOptions, filterPublicCatalog, sortedCatalogValues } from "@/lib/publicCatalogFilters";
 import { usePublicCatalogQuery } from "./usePublicCatalogQuery";
@@ -290,6 +291,7 @@ export default function PublicCatalog() {
 
 
                             <CatalogOffer name={prod.nombre} id={prod.referenciaId} publishedPlans={prod.planesPublicados} {...prod.offer}/>
+                            <CatalogWhatsAppShare productId={prod.referenciaId} name={prod.nombre} />
                             {prod.descripcion && (
                               <details className="public-details"><summary>Características</summary><p>{prod.descripcion}</p></details>
                             )}

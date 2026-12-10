@@ -3,6 +3,7 @@ import {CatalogDetailUpdates} from '@/components/CatalogDetailUpdates';
 import Image from 'next/image';
 import Link from 'next/link';
 import {notFound} from 'next/navigation';
+import CatalogWhatsAppShare from '@/components/CatalogWhatsAppShare';
 import {CatalogOffer} from '@/components/CatalogOffer';
 import {admin} from '@/lib/firebaseAdmin';
 import {readPublicCatalogReference} from '@/lib/publicCatalogReader';
@@ -30,5 +31,6 @@ export default async function ProductOfferPage({params,searchParams}:{params:Pro
  <h1 className="text-2xl font-bold">{product.nombre}</h1>
  <Image unoptimized src={product.imagenUrls[0]} width={640} height={360} alt={product.nombre} className="max-h-72 w-full object-contain"/>
  <p>{product.descripcion}</p><CatalogOffer detail name={product.nombre} id={id} publishedPlans={product.planesPublicados} {...product.offer}/>
+ <CatalogWhatsAppShare productId={id} name={product.nombre} />
  </article></main>;
 }
