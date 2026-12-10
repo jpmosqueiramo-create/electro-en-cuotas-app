@@ -133,7 +133,7 @@ export default function HomeTechCatalog() {
               <p className="public-note">Consulta sin compromiso por WhatsApp.</p>
             </div>
             <div className="public-stack">
-              <Image className="public-photo" src="/entrega-ford-transit.jpg" alt="Vehículo de Cuenta Hogar en una entrega a domicilio" width={1024} height={576} sizes="(max-width: 767px) 100vw, 50vw" preload />
+              <Image className="public-photo" src="/cuenta-hogar-mandato-de-compra.webp" alt="Una persona revisa documentación junto a electrodomésticos y cajas en Cuenta Hogar" width={512} height={384} sizes="(max-width: 767px) 100vw, 50vw" preload />
               <div className="public-benefits">
                 <p className="font-semibold">Búsqueda de alternativas · Compra por mandato · Entrega en tu domicilio</p>
                 <p className="public-note">Entrega dentro de las localidades de cobertura. Desde el 25 de noviembre ampliamos la capacidad para productos grandes y sumamos Envíos Low Cost.</p>
