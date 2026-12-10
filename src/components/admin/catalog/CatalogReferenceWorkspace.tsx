@@ -1,5 +1,6 @@
 "use client";
 
+import { readCatalogHighlights, type CatalogHighlights } from "@/lib/catalogHighlights";
 import {CatalogRenewalDialog} from "./CatalogRenewalDialog";
 import {SupplierDirectory} from './SupplierDirectory';
 import type {CatalogSupplier} from '@/lib/catalogSupplier';
@@ -90,6 +91,7 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
   function updatedTariff(row:ProductTariffRevision){setOverrides(previous=>({...previous,[row.productId]:row}));}
 
   const [editing, setEditing] = useState<{ id: string | null; original: CatalogReferenceOriginal | null } | null>(null);
+  const [highlights, setHighlights] = useState<CatalogHighlights>({});
   const [draft, setDraft] = useState(createCatalogReferenceDraft);
   const [dirty, setDirty] = useState(false);
   const [editorBusy, setBusy] = useState("");
@@ -178,6 +180,7 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
   function edit(product?: Producto) {
     if (dirty && !window.confirm("Hay cambios sin guardar. ¿Querés descartarlos?")) return;
     setEditing({ id: product?.id ?? null, original: product ?? null });
+    setHighlights(readCatalogHighlights(product ?? {}));
     setDraft(createCatalogReferenceDraft(product)); setDirty(false); setFiles([]); setExternalUrl(""); setError(""); setMessage("");
   }
   function closeEditor() {
@@ -204,12 +207,12 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
       let offerPending = false;
       let minimum: {count:number; payment:number}[] = [];
       if (id) {
-        const result = await request<{published:boolean;offerPending:boolean;minimum?:{count:number;payment:number}[]}>(id,"guardar",{draft:nextDraft});
+        const result = await request<{published:boolean;offerPending:boolean;minimum?:{count:number;payment:number}[]}>(id,"guardar",{draft:nextDraft,highlights});
         ({published,offerPending} = result);
         minimum = result.minimum ?? [];
       } else {
         const created = await addDoc(collection(db, "productos"), {
-          ...patch, activo: false, publicado: false, fechaCreacion: new Date(), fechaActualizacionPrecio: serverTimestamp(),
+          ...patch, ...readCatalogHighlights(highlights), activo: false, publicado: false, fechaCreacion: new Date(), fechaActualizacionPrecio: serverTimestamp(),
         });
         id = created.id;
         // Conservar identidad confirmada aunque falle la lectura posterior al alta.
@@ -480,6 +483,11 @@ export function CatalogReferenceWorkspace({ productos, fetching, loadError, onRe
             }} />
           <CatalogEconomicPanel productId={editing.id} saved={editing.id?overrides?.[editing.id]:undefined} updated={updatedTariff} draft={draft} config={overrides?tariffConfig:null} dirty={dirty}/>
           <Section number="06" title="Publicación"><p className="text-sm font-semibold text-brand-primary">{dirty ? "Cambios locales sin guardar" : editing.id ? catalogPublicationLabel(statuses[editing.id]) : "Borrador / No publicada"}</p>
+            <fieldset className="mt-4 flex flex-wrap gap-4">
+              <legend className="mb-2 text-sm font-semibold">Exhibición en el catálogo público</legend>
+              <label className="flex items-center gap-2"><input type="checkbox" checked={highlights.destacado === true} onChange={event => {setHighlights({...highlights,destacado:event.target.checked}); setDirty(true);}} />Destacado</label>
+              <label className="flex items-center gap-2"><input type="checkbox" checked={highlights.oportunidad === true} onChange={event => {setHighlights({...highlights,oportunidad:event.target.checked}); setDirty(true);}} />Oportunidad</label>
+            </fieldset>
             <p className="mt-2 text-sm text-text-secondary">En fichas publicadas, los cambios comerciales se reflejan cuando la oferta los admite.</p>
             <div className="mt-4 flex flex-wrap gap-3"><button type="submit" className={primary}>{busy === "save" ? "Guardando…" : editing.id ? "Guardar cambios" : "Guardar referencia"}</button><button type="button" className={secondary} disabled={!editing.id || dirty} onClick={() => editing.id && void openPreview(editing.id)}><Eye size={16} aria-hidden="true" />{publicationPreviewLabel(editing.id ? statuses[editing.id] : undefined)}</button></div>
           </Section>

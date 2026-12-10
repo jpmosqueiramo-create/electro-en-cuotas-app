@@ -1,3 +1,4 @@
+import { catalogHighlights } from "./catalogHighlights";
 import { catalogProductType } from "./catalogProductType";
 import type { PublicOfferReference } from "./catalogOfferProjection";
 
@@ -44,7 +45,7 @@ export function catalogSortOptions(products: PublicOfferReference[]) {
   ];
 }
 
-const keys = ["q", "tipo", "marca", "orden"] as const;
+const keys = ["q", "tipo", "marca", "orden", "seleccion"] as const;
 export type CatalogFilterKey = typeof keys[number];
 
 export function catalogQuery(params: Pick<URLSearchParams, "get">) {
@@ -63,12 +64,13 @@ export function filterPublicCatalog(products: PublicOfferReference[], params: UR
   const type = params.get("tipo");
   const brand = params.get("marca");
   const sort = params.get("orden");
+  const highlight = catalogHighlights.find(({key}) => key === params.get("seleccion"));
   const [amountKey, direction] = sort?.split("-") ?? [];
   const price = amountSorts.find(([key]) => key === amountKey)?.[0];
   return products.filter(product => {
     const productType = catalogProductType(product);
     const productBrand = catalogBrand(product);
-    return (!type || productType === type) && (!brand || productBrand === brand) &&
+    return (!highlight || product[highlight.key] === true) && (!type || productType === type) && (!brand || productBrand === brand) &&
       (!search || normalizeSearch([product.nombre, product.descripcion, productType, productBrand].join(" ")).includes(search));
   }).sort((a, b) => {
     const byName = collator.compare(a.nombre, b.nombre);

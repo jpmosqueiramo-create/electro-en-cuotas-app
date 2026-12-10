@@ -1,5 +1,6 @@
 "use client";
 
+import { catalogHighlights } from "@/lib/catalogHighlights";
 import CatalogWhatsAppShare from "@/components/CatalogWhatsAppShare";
 import { catalogProductType } from "@/lib/catalogProductType";
 import { catalogBrand, catalogQuery, catalogSortOptions, filterPublicCatalog, sortedCatalogValues } from "@/lib/publicCatalogFilters";
@@ -165,7 +166,16 @@ export default function PublicCatalog() {
   const marcas = sortedCatalogValues(productos.map(catalogBrand));
   const sortOptions = catalogSortOptions(productos);
   const query = catalogQuery(params);
-  const productosFiltrados = filterPublicCatalog(productos, new URLSearchParams(query));
+  const availableHighlights = catalogHighlights.filter(({key}) => productos.some(product => product[key]));
+  const selectedHighlight = availableHighlights.find(({key}) => params.get("seleccion") === key);
+  const effectiveParams = new URLSearchParams(query);
+  if (!selectedHighlight) effectiveParams.delete("seleccion");
+  const productosFiltrados = filterPublicCatalog(productos, effectiveParams);
+  const highlightGroups = availableHighlights
+    .filter(({key}) => !selectedHighlight || selectedHighlight.key === key)
+    .map(group => ({...group, products: productosFiltrados.filter(product => product[group.key])}))
+    .filter(group => group.products.length);
+  const remainingProducts = productosFiltrados.filter(product => !highlightGroups.some(({key}) => product[key]));
 
   return (
     <div>
@@ -207,6 +217,15 @@ export default function PublicCatalog() {
             </p>
           </div>
 
+          {!!availableHighlights.length && (
+            <div className="catalog-highlight-filters" role="group" aria-label="Selecciones del catálogo">
+              <button type="button" aria-pressed={!selectedHighlight} onClick={() => changeFilter("seleccion", "")}>Todos los productos</button>
+              {availableHighlights.map(({key, label}) => (
+                <button type="button" key={key} aria-pressed={params.get("seleccion") === key}
+                  onClick={() => changeFilter("seleccion", key)}>{label}</button>
+              ))}
+            </div>
+          )}
           <div className="catalog-browser">
             <div className="catalog-results-toolbar">
               <label>
@@ -267,43 +286,48 @@ export default function PublicCatalog() {
                   </a>
                 </div>
               ) : (
-                <div className="catalog-product-grid">
-                  {productosFiltrados.map((prod) => {
+                [...highlightGroups, ...(remainingProducts.length ? [{key: "all", label: "", products: remainingProducts}] : [])].map(group => (
+                  <div key={group.key} className="catalog-highlight-group">
+                    {group.label && <h3>{group.label}</h3>}
+                    <div className="catalog-product-grid">
+                      {group.products.map((prod) => {
 
-                    return (
-                      <div data-public-reference={prod.referenciaId} key={prod.referenciaId} className="bg-[var(--public-warm)] border border-[var(--public-line)] rounded-md overflow-hidden hover:border-[var(--public-line)] flex flex-col justify-between group">
+                        return (
+                          <div data-public-reference={prod.referenciaId} key={prod.referenciaId} className="bg-[var(--public-warm)] border border-[var(--public-line)] rounded-md overflow-hidden hover:border-[var(--public-line)] flex flex-col justify-between group">
 
-                        <div>
-                          <div className="relative aspect-3/2 bg-[var(--public-warm)] overflow-hidden flex items-center justify-center p-4">
-                            <img
-                              src={galleryImages[prod.referenciaId] || prod.imagenUrls[0] || "/logo-cuenta-hogar-oficial.png"}
-                              alt={prod.nombre}
-                              className="w-full h-full object-contain duration-500"
-                              onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = "/logo-cuenta-hogar-oficial.png"; }}
-                            />
+                            <div>
+                              <div className="relative aspect-3/2 bg-[var(--public-warm)] overflow-hidden flex items-center justify-center p-4">
+                                <img
+                                  src={galleryImages[prod.referenciaId] || prod.imagenUrls[0] || "/logo-cuenta-hogar-oficial.png"}
+                                  alt={prod.nombre}
+                                  className="w-full h-full object-contain duration-500"
+                                  onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = "/logo-cuenta-hogar-oficial.png"; }}
+                                />
+                              </div>
+
+                              {prod.imagenUrls.length > 1 && <div className="flex flex-wrap gap-2 px-4 pt-3">{prod.imagenUrls.map((url, index) => <button type="button" key={index} aria-label={`Imagen ${index + 1} de ${prod.nombre}`} onClick={() => setGalleryImages(value => ({ ...value, [prod.referenciaId]: url }))} className="min-h-11 min-w-11 rounded border border-[var(--public-line)] p-1"><img src={url} alt="" className="h-9 w-9 object-contain" /></button>)}</div>}
+                              <div className="p-2 sm:p-3 space-y-2">
+                                <h3 className="text-base font-bold text-[var(--public-ink)] leading-snug">
+                                  <Link href={`/servicio-de-compra/${encodeURIComponent(prod.referenciaId)}${query ? "?" + query : ""}`}>{prod.nombre}</Link>
+                                </h3>
+
+
+                                <CatalogOffer name={prod.nombre} id={prod.referenciaId} publishedPlans={prod.planesPublicados} {...prod.offer}/>
+                                <CatalogWhatsAppShare productId={prod.referenciaId} name={prod.nombre} />
+                                {prod.descripcion && (
+                                  <details className="public-details"><summary>Características</summary><p>{prod.descripcion}</p></details>
+                                )}
+
+                              </div>
+
+                            </div>
+
                           </div>
-
-                          {prod.imagenUrls.length > 1 && <div className="flex flex-wrap gap-2 px-4 pt-3">{prod.imagenUrls.map((url, index) => <button type="button" key={index} aria-label={`Imagen ${index + 1} de ${prod.nombre}`} onClick={() => setGalleryImages(value => ({ ...value, [prod.referenciaId]: url }))} className="min-h-11 min-w-11 rounded border border-[var(--public-line)] p-1"><img src={url} alt="" className="h-9 w-9 object-contain" /></button>)}</div>}
-                          <div className="p-2 sm:p-3 space-y-2">
-                            <h3 className="text-base font-bold text-[var(--public-ink)] leading-snug">
-                              <Link href={`/servicio-de-compra/${encodeURIComponent(prod.referenciaId)}${query ? "?" + query : ""}`}>{prod.nombre}</Link>
-                            </h3>
-
-
-                            <CatalogOffer name={prod.nombre} id={prod.referenciaId} publishedPlans={prod.planesPublicados} {...prod.offer}/>
-                            <CatalogWhatsAppShare productId={prod.referenciaId} name={prod.nombre} />
-                            {prod.descripcion && (
-                              <details className="public-details"><summary>Características</summary><p>{prod.descripcion}</p></details>
-                            )}
-
-                          </div>
-
-                        </div>
-
-                      </div>
-                    );
-                  })}
-                </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))
               )}
             </div>
           </div>

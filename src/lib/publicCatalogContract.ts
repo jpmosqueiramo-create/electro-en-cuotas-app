@@ -1,3 +1,4 @@
+import {readCatalogHighlights} from "./catalogHighlights";
 import {readOffer,readScheduledOffer,todayArgentina,type PublicOfferReference} from './catalogOfferProjection';
 import type { CatalogReferencePublic } from "./catalogReference";
 
@@ -50,6 +51,7 @@ export function parsePublicCatalogReference(id: string, input: unknown, allowCon
     ...estimates.filter(plan => !reviewedPlans.some(reviewed => reviewed.cuotas === plan.cuotas)),
   ];
   return {
+    ...readCatalogHighlights(raw),
     ...(typeof raw.tipoProducto === "string" && raw.tipoProducto.trim() ? {tipoProducto: raw.tipoProducto.trim().slice(0, 100)} : {}),
     ...(offer ? {offer} : {}),
     ...(estimates.length ? {estimatedPlanCounts: estimates.map(plan => plan.cuotas)} : {}),

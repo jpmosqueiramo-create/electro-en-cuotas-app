@@ -1,3 +1,4 @@
+import {readCatalogHighlights} from "./catalogHighlights";
 import {initialCatalogOffer} from "./catalogInitialOfferServer";
 import {localEconomicEnvironment,productionKanjiTariffEnvironment} from "./productTariffServer";
 import {KANJI_TARIFF_PRODUCT_ID} from "./productTariff";
@@ -28,7 +29,7 @@ export async function prepareOffer(db:PublicationStore,tx:Transaction,id:string,
  let dto=base.dto;
  if(!dto && base.validation.errors.length===1 && base.validation.errors[0]==='planesActivos: se requiere al menos un plan' && (review.offer?.cashEnabled || review.consultation)){
   const {nombre,descripcion,imagenUrls}=createCatalogReferenceDraft(raw);
-  dto={referenciaId:id,nombre,descripcion,imagenUrls,publicado:true,schemaVersion:1,planesPublicados:[]};
+  dto={...readCatalogHighlights(raw),referenciaId:id,nombre,descripcion,imagenUrls,publicado:true,schemaVersion:1,planesPublicados:[]};
  }
  if(dto&&review.consultation){
   const projected={...dto,planesPublicados:[]};

@@ -1,3 +1,4 @@
+import type {CatalogHighlights} from "./catalogHighlights";
 import type {CatalogReferencePublic} from './catalogReference';
 import {datedRate} from './loopContractDisclosure';
 interface PlanAmounts {count:number;payment:number;total:number;cftea:number;extra?:string}
@@ -6,7 +7,7 @@ export type OfferPlan = PlanAmounts & (
  {calendar?:undefined;delivery:string;lastDue:string;dates:string[]}
 );
 export interface OfferDetails {cash:number;cashEnabled:boolean;net?:number;cashExtra?:string;plans:OfferPlan[];from:string;until:string;territory:string;availability:string}
-export type PublicOfferReference=CatalogReferencePublic & {offer?:OfferDetails;estimatedPlanCounts?:number[];tipoProducto?:string};
+export type PublicOfferReference=CatalogReferencePublic & CatalogHighlights & {offer?:OfferDetails;estimatedPlanCounts?:number[];tipoProducto?:string};
 const cents=(x:unknown):x is number=>typeof x==='number'&&Number.isSafeInteger(x)&&x>=0;
 const date=(s:unknown):s is string=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s;
 export function todayArgentina(at=new Date()){return at.toLocaleDateString('en-CA',{timeZone:'America/Argentina/Buenos_Aires'});}

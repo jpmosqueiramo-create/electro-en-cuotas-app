@@ -1,3 +1,4 @@
+import { readCatalogHighlights, type CatalogHighlights } from "./catalogHighlights";
 import { createHash } from "node:crypto";
 import {
   adaptarReferenciaCatalogoLegacy,
@@ -6,7 +7,7 @@ import {
   type CatalogReferencePublic as BaseReference,
 } from "./catalogReference";
 
-type CatalogReferencePublic = BaseReference & {tipoProducto?: string};
+type CatalogReferencePublic = BaseReference & CatalogHighlights & {tipoProducto?: string};
 
 export class CatalogPublicationError extends Error {
   constructor(public readonly status: 400 | 404 | 409, public readonly code: string) {
@@ -41,6 +42,7 @@ function canonicalJson(value: unknown): string {
 /** Segunda allowlist explícita: ningún extra del objeto JS entra en el hash. */
 export function serializeCatalogReferencePublic(dto: CatalogReferencePublic): string {
   return canonicalJson({
+    ...readCatalogHighlights({...dto}),
     referenciaId: dto.referenciaId,
     nombre: dto.nombre,
     ...(dto.tipoProducto ? {tipoProducto: dto.tipoProducto} : {}),
@@ -74,6 +76,7 @@ export function prepareCatalogPublication(id: string, raw: Readonly<Record<strin
   reference.publicado = true;
   const validation = validarReferenciaParaPublicacion(reference);
   const dto: CatalogReferencePublic | null = validation.valid ? toCatalogReferencePublic(reference) : null;
+  if (dto) Object.assign(dto, readCatalogHighlights(raw));
   if (dto && typeof raw.tipoProducto === "string" && raw.tipoProducto.trim()) {
     dto.tipoProducto = raw.tipoProducto.trim().slice(0, 100);
   }

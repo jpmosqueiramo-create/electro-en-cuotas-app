@@ -1,3 +1,4 @@
+import { catalogHighlights } from "@/lib/catalogHighlights";
 import { NextRequest } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { verifyAdminAuth } from "@/lib/adminAuth";
@@ -30,6 +31,15 @@ export async function POST(req: NextRequest, context: {params: Promise<{id: stri
       try {
         if (body.change && body.change.enabled !== undefined && typeof body.change.enabled !== 'boolean') throw Error('Estado de plan inválido.');
         patch = body.change ? buildCatalogBulkPlanPatch(original,body.change) : buildCatalogReferencePrivatePatch(body.draft,original);
+        if (!body.change && body.highlights !== undefined) {
+          if (!body.highlights || typeof body.highlights !== "object" || Array.isArray(body.highlights)) throw Error("Exhibición en catálogo inválida.");
+          for (const {key} of catalogHighlights) {
+            const value = body.highlights[key];
+            if (value === undefined) continue;
+            if (typeof value !== "boolean") throw Error("Exhibición en catálogo inválida.");
+            patch[key] = value;
+          }
+        }
       } catch(error) { throw new InvalidEdit(error instanceof Error ? error.message : 'Ficha inválida.'); }
       const raw = {...original,...patch};
       const draft = createCatalogReferenceDraft(raw);
@@ -83,6 +93,11 @@ export async function POST(req: NextRequest, context: {params: Promise<{id: stri
               estimatedPlanCounts:counts.filter(n=>!reviewedCounts.includes(n))});
           }
         }
+      }
+      if (current?.publicado) {
+        const highlights = Object.fromEntries(catalogHighlights.filter(({key}) => key in patch)
+          .map(({key}) => [key, patch[key] === true ? true : FieldValue.delete()]));
+        if (Object.keys(highlights).length) tx.update(publicRef, highlights);
       }
       if (typeof patch.costoProveedor==='number' && catalogCostChanged(original,patch.costoProveedor)) patch.fechaActualizacionPrecio=FieldValue.serverTimestamp();
       if (Object.keys(patch).length) tx.update(privateRef,patch as FirebaseFirestore.UpdateData<FirebaseFirestore.DocumentData>);

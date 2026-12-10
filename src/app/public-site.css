@@ -230,3 +230,13 @@
   font-size: .8125rem; font-weight: 650; line-height: 1.3;
 }
 .catalog-whatsapp-share:hover { background: #e0f1e5; }
+
+.catalog-highlight-filters { display: flex; flex-wrap: wrap; gap: 8px; }
+.catalog-highlight-filters button {
+  min-height: 44px; padding: 8px 14px; border: 1px solid var(--public-line);
+  border-radius: 6px; background: var(--public-warm); font-weight: 650; cursor: pointer;
+}
+.catalog-highlight-filters button[aria-pressed="true"] { background: #ffd21a; }
+.catalog-highlight-group > h3 {
+  margin-bottom: 12px; padding-left: 10px; border-left: 4px solid #ffd21a;
+}
