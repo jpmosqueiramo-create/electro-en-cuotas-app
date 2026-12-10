@@ -287,7 +287,7 @@ export default function PublicCatalog() {
                 </div>
               ) : (
                 [...highlightGroups, ...(remainingProducts.length ? [{key: "all", label: "", products: remainingProducts}] : [])].map(group => (
-                  <div key={group.key} className="catalog-highlight-group">
+                  <div key={group.key} className="catalog-highlight-group" data-highlight={group.key}>
                     {group.label && <h3>{group.label}</h3>}
                     <div className="catalog-product-grid">
                       {group.products.map((prod) => {
