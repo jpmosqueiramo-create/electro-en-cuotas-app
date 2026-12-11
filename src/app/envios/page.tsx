@@ -42,10 +42,10 @@ export default function EnviosPage() {
             </div>
             <Image
               className={styles.photo}
-              src="/entrega-ford-transit.jpg"
-              alt="Vehículo de Cuenta Hogar durante una entrega"
-              width={1024}
-              height={576}
+              src="/camioneta-envios-low-cost.jpg"
+              alt="Camioneta amarilla de Cuenta Hogar y Cuenta Negocio"
+              width={2336}
+              height={1752}
               sizes="(max-width: 767px) 100vw, 50vw"
               preload
             />
@@ -96,8 +96,8 @@ export default function EnviosPage() {
               className={styles.photo}
               src="/deposito-cuenta-hogar.jpg"
               alt="Interior del centro de recepción de Cuenta Hogar"
-              width={1024}
-              height={576}
+              width={2336}
+              height={1752}
               sizes="(max-width: 767px) 100vw, 50vw"
             />
           </div>

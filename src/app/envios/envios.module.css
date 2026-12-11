@@ -40,7 +40,14 @@
 .split { display: grid; align-items: center; gap: clamp(20px, 4vw, 52px); }
 .copy { max-width: 64ch; color: var(--envios-muted); font-size: clamp(1rem, 1.55vw, 1.2rem); }
 .kicker { font-size: .9rem; font-weight: 700; border-inline-start: 3px solid #ffd323; padding-inline-start: 10px; }
-.photo { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; }
+.photo {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 16px;
+  box-shadow: 0 12px 28px rgb(24 24 24 / 18%);
+}
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 22px; }
 .button {
   display: inline-flex;
