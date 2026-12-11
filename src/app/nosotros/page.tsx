@@ -44,7 +44,15 @@ export default function NosotrosPage() {
               <p className="public-copy">Cuenta Hogar nació de una necesidad concreta: ayudar a personas del interior a conseguir lo que necesitan sin tener que resolver solas cada parte de la operación.</p>
               <p className="public-copy">Buscamos conectar las oportunidades de compra de Capital con las necesidades de quienes viven y trabajan en el interior.</p>
             </div>
-            <Image className="public-photo" src="/centro-logistico-caba.jpg" alt="Centro de recepción de Cuenta Hogar en CABA" width={768} height={1024} sizes="(max-width: 767px) 100vw, 50vw" preload />
+            <Image
+              className="public-photo public-photo-portrait"
+              src="/centro-recepcion-cuenta-hogar.jpg"
+              alt="Estanterías con electrodomésticos empacados en el centro de recepción de Cuenta Hogar"
+              width={1752}
+              height={2336}
+              sizes="(max-width: 767px) 100vw, 50vw"
+              preload
+            />
           </div>
         </section>
         <section className="public-section">

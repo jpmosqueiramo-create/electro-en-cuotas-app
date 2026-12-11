@@ -56,6 +56,12 @@
   box-shadow: 0 12px 28px rgb(24 24 24 / 18%);
   filter: brightness(1.1);
 }
+.public-photo-portrait {
+  aspect-ratio: 3 / 4;
+  height: auto;
+  filter: none;
+  box-shadow: 0 20px 40px rgb(24 24 24 / 20%), 0 6px 12px rgb(24 24 24 / 10%);
+}
 .public-actions { display: flex; flex-wrap: wrap; gap: 12px 22px; align-items: center; }
 .public-benefits { border-top: 1px solid var(--public-line); padding-top: 16px; }
 .public-button {
