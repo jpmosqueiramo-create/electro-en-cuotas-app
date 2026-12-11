@@ -197,7 +197,7 @@ export default function PublicCatalog() {
               </div>
               <p className="public-note">Desde el 25 de noviembre ampliamos la capacidad para trasladar heladeras, sommiers, muebles y otros productos de gran volumen.</p>
             </div>
-            <Image className="public-photo" src="/cuenta-hogar-mandato-de-compra.webp" alt="Una persona revisa documentación junto a electrodomésticos y cajas en Cuenta Hogar" width={512} height={384} sizes="(max-width: 767px) 100vw, 50vw" preload />
+            <Image className="public-photo" src="/cuenta-hogar-gestion-de-compra.jpg" alt="Una persona habla por teléfono y revisa documentos junto a electrodomésticos y cajas en Cuenta Hogar" width={2336} height={1752} sizes="(max-width: 767px) 100vw, 50vw" preload />
           </div>
         </section>
 
