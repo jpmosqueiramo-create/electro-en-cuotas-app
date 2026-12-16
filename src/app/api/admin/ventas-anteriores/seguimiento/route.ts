@@ -4,7 +4,7 @@ import {admin} from '@/lib/firebaseAdmin';
 import {historicalJson} from '@/lib/historicalSalesHttp';
 import {contractHeaders} from '@/lib/contractV2Http';
 import {HistoricalSaleError,historicalObject} from '@/lib/historicalSales';
-import {createHistoricalShare,historicalComments,listHistoricalShares,revokeHistoricalShare} from '@/lib/historicalSalesSharingServer';
+import {createHistoricalGuestShare,createHistoricalShare,historicalComments,listHistoricalShares,revokeHistoricalShare} from '@/lib/historicalSalesSharingServer';
 export const runtime='nodejs';
 async function authorize(req:Request){
  const auth=await verifyAdminAuth(req);
@@ -27,7 +27,7 @@ export async function POST(req:Request){
  if(req.headers.get('origin')!==new URL(req.url).origin)return NextResponse.json({error:'Origen no permitido.'},{status:403,headers:contractHeaders});
  try{
   const body=await historicalJson(req) as Record<string,unknown>;
-  const result=body?.action==='REVOKE'?await (async()=>{const o=historicalObject(body,['action','id']);return revokeHistoricalShare(admin.firestore(),String(o.id),auth.uid);})():await createHistoricalShare(admin.firestore(),body,auth.uid);
+  const result=body?.action==='REVOKE'?await (async()=>{const o=historicalObject(body,['action','id']);return revokeHistoricalShare(admin.firestore(),String(o.id),auth.uid);})():body?.action==='CREATE_LINK'||body?.action==='RENEW_LINK'?await createHistoricalGuestShare(admin.firestore(),body,auth.uid):await createHistoricalShare(admin.firestore(),body,auth.uid);
   return NextResponse.json(result,{headers:contractHeaders});
  }catch(e){return NextResponse.json({error:e instanceof HistoricalSaleError?e.message:'No se pudo guardar el enlace. Reintentá.'},{status:409,headers:contractHeaders});}
 }

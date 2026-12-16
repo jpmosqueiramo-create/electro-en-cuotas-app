@@ -1,3 +1,4 @@
+import {HISTORICAL_GUEST_DAYS,historicalGuestAllowance,historicalGuestHash,verifyHistoricalGuestToken,type HistoricalGuestPrincipal} from './historicalSalesGuestServer';
 import {createHash} from 'node:crypto';
 import {FieldPath, type Firestore, type Transaction} from 'firebase-admin/firestore';
 import {activePortalAffiliate, type PortalIdentity} from './legacyPortalServer';
@@ -7,9 +8,9 @@ import {argentinaBusinessDate} from './productionV2/businessDate';
 import {HISTORICAL_SHARE_LIMIT, type HistoricalAffiliateComment, type HistoricalAffiliateFollowUp, type HistoricalShareInfo, type HistoricalSharedSale} from './historicalSalesSharing';
 
 export const historicalSharesCollection='ventas_anteriores_seguimientos_v1';
-interface Share extends HistoricalShareInfo {schemaVersion:1; affiliateUid:string; createdBy:string; digest:string; revokedBy:string|null}
+interface Share extends HistoricalShareInfo {schemaVersion:1; affiliateUid:string|null; tokenHash?:string; createdBy:string; digest:string; revokedBy:string|null}
 export function shareId(value:unknown){if(typeof value!=='string'||! /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value))historicalFail('Enlace inválido.');return value;}
-const info=(s:Share):HistoricalShareInfo=>({id:s.id,vendorId:s.vendorId,vendorName:s.vendorName,saleIds:s.saleIds,createdAt:s.createdAt,expiresAt:s.expiresAt,revokedAt:s.revokedAt});
+const info=(s:Share):HistoricalShareInfo=>({accessMode:s.accessMode??'ACCOUNT',id:s.id,vendorId:s.vendorId,vendorName:s.vendorName,saleIds:s.saleIds,createdAt:s.createdAt,expiresAt:s.expiresAt,revokedAt:s.revokedAt});
 function validSale(data:unknown,id:string):HistoricalSale {
  const sale=data as HistoricalSale|undefined;
  if(!sale||sale.id!==id||sale.schemaVersion!==HISTORICAL_SALES_VERSION)historicalFail('Venta no disponible.');
@@ -36,6 +37,36 @@ export async function createHistoricalShare(db:Firestore,input:unknown,actor:str
   tx.create(ref,s);return info(s);
  });
 }
+/** Explicit LINK creation/rotation, separate from the unchanged ACCOUNT command. */
+export async function createHistoricalGuestShare(db:Firestore,input:unknown,actor:string){
+ const renew=!!input&&typeof input==='object'&&(input as {action?:unknown}).action==='RENEW_LINK';
+ const o=historicalObject(input,renew?['action','id','previousId','accessToken']:['action','id','vendorId','saleIds','accessToken']);
+ if(o.action!==(renew?'RENEW_LINK':'CREATE_LINK'))historicalFail();
+ const id=shareId(o.id),previousId=renew?shareId(o.previousId):null,tokenHash=historicalGuestHash(id,o.accessToken);
+ if(id===previousId)historicalFail();
+ return db.runTransaction(async tx=>{
+  const ref=db.collection(historicalSharesCollection).doc(id),prior=await tx.get(ref);
+  const previousRef=previousId?db.collection(historicalSharesCollection).doc(previousId):null;
+  const previous=previousRef?(await tx.get(previousRef)).data() as Share|undefined:undefined;
+  if(previousRef&&(!previous||previous.accessMode!=='LINK'))historicalFail('No se puede renovar este enlace.');
+  const vendorId=historicalId(previous?.vendorId??o.vendorId),rawIds=previous?.saleIds??o.saleIds;
+  if(!Array.isArray(rawIds)||!rawIds.length||rawIds.length>HISTORICAL_SHARE_LIMIT)historicalFail('Seleccioná entre 1 y 500 ventas.');
+  const saleIds=rawIds.map(historicalId);
+  if(new Set(saleIds).size!==saleIds.length)historicalFail();
+  const v=(await tx.get(db.collection('vendedores').doc(vendorId))).data();
+  if(v?.activo!==true||typeof v.nombre!=='string')historicalFail('Elegí un vendedor afiliado activo.');
+  const digest=createHash('sha256').update(JSON.stringify({vendorId,saleIds,actor,tokenHash,previousId,accessMode:'LINK'})).digest('hex');
+  if(prior.exists){const saved=prior.data() as Share;if(saved.digest!==digest||saved.accessMode!=='LINK'||saved.revokedAt||saved.expiresAt<=new Date().toISOString())historicalFail('El enlace ya no está disponible. Generá uno nuevo.');return info(saved);}
+  if(previous?.revokedAt)historicalFail('El enlace ya fue revocado o renovado. Actualizá el listado.');
+  const sales=await tx.getAll(...saleIds.map(saleId=>db.collection(historicalSalesCollection).doc(saleId)));
+  for(const doc of sales)if(validSale(doc.data(),doc.id).vendorId!==vendorId)historicalFail('La selección cambió. Volvé a filtrar las ventas y generá otro enlace.');
+  const now=new Date();
+  const saved:Share={schemaVersion:1,id,accessMode:'LINK',vendorId,vendorName:v.nombre,affiliateUid:null,tokenHash,saleIds,createdAt:now.toISOString(),expiresAt:new Date(now.getTime()+HISTORICAL_GUEST_DAYS*86400000).toISOString(),createdBy:actor,revokedAt:null,revokedBy:null,digest};
+  tx.create(ref,saved);
+  if(previousRef)tx.update(previousRef,{revokedAt:now.toISOString(),revokedBy:actor,replacedBy:id});
+  return info(saved);
+ });
+}
 export async function listHistoricalShares(db:Firestore,vendorId:string,cursor:string|null){
  let q=db.collection(historicalSharesCollection).where('vendorId','==',historicalId(vendorId)).orderBy(FieldPath.documentId()).limit(21);
  if(cursor)q=q.startAfter(shareId(cursor));
@@ -46,50 +77,65 @@ export async function revokeHistoricalShare(db:Firestore,id:string,actor:string)
  await db.runTransaction(async tx=>{const snap=await tx.get(ref);if(!snap.exists)historicalFail('Enlace no disponible.');if(!snap.get('revokedAt'))tx.update(ref,{revokedAt:new Date().toISOString(),revokedBy:actor});});
  return {revoked:true};
 }
-async function authorizedShare(db:Firestore,tx:Transaction,id:string,actor:PortalIdentity){
- const affiliate=await activePortalAffiliate(db,actor,tx);
+type SharePrincipal=PortalIdentity|HistoricalGuestPrincipal;
+async function authorizedShare(db:Firestore,tx:Transaction,id:string,actor:SharePrincipal,kind:'read'|'comment'='read'){
  const snap=await tx.get(db.collection(historicalSharesCollection).doc(shareId(id)));
  const s=snap.data() as Share|undefined;
- if(!s||s.schemaVersion!==1||s.vendorId!==affiliate.id||s.affiliateUid!==actor.uid||s.revokedAt||s.expiresAt<=new Date().toISOString())historicalFail('Enlace no disponible para esta cuenta o vencido. Consultá a Administración.');
- return s;
+ if(!s||s.schemaVersion!==1||s.revokedAt||!Number.isFinite(Date.parse(s.expiresAt))||s.expiresAt<=new Date().toISOString())historicalFail('Enlace no disponible o vencido. Consultá a Administración.');
+ if('guestToken' in actor){
+  if(s.accessMode!=='LINK')historicalFail('Este enlace requiere una cuenta.');
+  verifyHistoricalGuestToken(id,actor.guestToken,s.tokenHash);
+  const vendor=(await tx.get(db.collection('vendedores').doc(s.vendorId))).data();
+  if(vendor?.activo!==true)historicalFail('Enlace no disponible.');
+  return {share:s,commitUsage:await historicalGuestAllowance(db,tx,id,kind)};
+ }
+ if((s.accessMode??'ACCOUNT')!=='ACCOUNT')historicalFail('Este enlace requiere su clave de acceso.');
+ const affiliate=await activePortalAffiliate(db,actor,tx);
+ if(s.vendorId!==affiliate.id||s.affiliateUid!==actor.uid)historicalFail('Enlace no disponible para esta cuenta.');
+ return {share:s,commitUsage:()=>{}};
 }
 function sharedSale(sale:HistoricalSale):HistoricalSharedSale {
  const summary=historicalSummary(sale),age=historicalCollectionAge(sale,summary.balanceCents,argentinaBusinessDate());
  return {id:sale.id,clientName:sale.clientName,product:sale.product,saleDate:sale.saleDate,currency:sale.currency??'ARS',balanceCents:summary.balanceCents,lastPaymentDate:age.lastPaymentDate,status:!summary.balanceCents?'Pagada':age.overdue?'Con cuotas vencidas':'Al día'};
 }
-export async function readHistoricalShare(db:Firestore,id:string,actor:PortalIdentity,offset=0){
+export async function readHistoricalShare(db:Firestore,id:string,actor:SharePrincipal,offset=0){
  if(!Number.isSafeInteger(offset)||offset<0||offset>HISTORICAL_SHARE_LIMIT||offset%25)historicalFail();
  return db.runTransaction(async tx=>{
-  const s=await authorizedShare(db,tx,id,actor),ids=s.saleIds.slice(offset,offset+25);
+  const {share:s,commitUsage}=await authorizedShare(db,tx,id,actor),ids=s.saleIds.slice(offset,offset+25);
   const docs=ids.length?await tx.getAll(...ids.map(saleId=>db.collection(historicalSalesCollection).doc(saleId))):[];
   const items=docs.flatMap(d=>{if(!d.exists)return [];const sale=validSale(d.data(),d.id);return sale.vendorId===s.vendorId?[sharedSale(sale)]:[];});
+  commitUsage();
   return {vendorName:s.vendorName,expiresAt:s.expiresAt,items,nextOffset:offset+25<s.saleIds.length?offset+25:null,unavailable:docs.length-items.length};
  });
 }
-export async function historicalComments(db:Firestore,saleId:string,cursor:string|null,access?:{shareId:string;actor:PortalIdentity}){
+export async function historicalComments(db:Firestore,saleId:string,cursor:string|null,access?:{shareId:string;actor:SharePrincipal}){
  const ref=db.collection(historicalSalesCollection).doc(historicalId(saleId));
  return db.runTransaction(async tx=>{
-  const share=access?await authorizedShare(db,tx,access.shareId,access.actor):null;
+  const permission=access?await authorizedShare(db,tx,access.shareId,access.actor):null;
+  const share=permission?.share;
   const sale=validSale((await tx.get(ref)).data(),saleId);
   if(share&&(!share.saleIds.includes(saleId)||sale.vendorId!==share.vendorId))historicalFail('Venta no disponible para esta cuenta.');
   let q=ref.collection('affiliate_comments').orderBy('createdAt','desc').orderBy(FieldPath.documentId(),'desc').limit(26);
   if(cursor){const after=await tx.get(ref.collection('affiliate_comments').doc(shareId(cursor)));if(!after.exists)historicalFail();q=q.startAfter(after);}
   const page=await tx.get(q),docs=page.docs.slice(0,25);
-  return {sale:sharedSale(sale),items:docs.map(d=>{const n=d.data() as HistoricalAffiliateComment;return {id:n.id,text:n.text,authorName:n.authorName,createdAt:n.createdAt};}),nextCursor:page.size>25?docs[24].id:null};
+  permission?.commitUsage();
+  return {sale:sharedSale(sale),items:docs.map(d=>{const n=d.data() as HistoricalAffiliateComment;return {id:n.id,text:n.text,authorName:n.authorName,authorKind:n.authorKind??'ACCOUNT',createdAt:n.createdAt};}),nextCursor:page.size>25?docs[24].id:null};
  });
 }
-export async function addHistoricalComment(db:Firestore,input:unknown,actor:PortalIdentity){
+export async function addHistoricalComment(db:Firestore,input:unknown,actor:SharePrincipal){
  const o=historicalObject(input,['shareId','saleId','commandId','text']);
  const id=shareId(o.shareId),saleId=historicalId(o.saleId),commandId=shareId(o.commandId),text=historicalText(o.text,2000,true);
  return db.runTransaction(async tx=>{
-  const s=await authorizedShare(db,tx,id,actor),ref=db.collection(historicalSalesCollection).doc(saleId);
+  const {share:s,commitUsage}=await authorizedShare(db,tx,id,actor,'comment'),ref=db.collection(historicalSalesCollection).doc(saleId);
   if(!s.saleIds.includes(saleId))historicalFail('Venta no disponible para esta cuenta.');
   const [snap,prior]=await Promise.all([tx.get(ref),tx.get(ref.collection('affiliate_comments').doc(commandId))]);
   const sale=validSale(snap.data(),saleId);
   if(sale.vendorId!==s.vendorId)historicalFail('La venta ya no está asignada a este vendedor afiliado.');
-  if(prior.exists){const p=prior.data() as HistoricalAffiliateComment;if(p.actorUid!==actor.uid||p.text!==text||p.shareId!==id)historicalFail('El envío cambió. Revisá el comentario.');return {id:commandId};}
+  const actorUid='guestToken' in actor?null:actor.uid,authorKind='guestToken' in actor?'LINK':'ACCOUNT';
+  if(prior.exists){const p=prior.data() as HistoricalAffiliateComment;if(p.actorUid!==actorUid||(p.authorKind??'ACCOUNT')!==authorKind||p.text!==text||p.shareId!==id)historicalFail('El envío cambió. Revisá el comentario.');return {id:commandId};}
   const previous=snap.get('affiliateFollowUp') as HistoricalAffiliateFollowUp|undefined;
-  const note:HistoricalAffiliateComment={id:commandId,text,actorUid:actor.uid,authorName:s.vendorName,vendorId:s.vendorId,shareId:id,createdAt:new Date().toISOString()};
+  const note:HistoricalAffiliateComment={id:commandId,text,actorUid,authorKind,authorName:s.vendorName,vendorId:s.vendorId,shareId:id,createdAt:new Date().toISOString()};
+  commitUsage();
   tx.create(ref.collection('affiliate_comments').doc(commandId),note);
   tx.update(ref,{affiliateFollowUp:{count:(previous?.count??0)+1,latest:note}});
   return {id:commandId};

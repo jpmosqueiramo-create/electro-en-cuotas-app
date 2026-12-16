@@ -3,7 +3,7 @@ import {useCallback,useEffect,useRef,useState} from 'react';
 import {useAuth} from '@/components/AuthProvider';
 import {CatalogDialog} from '@/components/admin/catalog/CatalogDialog';
 import {HistoricalSalesShare,HistoricalAffiliateComments} from '@/components/admin/HistoricalSalesShare';
-import type {HistoricalAffiliateFollowUp} from '@/lib/historicalSalesSharing';
+import {historicalCommentAuthor,type HistoricalAffiliateFollowUp} from '@/lib/historicalSalesSharing';
 import {PageHeader} from '@/components/PageHeader';
 import {compareHistoricalPromises,historicalCollectionAge,compareHistoricalLastPayments,type HistoricalPaymentOrder,type HistoricalLastPayment,historicalSearch,historicalSummary,type HistoricalSale,type HistoricalSaleInput,type HistoricalPayment} from '@/lib/historicalSales';
 import {argentinaBusinessDate} from '@/lib/productionV2/businessDate';
@@ -163,7 +163,7 @@ export function HistoricalSalesWorkspace(){
  {rows===null?<p role="status">{error?'No se completó la carga. Usá Actualizar listado para reintentar.':'Cargando ventas anteriores…'}</p>:<><p role="status" className="text-sm text-text-secondary">{visible.length} ventas visibles · filtros sobre {rows.length} registros cargados</p>{!visible.length&&<p>No hay ventas que coincidan con estos filtros.</p>}<ul className="divide-y divide-border-color rounded-xl border border-border-color bg-surface">{visible.map(row=>
  <li key={row.id} data-historical-sale={row.id}>
   <button type="button" aria-haspopup="dialog" aria-label={`Ver cuotas de ${row.clientName}`} disabled={busy} onClick={()=>void act(()=>open(row.id))} className="grid w-full gap-2 rounded-lg p-3 text-left hover:bg-background-main focus-visible:outline-2 sm:grid-cols-3">
-   <span className="min-w-0 break-words"><strong>{row.clientName}</strong><br/>{row.product}{row.locality&&' · '+row.locality}{row.vendorName&&<small className="block">Vendedor afiliado: {row.vendorName}</small>}{row.affiliateFollowUp&&<small className="block whitespace-pre-wrap break-words">Comentario de {row.affiliateFollowUp.latest.authorName} · {new Date(row.affiliateFollowUp.latest.createdAt).toLocaleString('es-AR')}: {row.affiliateFollowUp.latest.text}</small>}</span>
+   <span className="min-w-0 break-words"><strong>{row.clientName}</strong><br/>{row.product}{row.locality&&' · '+row.locality}{row.vendorName&&<small className="block">Vendedor afiliado: {row.vendorName}</small>}{row.affiliateFollowUp&&<small className="block whitespace-pre-wrap break-words">Comentario de {historicalCommentAuthor(row.affiliateFollowUp.latest)} · {new Date(row.affiliateFollowUp.latest.createdAt).toLocaleString('es-AR')}: {row.affiliateFollowUp.latest.text}</small>}</span>
    <span>Saldo {money(row.summary.balanceCents,row.currency)}<br/><small>{!row.summary.balanceCents?'Pagada':row.collection.overdue?'Con cuotas vencidas':'Al día'} · {row.summary.paidInstallmentCount}/{row.installments.length} cuotas pagadas</small></span>
    <span>Venta del {date(row.saleDate)}{row.promisedOn&&<small className="block">Promesa de pago: {date(row.promisedOn)}</small>}
    {(order==='oldestUnpaid'||filter==='OVERDUE')&&<small className="block">{row.collection.lastPaymentDate?'Último pago: '+date(row.collection.lastPaymentDate):'Sin cobros registrados'}</small>}

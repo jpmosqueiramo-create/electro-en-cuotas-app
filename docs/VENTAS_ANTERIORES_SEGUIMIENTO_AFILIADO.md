@@ -1,22 +1,23 @@
 # Seguimiento compartido de ventas anteriores
 
 Base: `main` remoto `076c31d969826732593eeb60a520b49ad6cca143`.
-Rama: `feature/historical-sales-affiliate-followup`.
-Implementación local; no desplegada.
+Base de la ampliación sin cuenta: `a5701980a752543b354308b0bc182d784a8a5e18`.
+Rama: `feature/historical-sales-guest-links`.
+La ampliación sin cuenta es local; no desplegada. La modalidad con cuenta ya existe en la versión base.
 
 ## Uso
 
 1. Abrir Administración → Ventas anteriores y elegir un vendedor afiliado.
 2. Aplicar los filtros existentes. Esperar que terminen de cargar las páginas.
-3. Pulsar **Generar enlace de seguimiento** y **Copiar enlace**. La aplicación no envía mensajes.
-4. El destinatario abre el enlace e ingresa con su cuenta existente de vendedor afiliado.
+3. Elegir **Con cuenta · 30 días** (predeterminado) o **Sin iniciar sesión · 7 días**. La segunda opción requiere aceptar expresamente que cualquier poseedor del enlace puede consultar y comentar. Pulsar **Generar enlace de seguimiento** y **Copiar enlace**. La aplicación no envía mensajes.
+4. El destinatario abre el enlace. En la modalidad con cuenta ingresa con su cuenta de vendedor afiliado; en la modalidad sin cuenta accede directamente.
 5. Abre una venta, consulta fecha, estado, saldo y último pago efectivo registrado y guarda su comentario.
 6. Administración ve el comentario más reciente en la lista filtrada; al abrir la venta puede consultar el historial y actualizarlo.
 7. En **Enlaces creados para este vendedor afiliado** puede recuperar o revocar enlaces anteriores.
 
-El vendedor debe estar activo y tener `authUid` vinculado a su cuenta. Su correo debe estar verificado. Si no tiene acceso, se utiliza la invitación administrativa existente; esta función no crea cuentas.
+Para la modalidad con cuenta, el vendedor debe estar activo y tener `authUid` vinculado a su cuenta. Su correo debe estar verificado. Si no tiene acceso, se utiliza la invitación administrativa existente; esta función no crea cuentas.
 
-El enlace conserva una selección ordenada de hasta 500 ventas visibles, no un filtro dinámico. Cambiar los filtros en Administración no modifica enlaces anteriores. Los nuevos pagos y estados se consultan actualizados. No se incorporan ventas nuevas automáticamente. Los enlaces duran 30 días y pueden revocarse antes. No funcionan para otra cuenta, aunque alguien le reenvíe la URL. Una venta eliminada o asignada a otro vendedor queda inaccesible desde el enlace anterior.
+El enlace conserva una selección ordenada de hasta 500 ventas visibles, no un filtro dinámico. Cambiar los filtros en Administración no modifica enlaces anteriores. Los nuevos pagos y estados se consultan actualizados. No se incorporan ventas nuevas automáticamente. Los enlaces con cuenta duran 30 días y pueden revocarse antes. No funcionan para otra cuenta, aunque alguien le reenvíe la URL. Los enlaces sin cuenta duran exactamente 7 días y cualquier poseedor de la clave puede acceder; no acreditan la identidad de quien comenta. Una venta eliminada o asignada a otro vendedor queda inaccesible desde el enlace anterior.
 
 ## Archivos
 
@@ -111,3 +112,66 @@ La suite de navegador utiliza Chrome local aislado, puerto CDP 19327, usuarios s
 ## Pendiente antes de publicación
 
 Revisar el diff y aprobar un SHA exacto. Antes de cualquier despliegue comprobar que incluya todas las versiones que reciben tráfico; `main` no prueba por sí sola cuál es la versión activa. No se consultó ni modificó producción para estas pruebas. Confirmar que los vendedores destinatarios tengan su cuenta vinculada y verificada utilizando el circuito administrativo existente. No se asignaron ventas ni se crearon cuentas reales.
+
+
+## Ampliación: enlace sin iniciar sesión (2026-12-16)
+
+### Acceso y revocación
+
+- Mantiene la opción con cuenta y la autenticación administrativa sin cambios. El vendedor debe estar activo; para acceso sin cuenta no necesita `authUid` ni se crea un usuario de Firebase.
+- La clave tiene 256 bits aleatorios generados con Web Crypto. Viaja en el fragmento `#access=…`, nunca en el path o query de la petición. El UUID público no contiene datos personales.
+- Al abrir, el navegador intercambia la clave por una cookie HttpOnly, SameSite Strict, Secure en producción, restringida a la API de ese enlace. Luego elimina el fragmento de la barra. La cookie vence como máximo al vencer el enlace; cada petición vuelve a validar revocación y vencimiento.
+- Firestore guarda únicamente SHA-256 vinculado al ID del enlace; la API administrativa no devuelve la clave ni el hash. No se guardan claves en localStorage, sessionStorage o logs propios.
+- Copiar el enlace está disponible al generarlo. Si se pierde, **Renovar enlace sin cuenta** crea una clave nueva y revoca la anterior en una sola transacción. Reintentar la misma renovación no crea duplicados. Revocar también bloquea sesiones abiertas en la siguiente consulta/comentario.
+- Una captura o copia de información ya vista no se puede retirar. Reenviar el enlace concede acceso: para comprobar identidad se debe utilizar la opción con cuenta.
+
+### Compatibilidad y datos
+
+Campos opcionales en `ventas_anteriores_seguimientos_v1/{uuid}`: `accessMode: 'LINK'`, `tokenHash: string`, `affiliateUid: null`; renovación agrega `replacedBy` al enlace anterior. La ausencia de `accessMode` significa `ACCOUNT`, nunca acceso sin cuenta. No hay migración de enlaces existentes.
+
+Los comentarios nuevos agregan `authorKind: 'ACCOUNT' | 'LINK'`; en modo LINK `actorUid` es null. Tanto el historial como el resumen administrativo muestran **Desde el enlace de [vendedor afiliado] — identidad no verificada**. Comentarios antiguos sin `authorKind` conservan su presentación anterior.
+
+Subcolección privada `guest_limits/current` bajo cada enlace: ventana UTC por minuto y contadores de lectura/comentarios, actualizados transaccionalmente. Máximos compartidos por enlace: **120 consultas y 10 comentarios nuevos por minuto**. Las operaciones concurrentes comparten el límite, incluso entre instancias. Un reintento de comentario ya guardado no consume otra unidad. Al exceder, HTTP 429 / Retry-After 60. No sustituye protección perimetral contra ataques masivos de tráfico inválido.
+
+No se modifican Firestore Rules, cuentas, motores comerciales, comisiones, pagos, cotizador ni menú. El acceso directo desde clientes a datos privados continúa denegado. Sólo la API con clave válida devuelve la proyección limitada. Texto libre puede contener lo que escriba su autor: no debe ingresarse documentación o información sensible en comentarios.
+
+### Archivos de esta ampliación
+
+Existentes modificados:
+- `src/lib/historicalSalesSharing.ts`
+- `src/lib/historicalSalesSharingServer.ts`
+- `src/app/api/admin/ventas-anteriores/seguimiento/route.ts`
+- `src/components/admin/HistoricalSalesShare.tsx`
+- `src/components/admin/HistoricalSalesWorkspace.tsx`
+- `src/components/HistoricalSalesFollowUp.tsx`
+- `src/app/seguimiento-ventas/[shareId]/page.tsx`
+- Este documento.
+
+Nuevos:
+- `src/lib/historicalSalesGuestServer.ts`
+- `src/app/api/seguimiento-ventas/[shareId]/route.ts`
+- `scripts/testHistoricalSalesGuestEmulator.ts`
+- `scripts/testHistoricalSalesGuestBrowser.ts`
+
+Ejecutar las nuevas suites con el mismo entorno demo documentado arriba, después de la regresión de ventas anteriores (que requiere base inicialmente vacía):
+
+```sh
+npx tsx scripts/testHistoricalSalesGuestEmulator.ts
+# Con Next dev en localhost:3300:
+npx tsx scripts/testHistoricalSalesGuestBrowser.ts
+```
+
+No implica autorización de despliegue. La publicación requiere revisar y aprobar un SHA exacto independiente.
+
+### Resultado de la validación de esta ampliación
+
+- `npx tsc --noEmit --incremental false`: PASS.
+- ESLint de los archivos TypeScript/TSX afectados y suites nuevas: PASS.
+- `testHistoricalSalesEmulator.ts`: PASS.
+- `testHistoricalSalesSharingEmulator.ts`: PASS.
+- `testHistoricalSalesGuestEmulator.ts`: PASS, incluidos límites persistentes concurrentes, rotación atómica, aislamiento, caducidad y revocación.
+- `testHistoricalSalesSharingBrowser.ts`: PASS; conserva el circuito con cuenta.
+- `testHistoricalSalesGuestBrowser.ts`: PASS, escritorio 1280 px y móvil 390/320 px: aceptación explícita, vendedor sin usuario, acceso sin login, cookie HttpOnly, eliminación del fragmento, recarga, comentario, respuesta perdida/reintento sin duplicar, identificación no verificada visible para administración y revocación. Sin conexiones a Firebase externo ni modificaciones financieras.
+- `npm run build`: PASS con red externa bloqueada, sin credenciales Admin ni cambios de NODE_ENV/guardas. Artefacto verificado (7913 inspecciones).
+
+La primera prueba de navegador sin cuenta intentaba simular recarga navegando al mismo path con otro fragmento: el navegador conserva la página en ese caso. Se corrigió la prueba para utilizar `Page.reload`, se repitió y pasó. No se cambió el comportamiento de la aplicación para forzar el resultado.
