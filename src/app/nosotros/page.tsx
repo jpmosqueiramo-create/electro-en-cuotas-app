@@ -37,20 +37,20 @@ export default function NosotrosPage() {
       <Header />
       <main id="contenido" className="public-site">
         <section className="public-hero public-warm">
-          <div className="public-container public-split">
+          <div className="public-container public-split public-about-intro">
             <div className="public-stack">
               <p className="public-kicker">Nosotros</p>
-              <h1>De resolver una compra a conectar Capital con el interior.</h1>
-              <p className="public-copy">Cuenta Hogar nació de una necesidad concreta: ayudar a personas del interior a conseguir lo que necesitan sin tener que resolver solas cada parte de la operación.</p>
-              <p className="public-copy">Buscamos conectar las oportunidades de compra de Capital con las necesidades de quienes viven y trabajan en el interior.</p>
+              <h1>Acercamos Buenos Aires al interior.</h1>
+              <p className="public-copy">Cuenta Hogar nació para ayudar a las familias del interior a resolver sus compras en Capital Federal.</p>
+              <p className="public-copy">Buscamos alternativas, coordinamos tu compra y organizamos la entrega a domicilio en las localidades de nuestro recorrido.</p>
             </div>
             <Image
-              className="public-photo public-photo-portrait"
-              src="/centro-recepcion-cuenta-hogar.jpg"
-              alt="Estanterías con electrodomésticos empacados en el centro de recepción de Cuenta Hogar"
-              width={1752}
-              height={2336}
-              sizes="(max-width: 767px) 100vw, 50vw"
+              className="public-photo public-photo-portrait public-about-photo"
+              src="/nosotros-cuenta-hogar.jpg"
+              alt="Collage del local de Cuenta Hogar y Cuenta Negocio, la gestión de una compra, el traslado y la entrega a domicilio"
+              width={1530}
+              height={2720}
+              sizes="(max-width: 404px) calc(100vw - 44px), 360px"
               preload
             />
           </div>
