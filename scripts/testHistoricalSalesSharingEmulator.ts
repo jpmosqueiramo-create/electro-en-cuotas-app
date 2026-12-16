@@ -1,0 +1,77 @@
+import './helpers/requireSafeEmulatorEnvironment';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {admin} from '../src/lib/firebaseAdmin';
+import {historicalSalesCommand,historicalSalesCollection,historicalSaleDetail} from '../src/lib/historicalSalesServer';
+import {createHistoricalShare,readHistoricalShare,historicalComments,addHistoricalComment,revokeHistoricalShare,historicalSharesCollection,listHistoricalShares} from '../src/lib/historicalSalesSharingServer';
+import {GET as affiliateGet,POST as affiliatePost} from '../src/app/api/afiliado/ventas-anteriores/route';
+import {GET as adminGet,POST as adminPost} from '../src/app/api/admin/ventas-anteriores/seguimiento/route';
+import type {PortalIdentity} from '../src/lib/legacyPortalServer';
+async function main(){
+ const db=admin.firestore(),prefix='sharing-'+randomUUID(),vendorA=prefix+'a',vendorB=prefix+'b';
+ const password='Synthetic-only-123';
+ async function login(email:string,verified=true){
+  const old=await admin.auth().getUserByEmail(email).catch(()=>null);
+  const user=old?await admin.auth().updateUser(old.uid,{password,emailVerified:verified,disabled:false}):await admin.auth().createUser({email,password,emailVerified:verified});
+  const r=await fetch('http://'+process.env.FIREBASE_AUTH_EMULATOR_HOST+'/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password,returnSecureToken:true})});assert.equal(r.status,200);
+  return {actor:{uid:user.uid,email,emailVerified:verified} as PortalIdentity,token:(await r.json()).idToken as string};
+ }
+ const [a,b,owner,unverified]=await Promise.all([login(prefix+'a@example.invalid'),login(prefix+'b@example.invalid'),login(process.env.NEXT_PUBLIC_ADMIN_EMAIL!),login(prefix+'u@example.invalid',false)]);
+ await db.collection('vendedores').doc(vendorA).set({activo:true,nombre:'Vendedora sintética A',authUid:a.actor.uid});
+ await db.collection('vendedores').doc(vendorB).set({activo:true,nombre:'Vendedora sintética B',authUid:b.actor.uid});
+ const base={clientName:'Cliente ficticia',clientDocument:'NO-EXPOSE',phone:'NO-PHONE',product:'Producto de prueba',saleDate:'2024-01-01',originalReference:'PRIVATE-REFERENCE',notes:'PRIVATE-NOTE',followUpComment:'PRIVATE-ADMIN-COMMENT',installments:[{number:1,dueDate:null,amountCents:10000,paidCents:2000,paidOn:'2024-02-01'}]};
+ const ids=Array.from({length:27},(_,i)=>prefix+'-'+String(i).padStart(2,'0'));
+ for(const id of ids)await historicalSalesCommand(db,{saleId:id,commandId:'create',expectedRevision:0,action:'CREATE',data:{...base,vendorId:vendorA}},owner.actor.uid);
+ const foreign=prefix+'foreign';await historicalSalesCommand(db,{saleId:foreign,commandId:'create',expectedRevision:0,action:'CREATE',data:{...base,vendorId:vendorB}},owner.actor.uid);
+ const command={action:'CREATE',id:randomUUID(),vendorId:vendorA,saleIds:ids};
+ const [one,two]=await Promise.all([createHistoricalShare(db,command,owner.actor.uid),createHistoricalShare(db,command,owner.actor.uid)]);assert.deepEqual(one,two);
+ await assert.rejects(createHistoricalShare(db,{...command,saleIds:[ids[0]]},owner.actor.uid));
+ await assert.rejects(createHistoricalShare(db,{...command,id:randomUUID(),saleIds:[foreign]},owner.actor.uid));
+ await assert.rejects(createHistoricalShare(db,{...command,id:randomUUID(),saleIds:Array(501).fill(ids[0])},owner.actor.uid));
+ const page=await readHistoricalShare(db,one.id,a.actor);assert.equal(page.items.length,25);assert.equal(page.nextOffset,25);assert.equal((await readHistoricalShare(db,one.id,a.actor,25)).items.length,2);
+ const json=JSON.stringify(page);for(const hidden of ['NO-EXPOSE','NO-PHONE','PRIVATE-REFERENCE','PRIVATE-NOTE','PRIVATE-ADMIN-COMMENT','createdBy','commissionByInstallment','actorUid'])assert(!json.includes(hidden));
+ await assert.rejects(readHistoricalShare(db,one.id,b.actor));await assert.rejects(readHistoricalShare(db,one.id,a.actor,-25));
+ const before=(await db.collection(historicalSalesCollection).doc(ids[0]).get()).data()!;
+ const note={shareId:one.id,saleId:ids[0],commandId:randomUUID(),text:'Contacté a la clienta ficticia. Volver a consultar el jueves.'};
+ const results=await Promise.all([addHistoricalComment(db,note,a.actor),addHistoricalComment(db,note,a.actor)]);assert.deepEqual(results[0],results[1]);
+ await assert.rejects(addHistoricalComment(db,{...note,text:'Otro contenido'},a.actor));await assert.rejects(addHistoricalComment(db,{...note,saleId:foreign},a.actor));await assert.rejects(addHistoricalComment(db,note,b.actor));
+ await assert.rejects(addHistoricalComment(db,{...note,commandId:randomUUID(),text:'<script>bad</script>'},a.actor));await assert.rejects(addHistoricalComment(db,{...note,commandId:randomUUID(),text:'x'.repeat(2001)},a.actor));await assert.rejects(addHistoricalComment(db,{...note,action:'PAY'},a.actor));
+ const after=(await db.collection(historicalSalesCollection).doc(ids[0]).get()).data()!;const {affiliateFollowUp,...unchanged}=after;assert.deepEqual(unchanged,before);assert.equal(affiliateFollowUp.count,1);
+ for(let i=0;i<26;i++)await addHistoricalComment(db,{...note,commandId:randomUUID(),text:'Comentario sintético '+i},a.actor);
+ const notes=await historicalComments(db,ids[0],null,{shareId:one.id,actor:a.actor});assert.equal(notes.items.length,25);assert(notes.nextCursor);assert.equal((await historicalComments(db,ids[0],notes.nextCursor,{shareId:one.id,actor:a.actor})).items.length,2);
+ const pay={saleId:ids[0],commandId:'pay',expectedRevision:1,action:'PAY',data:{installmentNumber:1,amountCents:1000,paidOn:'2024-03-01',kind:'FOLLOW_UP',reference:'synthetic'}};
+ await Promise.all([historicalSalesCommand(db,pay,owner.actor.uid),addHistoricalComment(db,{...note,commandId:randomUUID(),text:'Comentario concurrente'},a.actor)]);
+ const updated=(await readHistoricalShare(db,one.id,a.actor)).items.find(x=>x.id===ids[0])!;assert.equal(updated.balanceCents,7000);assert.equal(updated.lastPaymentDate,'2024-03-01');assert.equal((await db.collection(historicalSalesCollection).doc(ids[0]).get()).get('affiliateFollowUp.count'),28);
+ const path='http://localhost:3300/api/afiliado/ventas-anteriores',adminPath='http://localhost:3300/api/admin/ventas-anteriores/seguimiento';
+ const headers=(token:string)=>({Authorization:'Bearer '+token,'Content-Type':'application/json',Origin:'http://localhost:3300'});
+ assert.equal((await affiliateGet(new Request(path+'?shareId='+one.id))).status,403);
+ assert.equal((await affiliateGet(new Request(path+'?shareId='+one.id,{headers:headers(b.token)}))).status,403);
+ assert.equal((await affiliateGet(new Request(path+'?shareId='+one.id,{headers:headers(unverified.token)}))).status,403);
+ const ok=await affiliateGet(new Request(path+'?shareId='+one.id,{headers:headers(a.token)}));assert.equal(ok.status,200);assert.equal(ok.headers.get('Cache-Control'),'private, no-store');
+ assert.equal((await affiliatePost(new Request(path,{method:'POST',headers:{...headers(a.token),Origin:'https://evil.invalid'},body:JSON.stringify(note)}))).status,403);
+ assert.equal((await adminGet(new Request(adminPath+'?saleId='+ids[0]))).status,401);
+ assert.equal((await adminGet(new Request(adminPath+'?saleId='+ids[0],{headers:headers(a.token)}))).status,403);
+ const adminNotes=await adminGet(new Request(adminPath+'?saleId='+ids[0],{headers:headers(owner.token)}));assert.equal(adminNotes.status,200);assert.equal((await adminNotes.json()).items.length,25);
+ const createRequest={...command,id:randomUUID()};const adminCreated=await adminPost(new Request(adminPath,{method:'POST',headers:headers(owner.token),body:JSON.stringify(createRequest)}));assert.equal(adminCreated.status,200);
+ assert.equal((await adminPost(new Request(adminPath,{method:'POST',headers:headers(a.token),body:JSON.stringify(createRequest)}))).status,403);
+ for(const root of [historicalSalesCollection+'/'+ids[0],historicalSharesCollection+'/'+one.id,historicalSalesCollection+'/'+ids[0]+'/affiliate_comments/'+note.commandId]){
+  const r=await fetch('http://'+process.env.FIRESTORE_EMULATOR_HOST+'/v1/projects/demo-cuenta-hogar/databases/(default)/documents/'+root,{headers:{Authorization:'Bearer '+a.token}});assert.equal(r.status,403,'direct reads denied');
+  const w=await fetch('http://'+process.env.FIRESTORE_EMULATOR_HOST+'/v1/projects/demo-cuenta-hogar/databases/(default)/documents/'+root,{method:'PATCH',headers:headers(a.token),body:JSON.stringify({fields:{text:{stringValue:'forged'}}})});assert.equal(w.status,403,'direct writes denied');
+ }
+ await db.collection('vendedores').doc(vendorA).update({activo:false});await assert.rejects(readHistoricalShare(db,one.id,a.actor));await assert.rejects(addHistoricalComment(db,{...note,commandId:randomUUID()},a.actor));await db.collection('vendedores').doc(vendorA).update({activo:true});
+ await admin.auth().updateUser(a.actor.uid,{disabled:true});assert.equal((await affiliateGet(new Request(path+'?shareId='+one.id,{headers:headers(a.token)}))).status,403);await admin.auth().updateUser(a.actor.uid,{disabled:false});
+ const expiredParts=a.token.split('.');const expiredPayload=JSON.parse(Buffer.from(expiredParts[1],'base64url').toString());expiredPayload.exp=1;expiredParts[1]=Buffer.from(JSON.stringify(expiredPayload)).toString('base64url');
+ assert.equal((await affiliateGet(new Request(path+'?shareId='+one.id,{headers:headers(expiredParts.join('.'))}))).status,403);
+ await new Promise(resolve=>setTimeout(resolve,1100));await admin.auth().revokeRefreshTokens(a.actor.uid);
+ assert.equal((await affiliateGet(new Request(path+'?shareId='+one.id,{headers:headers(a.token)}))).status,403);
+ await db.collection('vendedores').doc(vendorA).update({authUid:'reassigned-synthetic-uid'});await assert.rejects(readHistoricalShare(db,one.id,a.actor));await db.collection('vendedores').doc(vendorA).update({authUid:a.actor.uid});
+ await historicalSalesCommand(db,{saleId:ids[1],commandId:'reassign',expectedRevision:1,action:'SET_VENDOR',data:{vendorId:vendorB}},owner.actor.uid);
+ assert(!(await readHistoricalShare(db,one.id,a.actor)).items.some(x=>x.id===ids[1]));await assert.rejects(addHistoricalComment(db,{...note,saleId:ids[1],commandId:randomUUID()},a.actor));
+ await historicalSalesCommand(db,{saleId:ids[2],commandId:'delete',expectedRevision:1,action:'DELETE',data:{}},owner.actor.uid);assert(!(await readHistoricalShare(db,one.id,a.actor)).items.some(x=>x.id===ids[2]));await assert.rejects(historicalComments(db,ids[2],null,{shareId:one.id,actor:a.actor}));
+ await db.collection(historicalSharesCollection).doc(one.id).update({expiresAt:'2020-01-01T00:00:00.000Z'});await assert.rejects(readHistoricalShare(db,one.id,a.actor));await assert.rejects(addHistoricalComment(db,{...note,commandId:randomUUID()},a.actor));
+ await revokeHistoricalShare(db,createRequest.id,owner.actor.uid);await revokeHistoricalShare(db,createRequest.id,owner.actor.uid);await assert.rejects(readHistoricalShare(db,createRequest.id,a.actor));assert.equal((await listHistoricalShares(db,vendorA,null)).items.length,2);
+ assert((await historicalSaleDetail(db,ids[0],null))!.summary.balanceCents===7000);
+ console.log('PASS sharing: ownership, private projection, pagination, concurrent/idempotent comments, financial preservation, live payments, auth/API/rules, reassignment, deletion, expiry and revocation');
+ await admin.app().delete();
+}
+main().catch(e=>{console.error(e);process.exitCode=1;});

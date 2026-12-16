@@ -1,0 +1,50 @@
+'use client';
+import {useCallback,useEffect,useRef,useState,type FormEvent} from 'react';
+import {signInWithEmailAndPassword} from 'firebase/auth';
+import {auth} from '@/lib/firebase';
+import {useAuth} from '@/components/AuthProvider';
+import type {HistoricalSharedComment,HistoricalSharedSale} from '@/lib/historicalSalesSharing';
+const control='min-h-11 w-full rounded-xl border border-border-color bg-surface p-3';
+const button='min-h-11 rounded-xl border border-border-color bg-surface px-4 py-2 font-semibold text-brand-primary disabled:opacity-40';
+const date=(value:string|null)=>value?new Intl.DateTimeFormat('es-AR',{timeZone:'UTC'}).format(new Date(value+'T12:00:00Z')):'Sin pagos registrados';
+interface List {vendorName:string;expiresAt:string;items:HistoricalSharedSale[];nextOffset:number|null;unavailable:number}
+interface Detail {sale:HistoricalSharedSale;items:HistoricalSharedComment[];nextCursor:string|null}
+export function HistoricalSalesFollowUp({shareId}:{shareId:string}){
+ const {user,loading,logout}=useAuth();
+ return <main className="mx-auto min-h-screen max-w-4xl space-y-5 bg-background-main p-4 text-text-primary sm:p-8"><h1 className="font-heading text-2xl font-bold text-brand-primary">Seguimiento de ventas anteriores</h1>{loading?<p role="status">Verificando acceso…</p>:user?<><div className="flex flex-wrap items-center justify-between gap-3"><p>Acceso de vendedor afiliado</p><button className={button} onClick={()=>void logout().catch(()=>window.alert('No se pudo cerrar la sesión. Reintentá.'))}>Cambiar de cuenta</button></div><AuthenticatedFollowUp key={user.uid+shareId} shareId={shareId}/></>:<FollowUpLogin/>}</main>;
+}
+function FollowUpLogin(){
+ const [email,setEmail]=useState(''),[password,setPassword]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+ const flight=useRef(false);
+ async function login(e:FormEvent){e.preventDefault();if(flight.current)return;flight.current=true;setBusy(true);setError('');try{await signInWithEmailAndPassword(auth,email,password);}catch{setError('No se pudo ingresar. Revisá tus credenciales de vendedor afiliado o consultá a Administración.');}finally{setPassword('');setBusy(false);flight.current=false;}}
+ return <form onSubmit={login} className="space-y-4 rounded-2xl border border-border-color bg-surface p-5"><p>Ingresá con la cuenta del vendedor afiliado que recibió este enlace. Si todavía no tenés acceso, solicitá tu invitación a Administración.</p><label className="block">Correo electrónico<input className={control} type="email" autoComplete="username" value={email} onChange={e=>setEmail(e.target.value)} required/></label><label className="block">Contraseña<input className={control} type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} required/></label>{error&&<p role="alert">{error}</p>}<button className={button} disabled={busy}>{busy?'Ingresando…':'Ingresar al seguimiento'}</button></form>;
+}
+function AuthenticatedFollowUp({shareId}:{shareId:string}){
+ const {user}=useAuth();const [list,setList]=useState<List|null>(null),[detail,setDetail]=useState<Detail|null>(null),[text,setText]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
+ const flight=useRef(false),pending=useRef<{key:string;commandId:string}|null>(null);
+ const request=useCallback(async(params:Record<string,string>={},body?:unknown)=>{
+  if(!user)throw Error('Ingresá nuevamente.');
+  const query=new URLSearchParams({shareId,...params});
+  const response=await fetch('/api/afiliado/ventas-anteriores'+(body?'':'?'+query),{method:body?'POST':'GET',cache:'no-store',headers:{Authorization:`Bearer ${await user.getIdToken()}`,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});
+  const data=await response.json();if(!response.ok)throw Error(data.error??'No se pudo consultar el seguimiento.');return data;
+ },[user,shareId]);
+ useEffect(()=>{let active=true;void request().then(data=>{if(active)setList(data);}).catch(e=>{if(active)setError(e.message);});return()=>{active=false;};},[request]);
+ async function act(work:()=>Promise<void>){if(flight.current)return;flight.current=true;setBusy(true);setError('');setNotice('');try{await work();}catch(e){setError(e instanceof Error?e.message:'No se pudo completar.');}finally{flight.current=false;setBusy(false);}}
+ async function open(id:string){const data=await request({saleId:id});setDetail(data);setText('');pending.current=null;}
+ function summary(sale:HistoricalSharedSale){return <><p>{sale.product} · {sale.status}</p><p>Venta del {date(sale.saleDate)} · Último pago: {date(sale.lastPaymentDate)}</p><p>Saldo: {new Intl.NumberFormat('es-AR',{style:'currency',currency:sale.currency}).format(sale.balanceCents/100)}</p></>;}
+ return <div className="space-y-4">
+  {error&&<p role="alert" className="rounded-xl bg-red-50 p-3 text-red-900">{error}</p>}{notice&&<p role="status">{notice}</p>}
+  <button className={button} disabled={busy} onClick={()=>void act(async()=>{const data=await request();setList(data);if(detail)setDetail(await request({saleId:detail.sale.id}));})}>Actualizar seguimiento</button>
+  {!list&&!error&&<p role="status">Cargando ventas…</p>}
+  {list&&!detail&&<><p>{list.vendorName} · Enlace válido hasta {new Date(list.expiresAt).toLocaleDateString('es-AR')}</p><p>Ventas seleccionadas por Administración. Los estados y pagos se actualizan al consultar.</p>{list.unavailable>0&&<p>Hay ventas que ya no están disponibles en este enlace.</p>}{!list.items.length&&<p>No hay ventas disponibles en esta página.</p>}<ul className="space-y-3">{list.items.map(sale=><li key={sale.id} data-shared-sale={sale.id}><button className="w-full space-y-2 rounded-xl border border-border-color bg-surface p-4 text-left" disabled={busy} onClick={()=>void act(()=>open(sale.id))}><h2 className="break-words font-bold">{sale.clientName}</h2>{summary(sale)}<span className="block font-semibold text-brand-primary">Ver y comentar</span></button></li>)}</ul>{list.nextOffset!==null&&<button className={button} disabled={busy} onClick={()=>void act(async()=>{const next:List=await request({offset:String(list.nextOffset)});setList({...next,items:[...list.items,...next.items],unavailable:list.unavailable+next.unavailable});})}>Ver más ventas</button>}</>}
+  {detail&&<section className="space-y-4 rounded-xl border border-border-color bg-surface p-4" data-testid="affiliate-sale-detail"><button className={button} disabled={busy} onClick={()=>{if(!text.trim()||window.confirm('¿Volver sin guardar este comentario?')){setDetail(null);setText('');pending.current=null;}}}>Volver a las ventas</button><h2 className="break-words text-xl font-bold">{detail.sale.clientName}</h2>{summary(detail.sale)}
+   <form className="space-y-3" onSubmit={e=>{e.preventDefault();void act(async()=>{
+    const key=JSON.stringify({saleId:detail.sale.id,text});if(pending.current?.key!==key)pending.current={key,commandId:crypto.randomUUID()};
+    await request({},{shareId,saleId:detail.sale.id,commandId:pending.current.commandId,text});
+    setText('');pending.current=null;setNotice('Comentario guardado. Administración puede verlo.');
+    setDetail(await request({saleId:detail.sale.id}));
+   });}}><label className="block">Comentario sobre la situación<textarea className={control} rows={4} required maxLength={2000} disabled={busy} value={text} onChange={e=>setText(e.target.value)}/></label><p className="text-sm">Se guardará con tu nombre y fecha. No registra un pago ni modifica una promesa de pago.</p><button className={button} disabled={busy||!text.trim()}>Guardar comentario</button></form>
+   <h3 className="font-bold">Historial de comentarios</h3>{!detail.items.length&&<p>Sin comentarios todavía.</p>}<ul>{detail.items.map(n=><li key={n.id} className="border-b border-border-color py-3"><p className="text-sm">{n.authorName} · {new Date(n.createdAt).toLocaleString('es-AR')}</p><p className="whitespace-pre-wrap break-words">{n.text}</p></li>)}</ul>{detail.nextCursor&&<button className={button} disabled={busy} onClick={()=>void act(async()=>{const next:Detail=await request({saleId:detail.sale.id,cursor:detail.nextCursor!});setDetail({...next,items:[...detail.items,...next.items]});})}>Ver comentarios anteriores</button>}
+  </section>}
+ </div>;
+}
