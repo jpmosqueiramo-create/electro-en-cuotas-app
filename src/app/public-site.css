@@ -191,7 +191,7 @@
 
 .public-landing :is(section, main)[id] { scroll-margin-top: 120px; }
 .public-landing .public-hero h1 { max-width: 15ch; font-size: clamp(2.75rem, 6vw, 5rem); }
-.public-landing .public-hero .public-split { align-items: center; }
+.public-landing .public-hero-intro { max-width: 850px; }
 .public-landing .public-button-outline {
   background: transparent; border: 1px solid var(--public-control-border);
 }
