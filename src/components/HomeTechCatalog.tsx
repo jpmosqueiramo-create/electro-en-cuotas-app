@@ -21,6 +21,13 @@ import { ChevronDown } from "lucide-react";
 
 const HOME_CATALOG_BATCH_SIZE = 8;
 
+const bannerSteps = [
+  ["Contanos qué buscás", "Te asesoramos por WhatsApp o desde la web."],
+  ["Nos encargamos de todo", "Buscamos lo que más te conviene y compramos por vos. ¿Ya compraste? Recibimos tu pedido en nuestro local."],
+  ["Coordinamos el envío", "Retiramos tu pedido y acordamos la entrega con vos."],
+  ["Recibí en tu casa", "Te lo entregamos y te acompañamos si necesitás asistencia técnica."],
+];
+
 export default function HomeTechCatalog() {
   useEffect(() => {
     if (window.location.hash !== "#modelo#modelo") return;
@@ -119,6 +126,25 @@ export default function HomeTechCatalog() {
     <div>
       <Header />
       <main id="contenido" className="public-site public-landing">
+        <div className="public-home-banner">
+          <Image
+            className="public-home-banner-image"
+            src="/banner-portada-cuenta-hogar.jpg"
+            alt={bannerSteps.map(([title, description]) => title + ". " + description).join(" ")}
+            width={2720}
+            height={1530}
+            sizes="100vw"
+            preload
+          />
+          <details className="public-home-banner-text">
+            <summary>Leer los cuatro pasos</summary>
+            <ol>
+              {bannerSteps.map(([title, description]) => (
+                <li key={title}><strong>{title}</strong><p>{description}</p></li>
+              ))}
+            </ol>
+          </details>
+        </div>
         <section className="public-hero public-warm">
           <div className="public-container public-split">
             <div className="public-stack">
@@ -133,7 +159,7 @@ export default function HomeTechCatalog() {
               <p className="public-note">Consulta sin compromiso por WhatsApp.</p>
             </div>
             <div className="public-stack">
-              <Image className="public-photo" src="/cuenta-hogar-gestion-de-compra.jpg" alt="Una persona habla por teléfono y revisa documentos junto a electrodomésticos y cajas en Cuenta Hogar" width={2336} height={1752} sizes="(max-width: 767px) 100vw, 50vw" preload />
+              <Image className="public-photo" src="/cuenta-hogar-gestion-de-compra.jpg" alt="Una persona habla por teléfono y revisa documentos junto a electrodomésticos y cajas en Cuenta Hogar" width={2336} height={1752} sizes="(max-width: 767px) 100vw, 50vw" />
               <div className="public-benefits">
                 <p className="font-semibold">Búsqueda de alternativas · Compra por mandato · Entrega en tu domicilio</p>
                 <p className="public-note">Entrega dentro de las localidades de cobertura. Desde el 25 de noviembre ampliamos la capacidad para productos grandes y sumamos Envíos Low Cost.</p>

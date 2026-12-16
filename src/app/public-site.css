@@ -280,3 +280,29 @@
   border-radius: 8px; background: #f0f5fb;
 }
 .catalog-highlight-group[data-highlight="destacado"] > h3 { border-left-color: #698ab3; }
+
+.public-home-banner {
+  padding-block: clamp(10px, 1.5vw, 22px);
+  background: var(--public-warm);
+}
+.public-home-banner-image {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: clamp(10px, 1.5vw, 20px);
+  box-shadow: 0 12px 32px rgb(24 24 24 / 20%);
+}
+.public-home-banner-text {
+  margin: 14px 22px 0;
+}
+.public-home-banner-text summary { cursor: pointer; font-weight: 650; }
+.public-home-banner-text ol {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+  padding-inline-start: 24px;
+  list-style: decimal;
+}
+@media (min-width: 768px) {
+  .public-home-banner-text { display: none; }
+}
