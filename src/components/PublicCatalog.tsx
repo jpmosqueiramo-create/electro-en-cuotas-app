@@ -21,8 +21,6 @@ import Image from "next/image";
 import InstagramSection from "@/components/InstagramSection";
 import {
   Search,
-  ChevronRight,
-  ChevronLeft,
   ArrowRight,
   Truck,
   MapPin,
@@ -60,38 +58,6 @@ export default function PublicCatalog() {
   const [locTel, setLocTel] = useState("");
   const locInteres = "Servicio de Compra";
   const [locSubmitting, setLocSubmitting] = useState(false);
-
-  // Carrusel de entregas (Casos de éxito)
-  const entregas = [
-    {
-      src: "/entrega1.jpg",
-      alt: "Entrega en domicilio realizada por Cuenta Hogar",
-      titulo: "Entrega en domicilio y atención cercana",
-      descripcion: "Tu producto gestionado y trasladado directo a la puerta de tu hogar."
-    },
-    {
-      src: "/entrega2.jpg",
-      alt: "Familia disfrutando de su compra con plan de cuotas",
-      titulo: "La tranquilidad de equipar tu hogar",
-      descripcion: "Buscamos alternativas, compramos en CABA, trasladamos y abonás en cuotas."
-    },
-    {
-      src: "/entrega3.jpg",
-      alt: "Transporte habilitado Cuenta Hogar realizando entrega",
-      titulo: "Logística programada a tu localidad",
-      descripcion: "Recorridos planificados y trato directo de vecino a vecino."
-    }
-  ];
-
-  const [activeEntregaIdx, setActiveEntregaIdx] = useState(0);
-
-  const handleNextEntrega = () => {
-    setActiveEntregaIdx((prev) => (prev + 1) % entregas.length);
-  };
-
-  const handlePrevEntrega = () => {
-    setActiveEntregaIdx((prev) => (prev - 1 + entregas.length) % entregas.length);
-  };
 
   useEffect(() => {
     const controller = new AbortController();
@@ -526,69 +492,29 @@ export default function PublicCatalog() {
         </div>
       </section>
 
-      {/* 6. CONFIANZA / CASOS REALES Y ENTREGAS */}
-      <section className="public-section">
-        <div className="public-container space-y-12">
-
-          <div className="text-center space-y-3 max-w-2xl mx-auto">
-            <h2 className="text-3xl sm:text-4xl font-heading font-semibold text-[var(--public-ink)]">
-              Entregas Reales y Presencia Local
-            </h2>
-            <p className="text-[var(--public-muted)] text-sm font-sans">
-              Fotografías reales de entregas realizadas por el equipo de Cuenta Hogar.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-
-            <div className="lg:col-span-7 relative rounded-md overflow-hidden border border-[var(--public-line)] bg-[var(--public-warm)] group h-[380px]">
-              <img
-                src={entregas[activeEntregaIdx].src}
-                alt={entregas[activeEntregaIdx].alt}
-                className="w-full h-full object-cover duration-700"
-              />
-              <div className="absolute inset-0 flex items-end p-6">
-                <div className="bg-[var(--public-warm)] backdrop-blur-md border border-[var(--public-line)] p-4 rounded-md text-[var(--public-ink)] w-full space-y-1">
-                  <p className="font-bold text-sm text-[var(--public-ink)]">{entregas[activeEntregaIdx].titulo}</p>
-                  <p className="text-[.875rem] text-[var(--public-muted)]">{entregas[activeEntregaIdx].descripcion}</p>
-                </div>
-              </div>
-            </div>
-
-            <div className="lg:col-span-5 space-y-4 text-left">
-              <span className="text-[.875rem] font-bold text-[var(--public-ink)] block">
-                COMPROMISO Y CERCANÍA
-              </span>
-              <h3 className="text-2xl font-bold text-[var(--public-ink)]">
-                Atención directa de vecino a vecino
-              </h3>
-              <p className="text-[.875rem] sm:text-sm text-[var(--public-muted)] font-sans leading-relaxed">
-                Acompañamos cada solicitud con la presencia de nuestros vendedores afiliados en tu localidad, brindando respaldo antes, durante y después de la entrega.
+      <section className="public-section" aria-labelledby="presencia-local-titulo">
+        <div className="public-container">
+          <div className="public-delivery-feature">
+            <div className="public-stack">
+              <h2 id="presencia-local-titulo">Entregas y presencia local</h2>
+              <p className="public-copy">
+                Coordinamos el traslado hasta tu domicilio. Nuestros vendedores afiliados en tu localidad te acompañan antes, durante y después de la entrega.
               </p>
-
-              <div className="flex items-center gap-3 pt-2">
-                <button
-                  onClick={handlePrevEntrega}
-                  aria-label="Anterior entrega"
-                  className="w-10 h-10 rounded-md bg-[var(--public-warm)] border border-[var(--public-line)] text-[var(--public-ink)] hover:text-[var(--public-ink)] flex items-center justify-center transition-colors"
-                >
-                  <ChevronLeft className="w-5 h-5" />
-                </button>
-                <button
-                  onClick={handleNextEntrega}
-                  aria-label="Siguiente entrega"
-                  className="w-10 h-10 rounded-md bg-[var(--public-warm)] border border-[var(--public-line)] text-[var(--public-ink)] hover:text-[var(--public-ink)] flex items-center justify-center transition-colors"
-                >
-                  <ChevronRight className="w-5 h-5" />
-                </button>
-                <span className="text-[.875rem] text-[var(--public-muted)]">
-                  {activeEntregaIdx + 1} / {entregas.length}
-                </span>
+              <div className="public-actions">
+                <a href="#contacto" className="public-button">
+                  Consultá por tu compra <ArrowRight aria-hidden="true" className="size-4" />
+                </a>
               </div>
             </div>
-
+            <Image
+              className="public-delivery-photo"
+              src="/servicio-compra-presencia-local.png"
+              alt="Dos personas se dan la mano frente a una casa, con la camioneta de Cuenta Hogar al fondo"
+              width={1698}
+              height={926}
+              sizes="(max-width: 767px) calc(100vw - 76px), (max-width: 1164px) 55vw, 615px"
+            />
           </div>
-
         </div>
       </section>
 
