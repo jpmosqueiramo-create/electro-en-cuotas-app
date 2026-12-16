@@ -1,6 +1,6 @@
 import {HISTORICAL_GUEST_DAYS,historicalGuestAllowance,historicalGuestHash,verifyHistoricalGuestToken,type HistoricalGuestPrincipal} from './historicalSalesGuestServer';
 import {createHash} from 'node:crypto';
-import {FieldPath, type Firestore, type Transaction} from 'firebase-admin/firestore';
+import {FieldValue,FieldPath, type Firestore, type Transaction} from 'firebase-admin/firestore';
 import {activePortalAffiliate, type PortalIdentity} from './legacyPortalServer';
 import {historicalCollectionAge, historicalFail, historicalId, historicalObject, historicalSummary, historicalText, HISTORICAL_SALES_VERSION, type HistoricalSale} from './historicalSales';
 import {historicalSalesCollection} from './historicalSalesServer';
@@ -137,6 +137,10 @@ export async function addHistoricalComment(db:Firestore,input:unknown,actor:Shar
   const note:HistoricalAffiliateComment={id:commandId,text,actorUid,authorKind,authorName:s.vendorName,vendorId:s.vendorId,shareId:id,createdAt:new Date().toISOString()};
   commitUsage();
   tx.create(ref.collection('affiliate_comments').doc(commandId),note);
+  // The comment and its administrative alert commit together; replays return above.
+  const alertId='historical_comment_'+createHash('sha256').update(JSON.stringify([saleId,commandId])).digest('hex');
+  const author=authorKind==='LINK'?`Desde el enlace de ${s.vendorName.slice(0,200)} (identidad no verificada)`:`${s.vendorName.slice(0,200)} (vendedor afiliado)`;
+  tx.create(db.collection('alertas_admin').doc(alertId),{schemaVersion:'HISTORICAL_COMMENT_ALERT_V1',tipo:'COMENTARIO_VENTA_ANTERIOR',mensaje:`${author} dejó un comentario sobre ${sale.clientName.slice(0,200)}. ${text.slice(0,400)}`,fechaCreacion:FieldValue.serverTimestamp(),leida:false,saleId,commentId:commandId,vendorId:s.vendorId,authorKind});
   tx.update(ref,{affiliateFollowUp:{count:(previous?.count??0)+1,latest:note}});
   return {id:commandId};
  });

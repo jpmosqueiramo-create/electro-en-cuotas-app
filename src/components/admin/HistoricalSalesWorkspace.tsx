@@ -17,7 +17,7 @@ type Row=HistoricalSale&{affiliateFollowUp?:HistoricalAffiliateFollowUp;lastPaym
 type Detail=Row&{payments:HistoricalPayment[];nextPaymentCursor:string|null};
 type Draft=HistoricalSaleInput&{id:string};
 function Summary({summary:s,currency='ARS'}:{currency?:string;summary:Row['summary']}){return <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">{[['Total original',money(s.totalCents,currency)],['Pagado',money(s.paidCents,currency)],['Saldo pendiente',money(s.balanceCents,currency)],['Cuotas pagadas',`${s.paidInstallmentCount} de ${s.installments.length}`]].map(([label,value])=><div key={label} className="min-w-0 rounded-xl bg-background-main p-3"><dt className="text-xs text-text-secondary">{label}</dt><dd className="break-words font-semibold tabular-nums">{value}</dd></div>)}</dl>;}
-export function HistoricalSalesWorkspace(){
+export function HistoricalSalesWorkspace({initialSaleId}:{initialSaleId?:string}){
  const {user}=useAuth();const [rows,setRows]=useState<Row[]|null>(null),[cursor,setCursor]=useState<string|null>(null),[draft,setDraft]=useState<Draft|null>(null),[detail,setDetail]=useState<Detail|null>(null);
  const [vendorFilter,setVendorFilter]=useState('');
  const [loadVendorList,setLoadVendorList]=useState(false);
@@ -70,7 +70,14 @@ export function HistoricalSalesWorkspace(){
   return ()=>{active=false;latestLoad.current=null;};
  },[load,user]);
  async function act(work:()=>Promise<void>){if(flight.current)return;flight.current=true;setBusy(true);setError('');setNotice('');try{await work();}catch(e){setError(e instanceof Error?e.message:'No se pudo guardar.');}finally{flight.current=false;setBusy(false);}}
- async function open(id:string){const data=await request('?id='+encodeURIComponent(id));if(!data.sale)throw Error('Venta no disponible.');setConfirmDelete(false);setDetail(data.sale);setEditedLocality(data.sale.locality??'');setPromisedOn(data.sale.promisedOn??'');setFollowUpComment(data.sale.followUpComment??'');setAssigned(data.sale.vendorId??'');setCommissionRow(0);setSelected(0);setReversing('');setReason('');}
+ const showDetail=useCallback((sale:Detail)=>{setConfirmDelete(false);setDetail(sale);setEditedLocality(sale.locality??'');setPromisedOn(sale.promisedOn??'');setFollowUpComment(sale.followUpComment??'');setAssigned(sale.vendorId??'');setCommissionRow(0);setSelected(0);setReversing('');setReason('');},[]);
+ useEffect(()=>{
+  if(!user||!initialSaleId)return;
+  let active=true;
+  void request('?id='+encodeURIComponent(initialSaleId)).then(data=>{if(!data.sale)throw Error('Venta no disponible.');if(active)showDetail(data.sale);}).catch(e=>{if(active)setError(e.message);});
+  return ()=>{active=false;};
+ },[initialSaleId,user,request,showDetail]);
+ async function open(id:string){const data=await request('?id='+encodeURIComponent(id));if(!data.sale)throw Error('Venta no disponible.');showDetail(data.sale);}
  async function command(id:string,revision:number,action:string,data:unknown){const base={saleId:id,expectedRevision:revision,action,data},key=JSON.stringify(base);if(pending.current?.key!==key)pending.current={key,commandId:crypto.randomUUID()};await request('',{...base,commandId:pending.current.commandId});if(action==='DELETE'){
   setDetail(null);setConfirmDelete(false);setRows(previous=>previous?.filter(row=>row.id!==id)??null);
   setNotice('Venta anterior eliminada.');

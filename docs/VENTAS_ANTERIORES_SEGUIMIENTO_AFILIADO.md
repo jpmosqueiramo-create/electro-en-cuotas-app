@@ -175,3 +175,34 @@ No implica autorización de despliegue. La publicación requiere revisar y aprob
 - `npm run build`: PASS con red externa bloqueada, sin credenciales Admin ni cambios de NODE_ENV/guardas. Artefacto verificado (7913 inspecciones).
 
 La primera prueba de navegador sin cuenta intentaba simular recarga navegando al mismo path con otro fragmento: el navegador conserva la página en ese caso. Se corrigió la prueba para utilizar `Page.reload`, se repitió y pasó. No se cambió el comportamiento de la aplicación para forzar el resultado.
+
+
+## Notificaciones de comentarios (2026-12-16)
+
+Cada comentario nuevo, desde cuenta o enlace sin sesión, crea una alerta administrativa en la colección existente `alertas_admin`, en la misma transacción que el comentario y el resumen de la venta. ID determinístico SHA-256 de venta y comando, con prefijo `historical_comment_`. Reintentos/concurrencia no duplican alertas ni restauran `leida: false` después de marcarla leída. Si falla el alta de la alerta, se revierte toda la transacción.
+
+Campos: `schemaVersion: HISTORICAL_COMMENT_ALERT_V1`, `tipo: COMENTARIO_VENTA_ANTERIOR`, `mensaje` (vendedor, cliente y hasta 400 caracteres del comentario), `fechaCreacion` Timestamp de servidor, `leida: false`, `saleId`, `commentId`, `vendorId`, `authorKind`. No incluye claves de acceso, costos, teléfonos ni documentos del cliente. El texto libre se muestra como texto de React. El acceso sin cuenta se identifica expresamente como identidad no verificada.
+
+Reutiliza la campana en vivo del administrador y la bandeja `/admin#alertas`, sin cambiar su diseño. **Ver venta y comentarios** abre el detalle administrativo por ID validado y consulta con la autenticación existente. **Marcar leída** conserva el comportamiento actual, compartido entre administradores. No envía WhatsApp, correo ni notificaciones push del sistema operativo; el aviso permanece pendiente para la próxima sesión si Administración no está conectada.
+
+No modifica reglas Firebase, motores, pagos ni comisiones. No crea alertas retroactivas para comentarios anteriores a esta versión. No requiere migraciones ni índices nuevos.
+
+Archivos afectados: `historicalSalesSharingServer.ts`, `budgetAlertRouting.ts`, `src/app/admin/page.tsx`, `src/app/admin/ventas-anteriores/page.tsx`, `HistoricalSalesWorkspace.tsx`, este documento y la nueva suite `scripts/testHistoricalCommentAlertsEmulator.ts`.
+
+Prueba adicional, con las variables demo anteriores:
+
+```sh
+npx tsx scripts/testHistoricalCommentAlertsEmulator.ts
+# Next dev en localhost:3300, mismo entorno demo:
+COMMENT_ALERTS_BROWSER=1 npx tsx scripts/testHistoricalCommentAlertsEmulator.ts
+```
+
+La suite verifica modalidades, concurrencia, reintentos, estado leído, fallo atómico inducido, datos privados excluidos, rechazo de enlace revocado, reglas, navegación validada e invariancia financiera. El modo navegador prueba contador en vivo, detalle, enlace a la venta, marcado leído y escritorio/móvil.
+
+
+Para la prueba de campana, `NEXT_PUBLIC_ADMIN_EMAIL` del servidor local y del test debe coincidir con el identificador administrativo que ya exige `firestore.rules`. La cuenta se crea únicamente en Auth Emulator con contraseña ficticia: no se utilizan credenciales productivas. El correo sintético alternativo del ejemplo anterior permite probar las API administrativas, pero no satisface la lectura directa de alertas mediante las reglas actuales. No modificar Rules para evitar esta comprobación.
+
+
+Validación de notificaciones: TypeScript, ESLint y build PASS (red externa bloqueada, sin credenciales Admin). Emuladores: regresiones de ventas, enlaces con cuenta y sin cuenta PASS; nueva suite de alertas PASS. Navegador: contador en vivo, mensaje, apertura directa, marcado leído y reintento sin restaurar pendiente PASS en 1280/390/320 px. Sin cambios financieros ni llamadas a Firebase externo.
+
+Incidencias de la preparación de pruebas: se repitió TypeScript tras terminar la generación de tipos de Next; se ajustó sólo la identidad ficticia local para cumplir las reglas existentes; el navegador usa mensajes únicos y espera la tarjeta de alerta y la confirmación real de Firestore antes de comprobar el reintento. No se relajaron controles ni se modificaron Rules.
