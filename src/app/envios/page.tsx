@@ -93,11 +93,11 @@ export default function EnviosPage() {
               <a className={styles.link} href={mapsUrl} target="_blank" rel="noopener noreferrer">Ver ubicación en Maps</a>
             </div>
             <Image
-              className={styles.photo}
-              src="/deposito-cuenta-hogar.jpg"
-              alt="Interior del centro de recepción de Cuenta Hogar"
-              width={2336}
-              height={1752}
+              className={`${styles.photo} ${styles.receptionPhoto}`}
+              src="/centro-recepcion-cuenta-hogar.jpg"
+              alt="Estanterías con electrodomésticos empacados en el centro de recepción de Cuenta Hogar"
+              width={1752}
+              height={2336}
               sizes="(max-width: 767px) 100vw, 50vw"
             />
           </div>

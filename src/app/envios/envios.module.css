@@ -48,6 +48,7 @@
   border-radius: 16px;
   box-shadow: 0 12px 28px rgb(24 24 24 / 18%);
 }
+.receptionPhoto { aspect-ratio: 3 / 4; height: auto; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 22px; }
 .button {
   display: inline-flex;
