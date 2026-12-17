@@ -3,6 +3,7 @@ import {useCallback,useEffect,useRef,useState,type FormEvent} from 'react';
 import {signInWithEmailAndPassword} from 'firebase/auth';
 import {auth} from '@/lib/firebase';
 import {useAuth} from '@/components/AuthProvider';
+import {CuentaHogarLogo} from '@/components/CuentaHogarLogo';
 import {historicalCommentAuthor,type HistoricalSharedComment,type HistoricalSharedSale} from '@/lib/historicalSalesSharing';
 const control='min-h-11 w-full rounded-xl border border-border-color bg-surface p-3';
 const button='min-h-11 rounded-xl border border-border-color bg-surface px-4 py-2 font-semibold text-brand-primary disabled:opacity-40';
@@ -14,7 +15,7 @@ class FollowUpError extends Error {constructor(message:string,readonly status:nu
 async function readResponse<T>(response:Response):Promise<T>{const data=await response.json();if(!response.ok)throw new FollowUpError(data.error??'No se pudo consultar el seguimiento.',response.status);return data as T;}
 export function HistoricalSalesFollowUp({shareId,guestMode=false}:{shareId:string;guestMode?:boolean}){
  const {user,loading,logout}=useAuth();
- return <main className="mx-auto min-h-screen max-w-4xl space-y-5 bg-background-main p-4 text-text-primary sm:p-8"><h1 className="font-heading text-2xl font-bold text-brand-primary">Seguimiento de ventas anteriores</h1>{guestMode?<GuestFollowUp key={shareId} shareId={shareId}/>:loading?<p role="status">Verificando acceso…</p>:user?<><div className="flex flex-wrap items-center justify-between gap-3"><p>Acceso de vendedor afiliado</p><button className={button} onClick={()=>void logout().catch(()=>window.alert('No se pudo cerrar la sesión. Reintentá.'))}>Cambiar de cuenta</button></div><AuthenticatedFollowUp key={user.uid+shareId} shareId={shareId}/></>:<FollowUpLogin/>}</main>;
+ return <main className="mx-auto min-h-screen max-w-4xl space-y-5 bg-background-main p-4 text-text-primary sm:p-8"><CuentaHogarLogo priority className="h-16 sm:h-20"/><h1 className="font-heading text-2xl font-bold text-brand-primary">Seguimiento de ventas anteriores</h1>{guestMode?<GuestFollowUp key={shareId} shareId={shareId}/>:loading?<p role="status">Verificando acceso…</p>:user?<><div className="flex flex-wrap items-center justify-between gap-3"><p>Acceso de vendedor afiliado</p><button className={button} onClick={()=>void logout().catch(()=>window.alert('No se pudo cerrar la sesión. Reintentá.'))}>Cambiar de cuenta</button></div><AuthenticatedFollowUp key={user.uid+shareId} shareId={shareId}/></>:<FollowUpLogin/>}</main>;
 }
 function GuestFollowUp({shareId}:{shareId:string}){
  const [initial,setInitial]=useState<List|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
