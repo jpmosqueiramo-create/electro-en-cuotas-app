@@ -272,3 +272,27 @@ además de búsqueda, orden, revocación y tamaños de escritorio y móvil.
 Validación: TypeScript, ESLint, build con red externa bloqueada, suites de cuotas,
 seguimiento con cuenta, enlaces privados y filtros: PASS. Navegador aislado con
 28 ventas sintéticas en 1280/390/320 px: PASS. Sin pruebas ni comentarios productivos.
+
+## Plan de cuotas de solo consulta (2026-12-17)
+
+El detalle del vendedor incluye `installments`, una proyección explícita del
+resumen financiero existente: número, vencimiento, importe, pagado, saldo,
+estado, indicador de vencimiento y fecha del último pago activo por cuota.
+No expone referencias de pagos, notas administrativas, comisiones ni identidades
+internas. No se agrega el plan a la lista general ni se persisten campos nuevos.
+No requiere migraciones ni cambios de reglas. Las respuestas conservan los campos
+anteriores para compatibilidad.
+
+La pantalla muestra Pagada, Pago parcial o Pendiente, con Vencida cuando corresponde;
+las fechas ausentes se identifican sin inventar vencimientos. «Último pago» es la
+última fecha registrada por cuota, no un historial completo de abonos parciales.
+Los controles de comentarios se conservan; no hay controles para pagar o revertir.
+Se reutilizan la autorización de venta y enlace, vencimiento y revocación actuales.
+Las API del vendedor siguen aceptando solo comentarios (y apertura del enlace).
+
+Pruebas: paridad del plan con el administrador en ambas modalidades, cuotas
+completas/parciales/pendientes, fechas ausentes, reversiones y lecturas sin modificar
+ventas. Regresiones de permisos y rechazo de PAY desde el enlace. Navegador con
+plan de solo lectura, filtros conservados y tamaños 1280/390/320 px.
+Validación local: TypeScript, ESLint, build con red externa bloqueada, suites de
+cuotas/compartición/enlaces y navegador: PASS. Sin despliegue ni datos productivos.

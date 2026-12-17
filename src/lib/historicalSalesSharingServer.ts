@@ -5,7 +5,7 @@ import {activePortalAffiliate, type PortalIdentity} from './legacyPortalServer';
 import {historicalCollectionAge, historicalFail, historicalId, historicalObject, historicalSummary, historicalText, HISTORICAL_SALES_VERSION, type HistoricalSale} from './historicalSales';
 import {historicalSalesCollection} from './historicalSalesServer';
 import {argentinaBusinessDate} from './productionV2/businessDate';
-import {HISTORICAL_SHARE_LIMIT, type HistoricalAffiliateComment, type HistoricalAffiliateFollowUp, type HistoricalShareInfo, type HistoricalSharedSale} from './historicalSalesSharing';
+import {HISTORICAL_SHARE_LIMIT, type HistoricalAffiliateComment, type HistoricalAffiliateFollowUp, type HistoricalShareInfo, type HistoricalSharedSale, type HistoricalSharedInstallment} from './historicalSalesSharing';
 
 export const historicalSharesCollection='ventas_anteriores_seguimientos_v1';
 interface Share extends HistoricalShareInfo {schemaVersion:1; affiliateUid:string|null; tokenHash?:string; createdBy:string; digest:string; revokedBy:string|null}
@@ -119,7 +119,8 @@ export async function historicalComments(db:Firestore,saleId:string,cursor:strin
   if(cursor){const after=await tx.get(ref.collection('affiliate_comments').doc(shareId(cursor)));if(!after.exists)historicalFail();q=q.startAfter(after);}
   const page=await tx.get(q),docs=page.docs.slice(0,25);
   permission?.commitUsage();
-  return {sale:sharedSale(sale),items:docs.map(d=>{const n=d.data() as HistoricalAffiliateComment;return {id:n.id,text:n.text,authorName:n.authorName,authorKind:n.authorKind??'ACCOUNT',createdAt:n.createdAt};}),nextCursor:page.size>25?docs[24].id:null};
+  const installments:HistoricalSharedInstallment[]=historicalSummary(sale).installments.map(row=>({number:row.number,dueDate:row.dueDate,amountCents:row.amountCents,paidCents:row.paidCents,balanceCents:row.balanceCents,status:row.status,overdue:row.overdue,lastPaymentDate:sale.lastPaidOnByInstallment[row.number-1]??null}));
+  return {sale:sharedSale(sale),installments,items:docs.map(d=>{const n=d.data() as HistoricalAffiliateComment;return {id:n.id,text:n.text,authorName:n.authorName,authorKind:n.authorKind??'ACCOUNT',createdAt:n.createdAt};}),nextCursor:page.size>25?docs[24].id:null};
  });
 }
 export async function addHistoricalComment(db:Firestore,input:unknown,actor:SharePrincipal){

@@ -22,3 +22,10 @@ export const HISTORICAL_SHARE_LIMIT = 500;
 export function historicalCommentAuthor(note: Pick<HistoricalSharedComment, 'authorName' | 'authorKind'>) {
   return note.authorKind === 'LINK' ? `Desde el enlace de ${note.authorName} — identidad no verificada` : note.authorName;
 }
+
+/** Explicit read-only projection: no payment commands or internal administrative data. */
+export interface HistoricalSharedInstallment {
+ number:number; dueDate:string|null; amountCents:number; paidCents:number;
+ balanceCents:number; status:'PAGADA'|'PARCIAL'|'PENDIENTE'; overdue:boolean;
+ lastPaymentDate:string|null;
+}
