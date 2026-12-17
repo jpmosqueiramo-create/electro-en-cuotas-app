@@ -151,3 +151,26 @@ export async function addHistoricalComment(db:Firestore,input:unknown,actor:Shar
   return {id:commandId};
  });
 }
+
+/** Admin-only route authenticates the actor before calling this service. */
+export async function addHistoricalAdminComment(db:Firestore,input:unknown,actorUid:string){
+ const o=historicalObject(input,['action','saleId','commandId','expectedRevision','text']);
+ if(o.action!=='ADMIN_COMMENT'||!Number.isSafeInteger(o.expectedRevision)||Number(o.expectedRevision)<1)historicalFail();
+ const saleId=historicalId(o.saleId),commandId=shareId(o.commandId),text=historicalText(o.text,2000,true);
+ return db.runTransaction(async tx=>{
+  const ref=db.collection(historicalSalesCollection).doc(saleId),noteRef=ref.collection('affiliate_comments').doc(commandId);
+  const [snap,prior]=await Promise.all([tx.get(ref),tx.get(noteRef)]);
+  const sale=validSale(snap.data(),saleId);
+  if(prior.exists){const p=prior.data() as HistoricalAffiliateComment;if(p.authorKind!=='ADMIN'||p.actorUid!==actorUid||p.text!==text)historicalFail('El comentario cambió. Revisá el contenido.');return {id:commandId};}
+  if(sale.revision!==o.expectedRevision)historicalFail('La venta cambió. Actualizá los comentarios antes de publicar.');
+  if(!sale.vendorId)historicalFail('Asigná un vendedor afiliado antes de compartir el comentario.');
+  const vendor=await tx.get(db.collection('vendedores').doc(sale.vendorId));
+  if(!vendor.exists||vendor.get('activo')!==true)historicalFail('El vendedor afiliado no está disponible.');
+  const previous=snap.get('affiliateFollowUp') as HistoricalAffiliateFollowUp|undefined;
+  const note:HistoricalAffiliateComment={id:commandId,text,actorUid,authorKind:'ADMIN',authorName:'Administración',vendorId:sale.vendorId,shareId:null,createdAt:new Date().toISOString()};
+  tx.create(noteRef,note);
+  tx.update(ref,{affiliateFollowUp:{count:(previous?.count??0)+1,latest:note}});
+  // No self-notification: administrative alerts remain reserved for seller comments.
+  return {id:commandId};
+ });
+}

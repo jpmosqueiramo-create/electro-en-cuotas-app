@@ -325,3 +325,45 @@ y carga de anteriores. Regresiones del plan, cuenta, enlace y búsqueda conserva
 Validación: TypeScript, ESLint, build con red externa bloqueada, historial en
 emuladores/navegador y regresiones de cuotas/cuenta/enlace/búsqueda: PASS.
 No se usaron datos productivos ni se desplegó durante la implementación.
+
+## Conversación compartida con Administración (2026-12-17)
+
+En el detalle administrativo de cada venta, el bloque de comentarios incorpora
+«Comentario para compartir con el vendedor» y una acción explícita de publicación.
+Se advierte que el texto será visible en el seguimiento de la venta, incluso para
+quien tenga un enlace privado sin cuenta. No se copian las notas internas ni el
+campo de seguimiento administrativo previo.
+
+Se reutilizan `affiliate_comments` y `affiliateFollowUp`. Compatibilidad aditiva:
+`authorKind` admite `ADMIN` además de ACCOUNT/LINK; `shareId` es null para un
+comentario administrativo, porque pertenece al hilo de la venta y no a un enlace.
+Se guarda actorUid para auditoría interna, autor público «Administración», vendedor
+asignado y fecha. La proyección al vendedor omite actorUid y demás campos internos.
+Los comentarios anteriores mantienen su autoría y comportamiento. No hay migración
+ni cambios en reglas, pagos, revisiones financieras o comisiones. Los vínculos nuevos
+válidos para esa venta también permiten consultar el hilo existente.
+
+Solo la ruta administrativa admite ADMIN_COMMENT, con autenticación administrativa
+verificada, origen permitido, esquema estricto, revisión vigente y vendedor activo.
+La transacción crea el comentario y actualiza su resumen; un mismo commandId y texto
+se devuelve sin duplicar, incluso tras perder una respuesta. El mismo ID con otro
+texto/autor se rechaza. Las rutas del vendedor no permiten adjudicarse autoría ADMIN.
+Las publicaciones administrativas no generan alertas a sí mismas; las respuestas
+del vendedor conservan las alertas existentes. El vendedor ve las novedades al
+abrir o actualizar el seguimiento (sin mensajería externa ni actualización push).
+
+Prueba `testHistoricalAdminCommentsEmulator.ts` con ADMIN_COMMENT_BROWSER=1:
+permisos, administrador deshabilitado, origen, esquema, revisión obsoleta,
+concurrencia/reintentos, ambos accesos del vendedor, privacidad de notas internas,
+ausencia de cambios financieros, sin autoalerta, respuesta con alerta y revocación.
+Navegador: publicar, respuesta perdida y reintento sin duplicados, listado actualizado,
+lectura desde enlace sin cuenta, respuesta del vendedor, escritorio/390/320 px.
+
+Incidencia de validación: la suite existente de cuotas de uso falló al esperar un
+solo éxito concurrente mientras cruzaba el límite de minuto. Una copia temporal
+instrumentada conservando las mismas aserciones confirmó inicio en 58.578 s y fin
+en 2.091 s del minuto siguiente; el contador se reinició correctamente. No se
+alteró la suite original ni el limitador. La copia diagnóstica fue retirada.
+Resultado final: suite original de enlaces repetida sin cambios PASS; TypeScript,
+ESLint, build con red externa bloqueada, comentarios administrativos/navegador,
+alertas y seguimiento con cuenta PASS. No se publicaron cambios ni comentarios reales.

@@ -1,10 +1,11 @@
 /** Additive follow-up data; never used as evidence of payment or a formal promise. */
 export interface HistoricalAffiliateComment {
-  id: string; text: string; authorName: string; actorUid: string | null; authorKind?: HistoricalShareMode; vendorId: string;
-  shareId: string; createdAt: string;
+  id: string; text: string; authorName: string; actorUid: string | null; authorKind?: HistoricalCommentKind; vendorId: string;
+  shareId: string | null; createdAt: string;
 }
 export interface HistoricalAffiliateFollowUp { count: number; latest: HistoricalAffiliateComment }
 export type HistoricalShareMode = 'ACCOUNT' | 'LINK';
+export type HistoricalCommentKind = HistoricalShareMode | 'ADMIN';
 export interface HistoricalShareInfo {
   accessMode?: HistoricalShareMode;
   id: string; vendorId: string; vendorName: string; saleIds: string[];
@@ -16,10 +17,11 @@ export interface HistoricalSharedSale {
   paidInstallmentCount: number; installmentCount: number;
   status: 'Pagada' | 'Con cuotas vencidas' | 'Al día';
 }
-export interface HistoricalSharedComment { authorKind?: HistoricalShareMode; id: string; text: string; authorName: string; createdAt: string }
+export interface HistoricalSharedComment { authorKind?: HistoricalCommentKind; id: string; text: string; authorName: string; createdAt: string }
 export const HISTORICAL_SHARE_LIMIT = 500;
 
 export function historicalCommentAuthor(note: Pick<HistoricalSharedComment, 'authorName' | 'authorKind'>) {
+  if(note.authorKind === 'ADMIN')return 'Administración';
   return note.authorKind === 'LINK' ? `Desde el enlace de ${note.authorName} — identidad no verificada` : note.authorName;
 }
 
