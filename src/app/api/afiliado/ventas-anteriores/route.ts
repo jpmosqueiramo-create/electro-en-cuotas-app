@@ -9,9 +9,9 @@ const denied=()=>NextResponse.json({error:'Seguimiento no disponible. Verificá 
 export async function GET(req:Request){
  try{
   const actor=await portalIdentity(req),p=new URL(req.url).searchParams;
-  if([...p.keys()].some(k=>!['shareId','saleId','cursor','offset'].includes(k))||!p.get('shareId')||(p.has('saleId')&&p.has('offset'))||(!p.has('saleId')&&p.has('cursor')))return denied();
+  if([...p.keys()].some(k=>!['shareId','saleId','cursor','offset','paymentCursor','paymentRevision'].includes(k))||!p.get('shareId')||(p.has('saleId')&&p.has('offset'))||(!p.has('saleId')&&(p.has('cursor')||p.has('paymentCursor')||p.has('paymentRevision')))||(p.has('cursor')&&p.has('paymentCursor'))||(p.has('paymentCursor')!==p.has('paymentRevision')))return denied();
   const id=p.get('shareId')!;
-  const result=p.get('saleId')?await historicalComments(admin.firestore(),p.get('saleId')!,p.get('cursor'),{shareId:id,actor}):await readHistoricalShare(admin.firestore(),id,actor,Number(p.get('offset')??0));
+  const result=p.get('saleId')?await historicalComments(admin.firestore(),p.get('saleId')!,p.get('cursor'),{shareId:id,actor},p.get('paymentCursor'),p.has('paymentRevision')?Number(p.get('paymentRevision')):null):await readHistoricalShare(admin.firestore(),id,actor,Number(p.get('offset')??0));
   return NextResponse.json(result,{headers:contractHeaders});
  }catch{return denied();}
 }

@@ -24,6 +24,8 @@ async function main(){
   assert.equal(await browser.evaluate("document.querySelector('[data-shared-sale]').getAttribute('data-shared-sale')"),saleIds[27]);
   await browser.click('[data-shared-sale] button');await browser.until("!!document.querySelector('textarea')",'detail');assert.equal(await browser.evaluate("document.querySelector('[data-testid=shared-paid-installments]').textContent"),'Cuotas pagadas: 0 de 1');
   assert.equal(await browser.evaluate("document.querySelectorAll('[data-shared-installment]').length"),1);
+  assert.equal(await browser.evaluate("document.querySelectorAll('[data-shared-payment]').length"),1);
+  assert.equal(await browser.evaluate("document.querySelector('[data-shared-payment]').innerText.includes('28/2/2024')&&document.querySelector('[data-shared-payment]').innerText.includes('10,00')&&document.querySelector('[data-shared-payment]').innerText.includes('Vigente')"),true);
   assert.equal(await browser.evaluate("document.querySelector('[data-shared-installment]').innerText.includes('Pago parcial')&&document.querySelector('[data-shared-installment]').innerText.includes('Sin fecha informada')&&document.querySelector('[data-shared-installment]').innerText.includes('28/2/2024')"),true);
   assert.equal(await browser.evaluate("document.querySelectorAll('[aria-label=\"Plan de cuotas\"] button,[aria-label=\"Plan de cuotas\"] input').length"),0);
   for(const width of [1280,390,320]){await browser.command('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<500});await browser.evaluate("document.querySelector('[aria-label=\"Plan de cuotas\"]').scrollIntoView({block:'start'})");await browser.overflow('readonly plan '+width);await browser.screenshot('historical-plan-'+width+'.png');}

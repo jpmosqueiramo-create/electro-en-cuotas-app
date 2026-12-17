@@ -29,3 +29,8 @@ export interface HistoricalSharedInstallment {
  balanceCents:number; status:'PAGADA'|'PARCIAL'|'PENDIENTE'; overdue:boolean;
  lastPaymentDate:string|null;
 }
+
+export interface HistoricalSharedPayment {
+ id:string; installmentNumber:number; amountCents:number; paidOn:string;
+ reversed:boolean; historical:boolean;
+}

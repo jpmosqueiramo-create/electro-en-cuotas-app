@@ -2,10 +2,10 @@ import {HISTORICAL_GUEST_DAYS,historicalGuestAllowance,historicalGuestHash,verif
 import {createHash} from 'node:crypto';
 import {FieldValue,FieldPath, type Firestore, type Transaction} from 'firebase-admin/firestore';
 import {activePortalAffiliate, type PortalIdentity} from './legacyPortalServer';
-import {historicalCollectionAge, historicalFail, historicalId, historicalObject, historicalSummary, historicalText, HISTORICAL_SALES_VERSION, type HistoricalSale} from './historicalSales';
+import {historicalCollectionAge, historicalFail, historicalId, historicalObject, historicalSummary, historicalText, HISTORICAL_SALES_VERSION, type HistoricalSale, type HistoricalPayment} from './historicalSales';
 import {historicalSalesCollection} from './historicalSalesServer';
 import {argentinaBusinessDate} from './productionV2/businessDate';
-import {HISTORICAL_SHARE_LIMIT, type HistoricalAffiliateComment, type HistoricalAffiliateFollowUp, type HistoricalShareInfo, type HistoricalSharedSale, type HistoricalSharedInstallment} from './historicalSalesSharing';
+import {HISTORICAL_SHARE_LIMIT, type HistoricalAffiliateComment, type HistoricalAffiliateFollowUp, type HistoricalShareInfo, type HistoricalSharedSale, type HistoricalSharedInstallment, type HistoricalSharedPayment} from './historicalSalesSharing';
 
 export const historicalSharesCollection='ventas_anteriores_seguimientos_v1';
 interface Share extends HistoricalShareInfo {schemaVersion:1; affiliateUid:string|null; tokenHash?:string; createdBy:string; digest:string; revokedBy:string|null}
@@ -108,19 +108,24 @@ export async function readHistoricalShare(db:Firestore,id:string,actor:SharePrin
   return {vendorName:s.vendorName,expiresAt:s.expiresAt,items,nextOffset:offset+25<s.saleIds.length?offset+25:null,unavailable:docs.length-items.length};
  });
 }
-export async function historicalComments(db:Firestore,saleId:string,cursor:string|null,access?:{shareId:string;actor:SharePrincipal}){
+export async function historicalComments(db:Firestore,saleId:string,cursor:string|null,access?:{shareId:string;actor:SharePrincipal},paymentCursor:string|null=null,paymentRevision:number|null=null){
  const ref=db.collection(historicalSalesCollection).doc(historicalId(saleId));
  return db.runTransaction(async tx=>{
   const permission=access?await authorizedShare(db,tx,access.shareId,access.actor):null;
   const share=permission?.share;
   const sale=validSale((await tx.get(ref)).data(),saleId);
   if(share&&(!share.saleIds.includes(saleId)||sale.vendorId!==share.vendorId))historicalFail('Venta no disponible para esta cuenta.');
+  if(paymentCursor&&(!Number.isSafeInteger(paymentRevision)||paymentRevision!==sale.revision))historicalFail('El plan cambió. Actualizá el seguimiento antes de continuar.');
+  let paymentQuery=ref.collection('payments').orderBy('recordedAt','desc').orderBy(FieldPath.documentId(),'desc').limit(51);
+  if(paymentCursor){const after=await tx.get(ref.collection('payments').doc(historicalId(paymentCursor)));if(!after.exists)historicalFail('Página de pagos no disponible.');paymentQuery=paymentQuery.startAfter(after);}
+  const paymentPage=await tx.get(paymentQuery),paymentDocs=paymentPage.docs.slice(0,50);
+  const payments:HistoricalSharedPayment[]=paymentDocs.map(doc=>{const p=doc.data() as HistoricalPayment;return {id:doc.id,installmentNumber:p.installmentNumber,amountCents:p.amountCents,paidOn:p.paidOn,reversed:!!p.reversedAt,historical:p.kind==='HISTORICAL'};});
   let q=ref.collection('affiliate_comments').orderBy('createdAt','desc').orderBy(FieldPath.documentId(),'desc').limit(26);
   if(cursor){const after=await tx.get(ref.collection('affiliate_comments').doc(shareId(cursor)));if(!after.exists)historicalFail();q=q.startAfter(after);}
   const page=await tx.get(q),docs=page.docs.slice(0,25);
   permission?.commitUsage();
   const installments:HistoricalSharedInstallment[]=historicalSummary(sale).installments.map(row=>({number:row.number,dueDate:row.dueDate,amountCents:row.amountCents,paidCents:row.paidCents,balanceCents:row.balanceCents,status:row.status,overdue:row.overdue,lastPaymentDate:sale.lastPaidOnByInstallment[row.number-1]??null}));
-  return {sale:sharedSale(sale),installments,items:docs.map(d=>{const n=d.data() as HistoricalAffiliateComment;return {id:n.id,text:n.text,authorName:n.authorName,authorKind:n.authorKind??'ACCOUNT',createdAt:n.createdAt};}),nextCursor:page.size>25?docs[24].id:null};
+  return {sale:sharedSale(sale),installments,payments,paymentRevision:sale.revision,nextPaymentCursor:paymentPage.size>50?paymentDocs.at(-1)!.id:null,items:docs.map(d=>{const n=d.data() as HistoricalAffiliateComment;return {id:n.id,text:n.text,authorName:n.authorName,authorKind:n.authorKind??'ACCOUNT',createdAt:n.createdAt};}),nextCursor:page.size>25?docs[24].id:null};
  });
 }
 export async function addHistoricalComment(db:Firestore,input:unknown,actor:SharePrincipal){

@@ -25,8 +25,8 @@ export async function GET(req:Request,ctx:Context){
   id=shareId((await ctx.params).shareId);
   if(req.headers.get('sec-fetch-site')==='cross-site')throw Error('DENIED');
   const principal={guestToken:cookie(req)},p=new URL(req.url).searchParams;
-  if([...p.keys()].some(k=>!['saleId','cursor','offset'].includes(k))||(p.has('saleId')&&p.has('offset'))||(!p.has('saleId')&&p.has('cursor')))throw Error('DENIED');
-  const result=p.get('saleId')?await historicalComments(admin.firestore(),p.get('saleId')!,p.get('cursor'),{shareId:id,actor:principal}):await readHistoricalShare(admin.firestore(),id,principal,Number(p.get('offset')??0));
+  if([...p.keys()].some(k=>!['saleId','cursor','offset','paymentCursor','paymentRevision'].includes(k))||(p.has('saleId')&&p.has('offset'))||(!p.has('saleId')&&(p.has('cursor')||p.has('paymentCursor')||p.has('paymentRevision')))||(p.has('cursor')&&p.has('paymentCursor'))||(p.has('paymentCursor')!==p.has('paymentRevision')))throw Error('DENIED');
+  const result=p.get('saleId')?await historicalComments(admin.firestore(),p.get('saleId')!,p.get('cursor'),{shareId:id,actor:principal},p.get('paymentCursor'),p.has('paymentRevision')?Number(p.get('paymentRevision')):null):await readHistoricalShare(admin.firestore(),id,principal,Number(p.get('offset')??0));
   return NextResponse.json(result,{headers:contractHeaders});
  }catch(e){return failure(e);}
 }

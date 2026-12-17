@@ -296,3 +296,32 @@ ventas. Regresiones de permisos y rechazo de PAY desde el enlace. Navegador con
 plan de solo lectura, filtros conservados y tamaños 1280/390/320 px.
 Validación local: TypeScript, ESLint, build con red externa bloqueada, suites de
 cuotas/compartición/enlaces y navegador: PASS. Sin despliegue ni datos productivos.
+
+## Historial de abonos por cuota (2026-12-17)
+
+El detalle agrega una página de `payments`, `nextPaymentCursor` y `paymentRevision`.
+Cada pago expone exclusivamente ID para deduplicación, número de cuota, importe,
+fecha de pago, indicador anulado e indicador histórico. Se excluyen referencias,
+usuario administrativo, motivo de anulación, comisiones y otros campos internos.
+La moneda es la de la venta; se muestran las imputaciones de cada cuota, sin
+convertirlas ni sumarlas nuevamente al saldo. Los anulados permanecen identificados
+como «no suma al pagado». Un registro histórico puede representar abonos agrupados:
+no se inventa un desglose ausente de la fuente.
+
+Se leen 50 registros por página, ordenados por registro e ID para desempate. Las dos
+rutas GET existentes aceptan `paymentCursor` y `paymentRevision` únicamente con
+`saleId`, sin mezclarlos con el cursor de comentarios. Cada página revalida acceso,
+venta, revocación y revisión de la venta dentro de la transacción. Si cambia la
+revisión se bloquea continuar el historial viejo; se debe recargar el seguimiento.
+Las pantallas indican si faltan pagos por cargar. No se cambian rutas de escritura,
+reglas ni schemas persistidos; los campos de respuesta son aditivos.
+
+Pruebas `testHistoricalSharedPaymentsEmulator.ts` (con `HISTORY_BROWSER=1`): 53
+registros, paginación 50+3, fechas iguales sin pérdidas/duplicados, ambos accesos,
+privacidad por allowlist, importes vigentes conciliados con las cuotas, anulados,
+carga histórica, cursores/revisiones inválidos, ventas ajenas y enlace revocado.
+PAY y REVERSE rechazados. Navegador escritorio/390/320, fechas/importes, etiquetas
+y carga de anteriores. Regresiones del plan, cuenta, enlace y búsqueda conservadas.
+Validación: TypeScript, ESLint, build con red externa bloqueada, historial en
+emuladores/navegador y regresiones de cuotas/cuenta/enlace/búsqueda: PASS.
+No se usaron datos productivos ni se desplegó durante la implementación.
