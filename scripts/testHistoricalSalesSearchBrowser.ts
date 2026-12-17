@@ -19,9 +19,10 @@ async function main(){
   await browser.navigate(`/seguimiento-ventas/${id}?acceso=enlace#access=${accessToken}`);
   await browser.until("document.body.innerText.includes('28 de 28 ventas')",'all pages loaded');
   assert.equal(await browser.evaluate("document.querySelectorAll('[data-shared-sale]').length"),25);
+  assert.equal(await browser.evaluate("[...document.querySelectorAll('[data-testid=shared-paid-installments]')].every(e=>e.textContent==='Cuotas pagadas: 0 de 1')"),true);
   await browser.change('input[type=search]','angela unica');await browser.until("document.body.innerText.includes('1 de 28 ventas')",'accent-insensitive combined search beyond first page');
   assert.equal(await browser.evaluate("document.querySelector('[data-shared-sale]').getAttribute('data-shared-sale')"),saleIds[27]);
-  await browser.click('[data-shared-sale] button');await browser.until("!!document.querySelector('textarea')",'detail');await browser.clickText('Volver a las ventas');
+  await browser.click('[data-shared-sale] button');await browser.until("!!document.querySelector('textarea')",'detail');assert.equal(await browser.evaluate("document.querySelector('[data-testid=shared-paid-installments]').textContent"),'Cuotas pagadas: 0 de 1');await browser.clickText('Volver a las ventas');
   assert.equal(await browser.evaluate("document.querySelector('input[type=search]').value"),'angela unica');
   await browser.clickText('Actualizar seguimiento');await browser.until("[...document.querySelectorAll('button')].some(b=>b.textContent==='Actualizar seguimiento'&&!b.disabled)",'refresh complete');
   assert.equal(await browser.evaluate("document.querySelectorAll('[data-shared-sale]').length"),1);

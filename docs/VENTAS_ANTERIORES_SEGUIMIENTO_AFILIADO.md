@@ -252,3 +252,23 @@ de Storage. Los comentarios de regresión se guardaron exclusivamente en emulado
 La publicación requiere autorización del SHA exacto; no se publicó durante esta tarea.
 - Build de producción: PASS, con red externa bloqueada mediante sandbox; sin
   conexiones productivas ni despliegue.
+
+## Cuotas pagadas en el enlace (2026-12-17)
+
+La lista y el detalle muestran «Cuotas pagadas: X de Y», tanto con cuenta como
+mediante enlace privado. Se agregan `paidInstallmentCount` e `installmentCount`
+(números enteros) a la proyección autorizada de la API, calculados con
+`historicalSummary`, igual que en Administración. Una cuota parcialmente pagada
+no cuenta como completa; las reversiones se reflejan en la siguiente consulta.
+No hay campos persistidos nuevos, migraciones, cambios de reglas ni escrituras
+adicionales. Los clientes existentes que ignoren los campos siguen siendo compatibles.
+
+Pruebas específicas: `testHistoricalSharedInstallmentsEmulator.ts` valida lista y
+detalle en ambas modalidades, cero/una/todas las cuotas, pagos parciales, completar
+pagos, reversiones, privacidad y ausencia de escrituras al consultar. La prueba de
+navegador `testHistoricalSalesSearchBrowser.ts` comprueba el texto en lista y detalle,
+además de búsqueda, orden, revocación y tamaños de escritorio y móvil.
+
+Validación: TypeScript, ESLint, build con red externa bloqueada, suites de cuotas,
+seguimiento con cuenta, enlaces privados y filtros: PASS. Navegador aislado con
+28 ventas sintéticas en 1280/390/320 px: PASS. Sin pruebas ni comentarios productivos.

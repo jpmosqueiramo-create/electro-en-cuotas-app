@@ -96,7 +96,7 @@ async function authorizedShare(db:Firestore,tx:Transaction,id:string,actor:Share
 }
 function sharedSale(sale:HistoricalSale):HistoricalSharedSale {
  const summary=historicalSummary(sale),age=historicalCollectionAge(sale,summary.balanceCents,argentinaBusinessDate());
- return {id:sale.id,clientName:sale.clientName,product:sale.product,saleDate:sale.saleDate,currency:sale.currency??'ARS',balanceCents:summary.balanceCents,lastPaymentDate:age.lastPaymentDate,status:!summary.balanceCents?'Pagada':age.overdue?'Con cuotas vencidas':'Al día'};
+ return {id:sale.id,clientName:sale.clientName,product:sale.product,saleDate:sale.saleDate,currency:sale.currency??'ARS',balanceCents:summary.balanceCents,paidInstallmentCount:summary.paidInstallmentCount,installmentCount:summary.installments.length,lastPaymentDate:age.lastPaymentDate,status:!summary.balanceCents?'Pagada':age.overdue?'Con cuotas vencidas':'Al día'};
 }
 export async function readHistoricalShare(db:Firestore,id:string,actor:SharePrincipal,offset=0){
  if(!Number.isSafeInteger(offset)||offset<0||offset>HISTORICAL_SHARE_LIMIT||offset%25)historicalFail();

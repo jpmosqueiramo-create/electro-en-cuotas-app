@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {filterHistoricalSales,loadHistoricalSales,type HistoricalSharedPage} from '../src/lib/historicalSalesFollowUpView';
 import type {HistoricalSharedSale} from '../src/lib/historicalSalesSharing';
 async function main(){
- const base={saleDate:'2024-01-01',currency:'ARS',balanceCents:100,status:'Al día'} as const;
+ const base={paidInstallmentCount:0,installmentCount:1,saleDate:'2024-01-01',currency:'ARS',balanceCents:100,status:'Al día'} as const;
  const sales:HistoricalSharedSale[]=[{...base,id:'a',clientName:'Ángela',product:'Lavarropas',lastPaymentDate:null},{...base,id:'b',clientName:'Zulema',product:'Heladera',lastPaymentDate:'2024-12-01'},{...base,id:'c',clientName:'Ana',product:'Televisor',lastPaymentDate:'2024-01-01'}];
  const snapshot=JSON.stringify(sales),ids=(order:Parameters<typeof filterHistoricalSales>[2])=>filterHistoricalSales(sales,'',order).map(s=>s.id);
  assert.deepEqual(ids('payment-desc'),['b','c','a']);assert.deepEqual(ids('payment-asc'),['c','b','a']);

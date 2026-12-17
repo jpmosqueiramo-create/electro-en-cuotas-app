@@ -13,6 +13,7 @@ export interface HistoricalShareInfo {
 export interface HistoricalSharedSale {
   id: string; clientName: string; product: string; saleDate: string;
   currency: 'ARS' | 'USD'; balanceCents: number; lastPaymentDate: string | null;
+  paidInstallmentCount: number; installmentCount: number;
   status: 'Pagada' | 'Con cuotas vencidas' | 'Al día';
 }
 export interface HistoricalSharedComment { authorKind?: HistoricalShareMode; id: string; text: string; authorName: string; createdAt: string }
