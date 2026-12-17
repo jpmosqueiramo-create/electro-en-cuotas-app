@@ -217,3 +217,38 @@ Se centraliza la validación en `historicalShareOrigin.ts`, aplicada a las tres 
 Nueva prueba `scripts/testHistoricalShareOriginEmulator.ts`: simula URL interna y Origin público con Auth/Firestore Emulator; cubre generación de ambas modalidades, apertura sin cuenta, comentarios con/sin cuenta, revocación, permisos y ataques de origen. El parámetro de modo permite comprobar la política productiva sin modificar NODE_ENV ni conectar producción. La sesión real se inspeccionó sin extraer tokens ni claves de enlaces y sin crear registros productivos.
 
 Validación de la corrección: TypeScript, ESLint, build aislado, test de origen con proxy, suites de enlaces con/sin cuenta y notificaciones: PASS. Navegador local con emuladores, ambas modalidades a 1280/390/320 px: PASS. La validación de generación productiva quedará pendiente de publicar este SHA y repetir el recorrido en la sesión del administrador.
+
+## Búsqueda y orden del vendedor (2026-12-16)
+
+La página de seguimiento, con cuenta o enlace privado, incorpora búsqueda por
+nombre del cliente y producto (sin distinguir mayúsculas o acentos), y orden por
+último pago, nombre o producto en ambos sentidos. El orden inicial conserva el
+del enlace. Las ventas sin pagos quedan al final de ambos órdenes por fecha.
+La búsqueda y el orden se conservan al volver del detalle y actualizar; no se
+persisten en URLs ni almacenamiento del navegador.
+
+Para no limitar la búsqueda a las primeras 25 ventas, se consultan todas las
+páginas del enlace mediante los endpoints existentes, con las mismas verificaciones
+de acceso en cada petición. El límite actual sigue siendo 500 ventas (hasta 20
+lecturas paginadas). No se muestran resultados parciales si la carga inicial falla.
+La presentación continúa de a 25 resultados. Actualizar vuelve a consultar el
+conjunto completo y puede alcanzar el límite de lecturas si se repite rápidamente.
+No cambian reglas, escrituras, estados financieros, alertas ni el alcance compartido.
+
+Verificación local con demo-cuenta-hogar:
+- `testHistoricalSalesFollowUpView.ts`: búsqueda combinada, acentos, seis órdenes,
+  fechas ausentes, no mutación, paginación completa y errores/límites.
+- `testHistoricalSalesSearchBrowser.ts`: 28 ventas ficticias, resultado fuera de
+  la primera página, orden global, conservación al volver/actualizar, búsqueda
+  sin resultados, revocación y pantallas de 1280/390/320 px.
+- Regresiones: `testHistoricalSalesEmulator.ts`,
+  `testHistoricalSalesSharingEmulator.ts`, `testHistoricalSalesGuestEmulator.ts`,
+  `testHistoricalSalesGuestBrowser.ts`, `testHistoricalSalesSharingBrowser.ts`,
+  `testHistoricalCommentAlertsEmulator.ts`.
+- TypeScript y ESLint sobre los archivos modificados.
+
+Las pruebas de navegador no realizaron conexiones externas a Firebase ni escrituras
+de Storage. Los comentarios de regresión se guardaron exclusivamente en emuladores.
+La publicación requiere autorización del SHA exacto; no se publicó durante esta tarea.
+- Build de producción: PASS, con red externa bloqueada mediante sandbox; sin
+  conexiones productivas ni despliegue.
