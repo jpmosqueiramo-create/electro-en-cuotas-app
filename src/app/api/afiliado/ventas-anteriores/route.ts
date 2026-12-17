@@ -1,3 +1,4 @@
+import {isHistoricalShareOriginAllowed} from '@/lib/historicalShareOrigin';
 import {NextResponse} from 'next/server';
 import {admin} from '@/lib/firebaseAdmin';
 import {portalIdentity} from '@/lib/legacyPortalServer';
@@ -15,7 +16,7 @@ export async function GET(req:Request){
  }catch{return denied();}
 }
 export async function POST(req:Request){
- if(req.headers.get('origin')!==new URL(req.url).origin)return denied();
+ if(!isHistoricalShareOriginAllowed(req))return denied();
  try{
   const actor=await portalIdentity(req);
   return NextResponse.json(await addHistoricalComment(admin.firestore(),await contractJson(req),actor),{headers:contractHeaders});

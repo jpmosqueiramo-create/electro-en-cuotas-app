@@ -1,3 +1,4 @@
+import {isHistoricalShareOriginAllowed} from '@/lib/historicalShareOrigin';
 import {NextResponse} from 'next/server';
 import {verifyAdminAuth} from '@/lib/adminAuth';
 import {admin} from '@/lib/firebaseAdmin';
@@ -24,7 +25,7 @@ export async function GET(req:Request){
 }
 export async function POST(req:Request){
  const auth=await authorize(req);if(auth.response)return auth.response;
- if(req.headers.get('origin')!==new URL(req.url).origin)return NextResponse.json({error:'Origen no permitido.'},{status:403,headers:contractHeaders});
+ if(!isHistoricalShareOriginAllowed(req))return NextResponse.json({error:'Origen no permitido.'},{status:403,headers:contractHeaders});
  try{
   const body=await historicalJson(req) as Record<string,unknown>;
   const result=body?.action==='REVOKE'?await (async()=>{const o=historicalObject(body,['action','id']);return revokeHistoricalShare(admin.firestore(),String(o.id),auth.uid);})():body?.action==='CREATE_LINK'||body?.action==='RENEW_LINK'?await createHistoricalGuestShare(admin.firestore(),body,auth.uid):await createHistoricalShare(admin.firestore(),body,auth.uid);

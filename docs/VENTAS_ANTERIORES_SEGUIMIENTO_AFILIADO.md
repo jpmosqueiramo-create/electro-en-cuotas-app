@@ -206,3 +206,14 @@ Para la prueba de campana, `NEXT_PUBLIC_ADMIN_EMAIL` del servidor local y del te
 Validación de notificaciones: TypeScript, ESLint y build PASS (red externa bloqueada, sin credenciales Admin). Emuladores: regresiones de ventas, enlaces con cuenta y sin cuenta PASS; nueva suite de alertas PASS. Navegador: contador en vivo, mensaje, apertura directa, marcado leído y reintento sin restaurar pendiente PASS en 1280/390/320 px. Sin cambios financieros ni llamadas a Firebase externo.
 
 Incidencias de la preparación de pruebas: se repitió TypeScript tras terminar la generación de tipos de Next; se ajustó sólo la identidad ficticia local para cumplir las reglas existentes; el navegador usa mensajes únicos y espera la tarjeta de alerta y la confirmación real de Firestore antes de comprobar el reintento. No se relajaron controles ni se modificaron Rules.
+
+
+## Corrección de origen en App Hosting (2026-12-16)
+
+La revisión de la sesión administrativa real mostró `Origen no permitido.` al intentar generar el enlace desde `https://www.cuentahogar.com.ar`, sin enlace resultante. La comparación estricta de `Origin` con `new URL(req.url).origin` no contempla que un proxy represente la petición con una URL interna. El fallo no se había cubierto con pruebas de localhost, donde ambos valores coinciden.
+
+Se centraliza la validación en `historicalShareOrigin.ts`, aplicada a las tres API de seguimiento: administración, vendedor con cuenta y enlace sin cuenta. Se aceptan exclusivamente los dominios públicos enumerados de Cuenta Hogar (www, dominio raíz y hostname específico del backend App Hosting). No se confía en Host ni X-Forwarded-* para ampliar permisos. Origen ausente, null, HTTP público, subdominios impostores y puertos ajenos se rechazan. En desarrollo se mantiene mismo origen de localhost/127.0.0.1; producción lo rechaza. No se modifica la autenticación ni las reglas.
+
+Nueva prueba `scripts/testHistoricalShareOriginEmulator.ts`: simula URL interna y Origin público con Auth/Firestore Emulator; cubre generación de ambas modalidades, apertura sin cuenta, comentarios con/sin cuenta, revocación, permisos y ataques de origen. El parámetro de modo permite comprobar la política productiva sin modificar NODE_ENV ni conectar producción. La sesión real se inspeccionó sin extraer tokens ni claves de enlaces y sin crear registros productivos.
+
+Validación de la corrección: TypeScript, ESLint, build aislado, test de origen con proxy, suites de enlaces con/sin cuenta y notificaciones: PASS. Navegador local con emuladores, ambas modalidades a 1280/390/320 px: PASS. La validación de generación productiva quedará pendiente de publicar este SHA y repetir el recorrido en la sesión del administrador.

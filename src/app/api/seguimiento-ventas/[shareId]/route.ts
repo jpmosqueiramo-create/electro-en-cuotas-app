@@ -1,3 +1,4 @@
+import {isHistoricalShareOriginAllowed} from '@/lib/historicalShareOrigin';
 import {NextResponse} from 'next/server';
 import {admin} from '@/lib/firebaseAdmin';
 import {contractHeaders,contractJson} from '@/lib/contractV2Http';
@@ -33,7 +34,7 @@ export async function POST(req:Request,ctx:Context){
  let id:string|undefined;
  try{
   id=shareId((await ctx.params).shareId);
-  if(req.headers.get('origin')!==new URL(req.url).origin)throw Error('DENIED');
+  if(!isHistoricalShareOriginAllowed(req))throw Error('DENIED');
   const raw=await contractJson(req);
   if(raw&&typeof raw==='object'&&(raw as {action?:unknown}).action==='OPEN'){
    const o=historicalObject(raw,['action','accessToken']);
