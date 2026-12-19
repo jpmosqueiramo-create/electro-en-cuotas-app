@@ -196,6 +196,8 @@ service cloud.firestore {
         && collection != "catalogo_publico"
         && collection != "presupuestos_v2"
         && collection != "operationsLabV1"
+        // Logistics guides, counters and defaults are server-mediated only.
+        && !(collection in ["dispatch_guides", "dispatch_guide_counters", "dispatch_guide_settings"])
         && !isContractServerOnlyRoot(collection)
         && isAdmin();
     }
