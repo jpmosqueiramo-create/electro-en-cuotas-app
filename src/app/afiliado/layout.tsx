@@ -3,12 +3,13 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { CalendarDays, LogOut, ShoppingBag, Wallet } from 'lucide-react';
+import { CalendarDays, History, LogOut, ShoppingBag, Wallet } from 'lucide-react';
 import { useAuth } from '@/components/AuthProvider';
 import { CuentaHogarLogo } from '@/components/CuentaHogarLogo';
 import styles from './portal.module.css';
 
 const sections = [
+  { href: '/afiliado/ventas-anteriores', label: 'Ventas anteriores', icon: History },
   { href: '/afiliado/cuotas', label: 'Cuotas', icon: CalendarDays },
   { href: '/afiliado/comisiones', label: 'Comisiones', icon: Wallet },
   { href: '/afiliado/catalogo', label: 'Catálogo', icon: ShoppingBag },
@@ -50,7 +51,7 @@ export default function AffiliateLayout({ children }: { children: ReactNode }) {
           {logoutError && <p role="alert" className="mt-3 rounded-xl bg-red-50 p-3 text-red-900">No se pudo cerrar la sesión. Reintentá.</p>}
           {!user.emailVerified && <p role="alert" className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-amber-950">Verificá tu correo y consultá a Administración para habilitar el acceso.</p>}
         </header>
-        <nav aria-label="Panel de vendedor afiliado" className="sticky top-0 z-20 grid grid-cols-3 gap-1 rounded-2xl border border-border-color bg-surface p-1.5 shadow-sm sm:gap-2 sm:p-2">
+        <nav aria-label="Panel de vendedor afiliado" className="sticky top-0 z-20 grid grid-cols-2 sm:grid-cols-4 gap-1 rounded-2xl border border-border-color bg-surface p-1.5 shadow-sm sm:gap-2 sm:p-2">
           {sections.map(({ href, label, icon: Icon }) => (
             <Link
               key={href}

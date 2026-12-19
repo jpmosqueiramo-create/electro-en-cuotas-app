@@ -108,13 +108,30 @@ export async function readHistoricalShare(db:Firestore,id:string,actor:SharePrin
   return {vendorName:s.vendorName,expiresAt:s.expiresAt,items,nextOffset:offset+25<s.saleIds.length?offset+25:null,unavailable:docs.length-items.length};
  });
 }
-export async function historicalComments(db:Firestore,saleId:string,cursor:string|null,access?:{shareId:string;actor:SharePrincipal},paymentCursor:string|null=null,paymentRevision:number|null=null){
+type HistoricalAccess={shareId:string;actor:SharePrincipal}|{affiliate:PortalIdentity};
+async function ownAffiliate(db:Firestore,tx:Transaction,actor:PortalIdentity){
+ const owner=await activePortalAffiliate(db,actor,tx);
+ const vendor=await tx.get(db.collection('vendedores').doc(owner.id));
+ return {vendorId:owner.id,vendorName:historicalText(vendor.get('nombre'),200,true)};
+}
+/** No share is created: ownership is resolved from the authenticated UID on every call. */
+export async function ownHistoricalSales(db:Firestore,actor:PortalIdentity,cursor:string|null=null){
+ return db.runTransaction(async tx=>{
+  const owner=await ownAffiliate(db,tx,actor);
+  let query=db.collection(historicalSalesCollection).where('vendorId','==',owner.vendorId).orderBy(FieldPath.documentId()).limit(26);
+  if(cursor)query=query.startAfter(historicalId(cursor));
+  const page=await tx.get(query),docs=page.docs.slice(0,25);
+  return {vendorName:owner.vendorName,expiresAt:'',items:docs.map(d=>sharedSale(validSale(d.data(),d.id))),nextOffset:null,unavailable:0,nextSaleCursor:page.size>25?docs.at(-1)!.id:null};
+ });
+}
+export async function historicalComments(db:Firestore,saleId:string,cursor:string|null,access?:HistoricalAccess,paymentCursor:string|null=null,paymentRevision:number|null=null){
  const ref=db.collection(historicalSalesCollection).doc(historicalId(saleId));
  return db.runTransaction(async tx=>{
-  const permission=access?await authorizedShare(db,tx,access.shareId,access.actor):null;
+  const permission=access&&'shareId' in access?await authorizedShare(db,tx,access.shareId,access.actor):null;
+  const owner=access&&'affiliate' in access?await ownAffiliate(db,tx,access.affiliate):null;
   const share=permission?.share;
   const sale=validSale((await tx.get(ref)).data(),saleId);
-  if(share&&(!share.saleIds.includes(saleId)||sale.vendorId!==share.vendorId))historicalFail('Venta no disponible para esta cuenta.');
+  if((owner&&sale.vendorId!==owner.vendorId)||(share&&(!share.saleIds.includes(saleId)||sale.vendorId!==share.vendorId)))historicalFail('Venta no disponible para esta cuenta.');
   if(paymentCursor&&(!Number.isSafeInteger(paymentRevision)||paymentRevision!==sale.revision))historicalFail('El plan cambió. Actualizá el seguimiento antes de continuar.');
   let paymentQuery=ref.collection('payments').orderBy('recordedAt','desc').orderBy(FieldPath.documentId(),'desc').limit(51);
   if(paymentCursor){const after=await tx.get(ref.collection('payments').doc(historicalId(paymentCursor)));if(!after.exists)historicalFail('Página de pagos no disponible.');paymentQuery=paymentQuery.startAfter(after);}
@@ -128,12 +145,17 @@ export async function historicalComments(db:Firestore,saleId:string,cursor:strin
   return {sale:sharedSale(sale),installments,payments,paymentRevision:sale.revision,nextPaymentCursor:paymentPage.size>50?paymentDocs.at(-1)!.id:null,items:docs.map(d=>{const n=d.data() as HistoricalAffiliateComment;return {id:n.id,text:n.text,authorName:n.authorName,authorKind:n.authorKind??'ACCOUNT',createdAt:n.createdAt};}),nextCursor:page.size>25?docs[24].id:null};
  });
 }
-export async function addHistoricalComment(db:Firestore,input:unknown,actor:SharePrincipal){
- const o=historicalObject(input,['shareId','saleId','commandId','text']);
- const id=shareId(o.shareId),saleId=historicalId(o.saleId),commandId=shareId(o.commandId),text=historicalText(o.text,2000,true);
+export async function addHistoricalComment(db:Firestore,input:unknown,actor:SharePrincipal){return writeHistoricalComment(db,input,actor,false);}
+export async function addOwnHistoricalComment(db:Firestore,input:unknown,actor:PortalIdentity){return writeHistoricalComment(db,input,actor,true);}
+async function writeHistoricalComment(db:Firestore,input:unknown,actor:SharePrincipal,own:boolean){
+ const o=historicalObject(input,own?['saleId','commandId','text']:['shareId','saleId','commandId','text']);
+ const id=own?null:shareId(o.shareId),saleId=historicalId(o.saleId),commandId=shareId(o.commandId),text=historicalText(o.text,2000,true);
  return db.runTransaction(async tx=>{
-  const {share:s,commitUsage}=await authorizedShare(db,tx,id,actor,'comment'),ref=db.collection(historicalSalesCollection).doc(saleId);
-  if(!s.saleIds.includes(saleId))historicalFail('Venta no disponible para esta cuenta.');
+  if(own&&'guestToken' in actor)historicalFail();
+  const permission=own?null:await authorizedShare(db,tx,id!,actor,'comment');
+  const s=permission?.share??await ownAffiliate(db,tx,actor as PortalIdentity),ref=db.collection(historicalSalesCollection).doc(saleId);
+  const commitUsage=permission?.commitUsage??(()=>{});
+  if(permission&&!permission.share.saleIds.includes(saleId))historicalFail('Venta no disponible para esta cuenta.');
   const [snap,prior]=await Promise.all([tx.get(ref),tx.get(ref.collection('affiliate_comments').doc(commandId))]);
   const sale=validSale(snap.data(),saleId);
   if(sale.vendorId!==s.vendorId)historicalFail('La venta ya no está asignada a este vendedor afiliado.');
