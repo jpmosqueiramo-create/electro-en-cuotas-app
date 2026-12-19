@@ -137,3 +137,48 @@ PASS con red externa bloqueada y sin credenciales administrativas; inspección d
 8109 archivos del artefacto. Navegador local con datos sintéticos exclusivamente.
 No hubo despliegue ni mensajes reales. `main` local/remoto permaneció en
 `076c31d969826732593eeb60a520b49ad6cca143`.
+
+## Optimización de solicitud directa (19-12-2026)
+
+Se agrupan la validación inicial, la vista previa y la creación del intento en
+una transacción. Las lecturas conocidas se agrupan y los documentos completos
+se reutilizan únicamente dentro de cada intento transaccional. Las consultas y
+lecturas con máscara no se cachean; cada reintento tiene una caché nueva y se
+mantiene la prohibición de leer después de escribir.
+
+SAVE reutiliza `persistBudgetV2` sin la consulta posterior de advertencias que
+este circuito no consumía. ISSUE conserva `persistReviewedBudget`, incluida su
+validación económica obligatoria. Cada escritura posterior vuelve a comprobar
+permisos, publicación y huella. No cambian precios, contratos HTTP, esquema de
+atribución, reglas ni pantallas.
+
+Medición reproducible: `scripts/testDirectRequestPerformanceEmulator.ts` compara
+el servicio del SHA `0726df27d4637579cbd10cc042a7d1ac1f602190` con el actual,
+con datos sintéticos, una ronda de calentamiento y cinco muestras por variante.
+
+| Medida | Antes | Después |
+| --- | ---: | ---: |
+| Transacciones por creación de vendedor afiliado | 8 | 5 |
+| Llamadas de lectura dentro de transacciones | 54 | 35 |
+| Mediana en emulador local | 162 ms | 101 ms |
+| Mediana con demora artificial de 80 ms por lectura | 4145 ms | 2156 ms |
+
+Reducción observada: 38% local y 48% con demora artificial. Se mide el servicio,
+no la autenticación HTTP ni las lecturas exteriores a las transacciones. Estos
+resultados no predicen el tiempo productivo ni demuestran que los 43 segundos
+observados previamente se hayan reducido en producción. La separación regional
+entre aplicación y Firestore continúa siendo una limitación de infraestructura.
+
+`testDirectRequestOptimizationEmulator.ts` verifica revocación y despublicación
+antes de cada escritura, elegibilidad económica, respuesta perdida después de
+cada uno de los cinco commits, reintentos Firestore con datos renovados, máscaras,
+lecturas después de escritura e idempotencia. Se ejecutan además las regresiones
+de solicitud directa (administrador/vendedor), recepción, persistencia y aceptación
+V2, catálogo compartido y los dos recorridos de navegador con emuladores.
+
+Validación de esta optimización: PASS en las siete suites de emulador (seguridad
+nueva, solicitud directa administrador/vendedor, recepción, persistencia V2,
+aceptación V2 y catálogo compartido), benchmark y ambos recorridos de navegador.
+PASS `npx tsc --noEmit`, ESLint de los cuatro archivos TypeScript afectados y
+`npm run build` con red externa bloqueada, sin credenciales administrativas.
+No se crearon solicitudes productivas, modificaron pagos ni realizaron despliegues.

@@ -6,6 +6,8 @@ import {buildBudgetOptionV2,toClientBudgetOptionV2} from './budgetReferenceV2';
 import {createBudgetReferenceDraft} from './budgetReferenceDraft';
 import {budgetV2ExactObject,budgetV2OpaqueId,BudgetV2DomainError,type BudgetV2} from './budgetV2';
 import {persistReviewedBudget} from './budgetEligibilityServer';
+import {persistBudgetV2} from './budgetV2Persistence';
+import {directRequestTransaction} from './directRequestTransaction';
 import {contractRefs,createQuoteDataRequest} from './contractV2Server';
 import {assertAdministrativeRecordActive} from './adminRecordRemovalServer';
 import {stable} from './contractV2';
@@ -24,17 +26,20 @@ function parse(value:unknown):DirectInput{
 // Server-only intent under the existing contracts root. No public collection or pricing engine.
 const intentRef=(db:Firestore,id:string)=>contractRefs(db,id,1).draft.collection('directRequest').doc('intent');
 async function prepareDirectPreview(db:Firestore,value:unknown,tx?:Transaction,affiliate?:PortalIdentity){
- const owner=affiliate?await activePortalAffiliate(db,affiliate,tx):null;
  const input=parse(value),product=db.collection('productos').doc(input.productId);
- const raw=(await (tx?tx.get(product):product.get())).data();
+ const refs=[product,...(affiliate?[db.collection('catalogo_publico').doc(input.productId)]:[])];
+ const [owner,records]=await Promise.all([
+  affiliate?activePortalAffiliate(db,affiliate,tx):Promise.resolve(null),
+  tx?tx.getAll(...refs):db.getAll(...refs),
+ ]);
+ const raw=records[0].data();
  // Private catalogue references imported by the existing bulk loader deliberately
  // retain activo:false. V2 eligibility is defined by the reference and its plans.
  if(!raw)fail('La referencia no está disponible.');
  const draft=createBudgetReferenceDraft(raw);
  let published:ReturnType<typeof parsePublicCatalogReference>=null;
  if(affiliate){
-  const ref=db.collection('catalogo_publico').doc(input.productId),doc=await (tx?tx.get(ref):ref.get());
-  published=parsePublicCatalogReference(input.productId,doc.data(),true);
+  published=parsePublicCatalogReference(input.productId,records[1].data(),true);
   if(!published)fail('La referencia no está publicada.');
   draft.descripcion=published.descripcion;draft.imagenUrls=[...published.imagenUrls];
  }
@@ -60,7 +65,7 @@ export async function previewDirectRequest(db:Firestore,value:unknown,affiliate?
  */
 function scopedDirectDb(db:Firestore,guard:(tx:Transaction)=>Promise<void>):Firestore{
  return new Proxy(db,{get(target,key){
-  if(key==='runTransaction')return <T>(work:(tx:Transaction)=>Promise<T>)=>target.runTransaction(async tx=>{await guard(tx);return work(tx);});
+  if(key==='runTransaction')return <T>(work:(tx:Transaction)=>Promise<T>)=>target.runTransaction(async raw=>{const tx=directRequestTransaction(raw);await guard(tx);return work(tx);});
   const value=Reflect.get(target,key,target);return typeof value==='function'?value.bind(target):value;
  }});
 }
@@ -75,27 +80,36 @@ export async function createDirectRequest(db:Firestore,value:unknown,actor:strin
  if(c.action!=='CREATE'||!uuid(c.id)||!uuid(c.requestId)||typeof c.fingerprint!=='string'||!/^[a-f0-9]{64}$/.test(c.fingerprint)||c.confirmed!==true||typeof c.secret!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(c.secret))fail();
  const input=parse(c.input),id=c.id as string,requestId=c.requestId as string,secret=c.secret as string;
  if(affiliate&&affiliate.uid!==actor)fail();
- const owner=affiliate?await db.runTransaction(tx=>activePortalAffiliate(db,affiliate,tx)):null;
- const writer=affiliate?scopedDirectDb(db,async tx=>{const current=await prepareDirectPreview(db,input,tx,affiliate);if(current.fingerprint!==c.fingerprint||current.owner?.id!==owner?.id)fail('Las condiciones cambiaron.');}):db;
  const signature=hash({input,fingerprint:c.fingerprint,requestId,tokenHash:hash(secret)}),ref=intentRef(db,id);
- let intent=(await ref.get()).data();
- if(!intent){
-  const preview=await previewDirectRequest(db,input,affiliate);if(preview.fingerprint!==c.fingerprint)fail('El producto o sus condiciones cambiaron. Revisá la vista previa.');
+ // The intent, owner and approved snapshot are validated in the same attempt.
+ // A retry reads fresh permissions/publication; no cache crosses transactions.
+ const {intent,owner}=await db.runTransaction(async raw=>{
+  const tx=directRequestTransaction(raw);
+  const [checks,[old,family]]=await Promise.all([
+   affiliate?prepareDirectPreview(db,input,tx,affiliate):Promise.resolve(null),
+   tx.getAll(ref,contractRefs(db,id,1).family),
+  ]);
+  if(checks&&checks.fingerprint!==c.fingerprint)fail('Las condiciones cambiaron.');
+  if(old.exists)return {intent:old.data()!,owner:checks?.owner??null};
+  if(family.exists)fail('Identidad ya utilizada.');
+  const preview=checks??await prepareDirectPreview(db,input,tx);
+  if(preview.fingerprint!==c.fingerprint)fail('El producto o sus condiciones cambiaron. Revisá la vista previa.');
   const now=new Date().toISOString();
   const budget:BudgetV2={schemaVersion:'BUDGET_V2',id,version:1,sourceCollection:'solicitudes_cuenta',solicitudId:'budget_manual_'+id,clienteSnapshot:{nombre:input.name,whatsapp:input.whatsapp,localidad:input.locality,dni:'',cuil:''},options:[{...preview.option,referenceSnapshot:{...preview.option.referenceSnapshot,fechaCotizacion:now}}],estado:'GENERADO',revision:0,revisionOf:null,createdAt:now,updatedAt:now,issuedAt:null};
-  intent=await writer.runTransaction(async tx=>{
-   const old=await tx.get(ref);if(old.exists)return old.data()!;
-   if((await tx.get(contractRefs(db,id,1).family)).exists)fail('Identidad ya utilizada.');
-   const record={schemaVersion:'DIRECT_REQUEST_V1',signature,actor,requestId,plan:input.plan,budget,createdAt:now,...(owner?{affiliateOwner:{id:owner.id,uid:owner.uid,email:owner.email},previewFingerprint:c.fingerprint}:{})};tx.create(ref,record);return record;
-  });
- }
+  const owner=preview.owner;
+  const record={schemaVersion:'DIRECT_REQUEST_V1',signature,actor,requestId,plan:input.plan,budget,createdAt:now,...(owner?{affiliateOwner:{id:owner.id,uid:owner.uid,email:owner.email},previewFingerprint:c.fingerprint}:{})};
+  tx.create(ref,record);return {intent:record,owner};
+ });
+ const writer=affiliate?scopedDirectDb(db,async tx=>{const current=await prepareDirectPreview(db,input,tx,affiliate);if(current.fingerprint!==c.fingerprint||current.owner?.id!==owner?.id)fail('Las condiciones cambiaron.');}):db;
  if(intent.signature!==signature||intent.actor!==actor||(affiliate&&(intent.affiliateOwner?.id!==owner?.id||intent.affiliateOwner?.uid!==affiliate.uid)))fail('El reintento no corresponde a la solicitud original.');
  // Stable commands allow resuming after any lost response, without duplicate sources or versions.
- const saved=await persistReviewedBudget(writer,{action:'SAVE',commandId:'direct-save-'+id,budget:intent.budget,expectedRevision:0,privateOptionIds:[],createManualSource:true},actor);
+ // SAVE uses the same V2 persistence. Its unused advisory warnings are not read
+ // twice: ISSUE below still enforces current economic eligibility atomically.
+ const saved={budget:await persistBudgetV2(writer,{action:'SAVE',commandId:'direct-save-'+id,budget:intent.budget,expectedRevision:0,privateOptionIds:[],createManualSource:true},actor)};
  if(owner){
   const source=db.collection(saved.budget.sourceCollection).doc(saved.budget.solicitudId),index=db.collection('vendedores').doc(owner.id).collection('directRequests').doc(id);
   await writer.runTransaction(async tx=>{
-   const [existing,entry]=await Promise.all([tx.get(source),tx.get(index)]);
+   const [existing,entry]=await tx.getAll(source,index);
    if(existing.get('originBudgetId')!==id||existing.get('createdBy')!==actor||
       (existing.get('afiliadoAuthUid')&&existing.get('afiliadoAuthUid')!==owner.uid)||
       (existing.get('afiliadoId')&&existing.get('afiliadoId')!==owner.id))fail();
