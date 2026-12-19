@@ -242,10 +242,11 @@ export async function contractCommand(db:Firestore,id:string,v:number,input:unkn
 }
 export const unavailable='El enlace no está disponible.';
 // Durable per-request limiting includes invalid credentials; no IP or token logs.
-export async function createQuoteDataRequest(db:Firestore,id:string,version:number,actor:string){
+export async function createQuoteDataRequest(db:Firestore,id:string,version:number,actor:string,direct?:{requestId:string;secret:string;directPlan:number}){
   const refs=contractRefs(db,id,version);
-  const requestId=randomBytes(18).toString('base64url');
-  const secret=randomBytes(32).toString('base64url');
+  const requestId=direct?.requestId??randomBytes(18).toString('base64url');
+  const secret=direct?.secret??randomBytes(32).toString('base64url');
+  if(direct&&(!/^[A-Za-z0-9_-]{1,128}$/.test(requestId)||!/^[A-Za-z0-9_-]{43}$/.test(secret)))reject();
   const current=refs.draft.collection('quoteIntake').doc('current');
   await db.runTransaction(async tx=>{
     const budget=(await tx.get(refs.budget)).data();
@@ -255,6 +256,13 @@ export async function createQuoteDataRequest(db:Firestore,id:string,version:numb
     await assertAdministrativeRecordActive(db,tx,{kind:'REQUEST',source:budget.sourceCollection,id:budget.solicitudId});
     if(!(await tx.get(db.collection(budget.sourceCollection).doc(budget.solicitudId))).exists)reject();
     const prior=(await tx.get(current)).data();
+    const directIntent=(await tx.get(refs.draft.collection('directRequest').doc('intent'))).data();
+    const directPlan=direct?.directPlan??directIntent?.plan;
+    if(direct){
+      if(budget.options.length!==1||!budget.options[0].referenceSnapshot.planesOfrecidos.some(p=>p.cuotas===direct.directPlan))reject();
+      const old=await tx.get(refs.draft.collection('requests').doc(requestId));
+      if(old.exists){if(old.get('tokenHash')!==hash(secret)||prior?.requestId!==requestId||old.get('status')==='REVOKED')reject();return;}
+    }
     if(prior){
       const previous=refs.draft.collection('requests').doc(opaque(prior.requestId));
       if((await tx.get(previous)).data()?.status==='ACTIVE')tx.update(previous,{status:'REVOKED',revokedAt:new Date().toISOString()});
@@ -262,6 +270,7 @@ export async function createQuoteDataRequest(db:Firestore,id:string,version:numb
     tx.set(current,{requestId});
     tx.create(refs.draft.collection('requests').doc(requestId),{
       schemaVersion:'CONTRACT_CLIENT_DATA_REQUEST_V2',requestId,contractDraftId:refs.draft.id,budgetId:id,budgetVersion:version,
+      ...(directPlan?{directConditions:{version:'DIRECT_CONDITIONS_V1',optionId:budget.options[0].optionId,plan:directPlan,amount:budget.options[0].referenceSnapshot.planesOfrecidos.find(p=>p.cuotas===directPlan)!.cuotaEstimada}}:{}),
       dataScope:'PERSONAL_EMPLOYMENT_ONLY',personalDataVersion:PERSONAL_ADDRESS_VERSION,dataAuthorizationVersion:DATA_AUTHORIZATION_VERSION,
       unifiedDocuments:true,tokenHash:hash(secret),status:'ACTIVE',createdAt:new Date().toISOString(),createdBy:actor,
       expiresAt:new Date(Date.now()+7*86400000).toISOString(),submittedAt:null,revokedAt:null,submissionDigest:null,
@@ -301,9 +310,17 @@ export async function publicContractData(db:Firestore,requestId:string,token:str
     const actual=Buffer.from(hash(token),'hex'),expected=Buffer.from(r.tokenHash,'hex');
     if(actual.length!==expected.length||!timingSafeEqual(actual,expected)||(!quote&&d.status!=='DRAFT')||Date.parse(r.expiresAt)<=Date.now()||r.status==='REVOKED'||r.status==='EXPIRED')reject(unavailable);
     const options=budget.options.filter(option=>quote||option.optionId===d.acceptedOptionId).map(option=>({id:option.optionId,product:option.referenceSnapshot.nombre}));
-    if(input===undefined){if(r.status!=='ACTIVE')reject(unavailable);return {available:true,...(rs.get('unifiedDocuments')===true?{unifiedDocuments:true}:{}),mandateOptions:options,...(quote?{products:budget.options.map(option=>option.referenceSnapshot.nombre)}:{}),personalDataVersion:personalVersion(r.personalDataVersion),...(r.dataScope==='PERSONAL_EMPLOYMENT_ONLY'?{dataScope:r.dataScope}:{})};}
+    if(input===undefined){if(r.status!=='ACTIVE')reject(unavailable);return {available:true,...(rs.get('directConditions')?{directConditions:rs.get('directConditions')}:{}),...(rs.get('unifiedDocuments')===true?{unifiedDocuments:true}:{}),mandateOptions:options,...(quote?{products:budget.options.map(option=>option.referenceSnapshot.nombre)}:{}),personalDataVersion:personalVersion(r.personalDataVersion),...(r.dataScope==='PERSONAL_EMPLOYMENT_ONLY'?{dataScope:r.dataScope}:{})};}
     const version=personalVersion(r.personalDataVersion);
     let fields:unknown=input;
+    const directConditions=rs.get('directConditions');
+    if(directConditions){
+      if(!fields||typeof fields!=='object'||!('directConditions' in fields))reject('Confirmá las condiciones mostradas.');
+      const {directConditions:confirmation,...rest}=fields;
+      const ack=exact(confirmation,['version','accepted']);
+      if(ack.version!==directConditions.version||ack.accepted!==true)reject('Confirmá las condiciones mostradas.');
+      fields=rest;
+    }
     let selected:typeof options[number]|undefined;
     if(fields && typeof fields==='object' && 'purchaseMandate' in fields){
       const {purchaseMandate,...rest}=fields;
@@ -328,7 +345,7 @@ export async function publicContractData(db:Firestore,requestId:string,token:str
     if(r.status!=='ACTIVE'||(!quote&&d.activeClientDataRequestId!==requestId))reject(unavailable);
 
     const clientName=String(budget.clienteSnapshot.nombre||'El cliente').slice(0,200);
-    const s:PurchaseMandateSubmission={schemaVersion:'CLIENT_DATA_SUBMISSION_V2',...(version==='LEGACY_SIX'?{}:{personalDataVersion:version}),submissionId:requestId,requestId,contractDraftId:refs.draft.id,submittedAt:new Date().toISOString(),...p,...(monthlyIncome?{monthlyIncome}:{}),...(authorization.authorized?{dataAuthorization:{version:DATA_AUTHORIZATION_VERSION,text:DATA_AUTHORIZATION_TEXT,accepted:true,acceptedAt:new Date().toISOString(),source:'client-data-link'}}:{})};
+    const s:PurchaseMandateSubmission={schemaVersion:'CLIENT_DATA_SUBMISSION_V2',...(version==='LEGACY_SIX'?{}:{personalDataVersion:version}),submissionId:requestId,requestId,contractDraftId:refs.draft.id,submittedAt:new Date().toISOString(),...p,...(directConditions?{directConditions:{...directConditions,accepted:true,acceptedAt:new Date().toISOString()}}:{}),...(monthlyIncome?{monthlyIncome}:{}),...(authorization.authorized?{dataAuthorization:{version:DATA_AUTHORIZATION_VERSION,text:DATA_AUTHORIZATION_TEXT,accepted:true,acceptedAt:new Date().toISOString(),source:'client-data-link'}}:{})};
     if(!selected)reject('Falta el producto autorizado.');
     s.purchaseMandate={number,version:purchaseMandateVersion,text:purchaseMandateText(selected.product),acceptedAt:s.submittedAt,
       budgetId:budget.id,budgetVersion:budget.version,sourceCollection:budget.sourceCollection,solicitudId:budget.solicitudId,

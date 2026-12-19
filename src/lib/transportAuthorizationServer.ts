@@ -5,11 +5,11 @@ import {contractRefs,clientConformityIsCurrent} from './contractV2Server';
 import {type ContractDraftV2,opaque,stable} from './contractV2';
 import {contractPaymentAddress} from './contractPaymentAddress';
 
-export type TransportAction='status'|'invite'|'read'|'authorize'|'correction';
+export type TransportAction='status'|'invite'|'read'|'authorize'|'correction'|'receipt';
 const hash=(value:string)=>createHash('sha256').update(value).digest('hex');
 export async function transportAuthorization(db:Firestore,id:string,v:number,action:TransportAction,options:{actor?:string;command?:string;secret?:string;digest?:string;destination?:string}){
  const draft=contractRefs(db,id,v).draft,root=draft.collection('transportAuthorization').doc('current');
- const administrative=action==='status'||action==='invite';
+ const administrative=action==='status'||action==='invite'||action==='receipt';
  if(administrative&&!options.actor)throw Error('Acceso denegado.');
  const standalone=options.command==='traslado';
  if(!administrative&&!/^[a-f0-9]{64}$/.test(options.secret??''))throw Error('Enlace inválido.');
@@ -31,6 +31,10 @@ export async function transportAuthorization(db:Firestore,id:string,v:number,act
   const digest=hash(stable({basis,destination})),matches=current?.digest===digest;
   const response={product,quantity,destination,digest,status:matches?current.status:'PENDING',at:matches?current.at??null:null,text:matches?current.text??null:null};
   if(action==='status')return response;
+  if(action==='receipt'){
+   if(response.status!=='AUTHORIZED'||!response.at||!response.text)throw Error('No existe una autorización vigente para imprimir.');
+   return {...response,budgetId:id,version:v,clientName:d.personalData.fullName,clientDni:d.personalData.dni,contractAcceptedAt:consent.get('confirmedAt') as string};
+  }
   if(action==='invite'){
    if(matches&&current.status==='AUTHORIZED')throw Error('Este traslado ya está autorizado.');
    const now=new Date().toISOString();
