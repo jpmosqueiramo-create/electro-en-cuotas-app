@@ -3,7 +3,7 @@
 ## Uso
 
 1. Administración → Solicitudes → **Solicitud directa**.
-2. Elegir una referencia activa del catálogo y uno de sus planes habilitados; ingresar nombre y WhatsApp del destinatario (localidad opcional).
+2. Elegir una referencia del catálogo compatible con V2 y uno de sus planes habilitados; ingresar nombre y WhatsApp del destinatario (localidad opcional).
 3. Revisar importes y confirmar expresamente la creación. Copiar el enlace y enviarlo personalmente.
 4. El cliente abre el enlace privado de siete días, revisa producto y plan, acepta las condiciones y el mandato inicial existente y completa el formulario personal/laboral. Conserva la carga de documentación existente.
 5. En el detalle de Solicitudes se ven los datos recibidos. Revisar la respuesta y registrar explícitamente la aceptación con el componente V2 existente. Continuar con aprobación, aplicación de datos y contrato en la ficha habitual.
@@ -60,3 +60,80 @@ No se modifican remitos de ventas, Guías X, motores financieros, menú global n
 PASS: TypeScript, ESLint, build Next normal, dos suites nuevas (emulador y navegador) y las tres regresiones indicadas. Build con configuración web pública existente, sin credenciales administrativas y red externa bloqueada mediante sandbox; no se conectó Firebase productivo. La inspección del artefacto verificó 8089 archivos. El rechazo inicial del formulario en puerto 3300 se resolvió ejecutando Next dev en 3000.
 
 No se ejecutó el conjunto completo histórico de pruebas. Sigue fuera de esta entrega el bloqueo previo de fixtures de `testProductionAdapterEmulator.ts` (`DOCUMENT_EDITION_ORIGIN_INVALID`) documentado en Guías X; no se alteró esa guarda para habilitar esta funcionalidad.
+
+
+## Solicitud directa para vendedores afiliados — 19/12/2026
+
+El portal **Catálogo para mis clientes** permite elegir un producto y plan publicado,
+revisar nombre/WhatsApp/localidad y confirmar **Crear enlace para el cliente**.
+El envío es manual. La sección **Mis solicitudes directas** muestra hasta las últimas
+50 solicitudes propias y permite preparar otro enlace o revocar el actual. No
+muestra respuestas personales/laborales, documentación, costos ni presupuestos internos.
+Administración recibe el mismo expediente y ve el correo del vendedor de origen.
+La revisión, aceptación, contrato y autorización de traslado conservan sus controles.
+
+El selector administrativo reutiliza todas las referencias compatibles con V2: el
+importador masivo conserva `activo:false` en referencias privadas válidas. No se
+modifica ese dato ni se publica un producto para hacerlo seleccionable. Para el
+vendedor se requiere además la proyección `catalogo_publico` vigente y un plan cuyo
+importe coincida exactamente con el calculado por V2. Si hay discrepancia se bloquea
+la solicitud; no se sustituye una oferta por un precio nuevo. La descripción y las
+imágenes compartidas se toman de la proyección pública, nunca del texto privado.
+
+### Acceso y esquema adicional
+
+- Nueva API `/api/afiliado/solicitudes/directa`: token válido y no revocado, usuario
+  no deshabilitado, correo verificado y un único perfil `vendedores` activo ligado
+  a su UID. No basta conocer un enlace público de seguimiento.
+- Actor y pertenencia se determinan en servidor; campos de propietario enviados por
+  el navegador son rechazados. Consultas, revocaciones y renovaciones exigen propiedad.
+- Cada transacción de creación, guardado, emisión y enlace relee perfil, publicación
+  y huella aprobada; los servicios V2 permanecen como única fuente económica.
+- La intención privada agrega `affiliateOwner: {id, uid, email}` y
+  `previewFingerprint: string` solamente para el nuevo circuito afiliado.
+- El origen existente `solicitudes_cuenta/budget_manual_{id}` incorpora
+  `afiliadoAuthUid`, `afiliadoId`, `afiliadoEmail` y `originDirectRequestId` (strings).
+  Los portales existentes interpretan esos campos de atribución. No asigna comisiones.
+- Índice privado `vendedores/{id}/directRequests/{budgetId}`:
+  `schemaVersion: AFFILIATE_DIRECT_REQUEST_INDEX_V1`, `uid`, `budgetId`, `clientName`,
+  `productName`, `plan` (number) y `createdAt` (ISO). Consulta acotada por fecha;
+  no requiere índice compuesto ni migración. Las reglas actuales niegan acceso
+  directo del vendedor al índice y a los presupuestos; solamente accede mediante API.
+- El resto de las solicitudes no incorpora estos campos ni cambia su comportamiento.
+  No se modifican reglas Firestore, asignaciones de comisiones ni contratos legales.
+
+### Fallos y alcance
+
+Los reintentos de una misma creación conservan UUID, requestId, huella y secreto;
+no duplican expediente, presupuesto o versión. Un enlace revocado o vencido no se
+presenta como válido al reintentar. Renovar requiere que las condiciones sigan
+vigentes; revocar permanece posible aunque el producto ya no esté publicado.
+
+La creación reutiliza varias transacciones V2. Una interrupción entre guardar y
+emitir puede dejar un borrador pendiente. Se debe reintentar el mismo intento;
+si se cerró la pestaña y no aparece un enlace recuperable, Administración debe
+revisar ese borrador, sin generar otro expediente para reemplazarlo. No se agrega
+un procesador de recuperación automática ni paginación de solicitudes anteriores a 50.
+Una referencia, una unidad y un plan por solicitud siguen siendo el alcance actual.
+
+### Pruebas de esta extensión
+
+- `testAffiliateDirectRequestsEmulator.ts`: correo verificado/perfil activo,
+  identidades ajenas, token revocado, acceso directo a Firestore denegado,
+  publicación y paridad, huella/confirmación, doble creación, respuesta perdida,
+  pertenencia, historial propio, revocación, vencimiento, privacidad y ausencia
+  de aceptación/contrato automático.
+- `testAffiliateDirectRequestsBrowser.ts`: selección publicada, revisión y edición,
+  enlace/copiar sin enviar, aislamiento de otro vendedor, formulario del cliente,
+  revisión administrativa con origen, 1280/390/320 px y cero tráfico Firebase externo.
+- `testDirectRequestsBrowser.ts` y `testDirectRequestsEmulator.ts` usan ahora una
+  referencia privada `activo:false`, reproduciendo el problema del selector.
+- Regresiones V2, recepción de datos y catálogo compartido; TypeScript, ESLint y build.
+
+Resultado verificado de la extensión: PASS en las dos suites nuevas, las dos
+suites de solicitud directa existentes, las tres regresiones V2/recepción y
+`testAffiliateCatalogSharingEmulator.ts`. PASS TypeScript y ESLint. Build normal
+PASS con red externa bloqueada y sin credenciales administrativas; inspección de
+8109 archivos del artefacto. Navegador local con datos sintéticos exclusivamente.
+No hubo despliegue ni mensajes reales. `main` local/remoto permaneció en
+`076c31d969826732593eeb60a520b49ad6cca143`.

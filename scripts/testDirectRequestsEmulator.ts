@@ -20,7 +20,7 @@ export async function seedDirectProduct(){
  const db=admin.firestore(),productId='direct-synthetic-'+randomUUID();
  await db.doc(loopTariffsPath).set({schemaVersion:'LOOP_SERVICE_TARIFFS_V1',revision:1,tariffs:loopReferenceTariffs});
  const draft={...createCatalogReferenceDraft(),nombre:'Lavarropas sintético solicitud directa',descripcion:'Producto ficticio, sin stock real',costoProveedor:'580000',proveedor:'PROVEEDOR-SINTETICO-PRIVADO',categoriaLogistica:'C' as const,planesActivos:{8:true},imagenUrls:[]};
- await db.collection('productos').doc(productId).set({...buildCatalogReferencePrivatePatch(draft),activo:true,publicado:false});
+ await db.collection('productos').doc(productId).set({...buildCatalogReferencePrivatePatch(draft),activo:false,publicado:false});
  return {productId,plan:8,name:'Persona sintética',whatsapp:'5491100000000',locality:'Lincoln'};
 }
 export async function runDirectTests(){

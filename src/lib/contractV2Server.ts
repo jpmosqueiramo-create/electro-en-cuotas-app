@@ -261,7 +261,7 @@ export async function createQuoteDataRequest(db:Firestore,id:string,version:numb
     if(direct){
       if(budget.options.length!==1||!budget.options[0].referenceSnapshot.planesOfrecidos.some(p=>p.cuotas===direct.directPlan))reject();
       const old=await tx.get(refs.draft.collection('requests').doc(requestId));
-      if(old.exists){if(old.get('tokenHash')!==hash(secret)||prior?.requestId!==requestId||old.get('status')==='REVOKED')reject();return;}
+      if(old.exists){if(old.get('tokenHash')!==hash(secret)||prior?.requestId!==requestId||old.get('status')==='REVOKED'||old.get('status')==='EXPIRED'||Date.parse(old.get('expiresAt'))<=Date.now())reject();return;}
     }
     if(prior){
       const previous=refs.draft.collection('requests').doc(opaque(prior.requestId));

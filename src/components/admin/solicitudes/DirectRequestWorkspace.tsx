@@ -19,7 +19,7 @@ export function DirectRequestWorkspace(){
   if(!user)return;let live=true;const abort=new AbortController();
   void (async()=>{try{const items:Reference[]=[];let cursor:string|null=null;
    do{const r:Response=await fetch('/api/admin/presupuestos-v2/references'+(cursor?'?cursor='+encodeURIComponent(cursor):''),{headers:{Authorization:'Bearer '+await user.getIdToken()},cache:'no-store',signal:abort.signal});if(!r.ok)throw Error('No se pudo consultar el catálogo.');const page:{items:Reference[];nextCursor:string|null}=await r.json();items.push(...page.items);cursor=page.nextCursor;}while(cursor);
-   if(live)setReferences(items.filter(r=>r.activo!==false));
+   if(live)setReferences(items);
   }catch{if(live)setError('No se pudo consultar el catálogo. Volvé a abrir Solicitud directa.');}finally{if(live)setLoading(false);}})();return()=>{live=false;abort.abort();};
  },[user]);
  const reference=references.find(r=>r.id===input.productId),draft=reference?createBudgetReferenceDraft(reference):null;
