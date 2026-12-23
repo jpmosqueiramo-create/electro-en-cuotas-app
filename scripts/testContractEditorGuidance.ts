@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {contractEditorIssues,type EditorValues} from '../src/lib/contractEditorGuidance';
+import {loopReferenceTariffs} from '../src/lib/loopServiceTariffs';
+const base:EditorValues={personal:{fullName:'Cliente ficticio',dni:'12345678',address:'Domicilio ficticio 123',locality:'Localidad ficticia',province:'06',postalCode:'6070',email:'cliente@example.test',whatsapp:'5491100000000'},quantity:1,condition:'NEW',first:'2026-12-05',day:10,place:'Lugar ficticio',requiresServices:true,lastDue:'2027-11-10',quotedAt:'2026-10-18T00:00:00Z',previewError:'',services:{category:'A',tariffRevision:1,tariff:loopReferenceTariffs.A,otherServicesCents:0,cftAnnualPercent:null,cftBasis:'',supplierTaxId:'20123456786',notePaymentPlace:'Lugar ficticio',noteDueDate:'2027-11-10',acceptanceChannel:'',proposalSentAt:'',clientAcceptedAt:''}};
+assert.equal(contractEditorIssues(base).filter(i=>i.stage==='save').length,0,'no se exige aceptación para guardar');
+assert.equal(contractEditorIssues(base).filter(i=>i.stage==='acceptance').length,3);
+const missing=contractEditorIssues({...base,services:null,first:'',day:null});
+for(const f of ['first','day','category'])assert(missing.some(i=>i.field===f&&i.stage==='save'));
+for(const [field,value] of [['dni','abc'],['postalCode','x'],['province','XX'],['email','incorrecto'],['whatsapp','x']])assert(contractEditorIssues({...base,personal:{...base.personal,[field]:value}}).some(i=>i.field===field&&i.stage==='save'));
+assert(contractEditorIssues({...base,personal:{...base.personal,address:''}}).some(i=>i.field==='address'&&i.stage==='issue'));
+assert(contractEditorIssues({...base,services:{...base.services!,noteDueDate:'2027-10-01'}}).some(i=>i.field==='noteDueDate'));
+assert(contractEditorIssues({...base,first:'2027-02-30'}).some(i=>i.field==='first'));
+assert(contractEditorIssues({...base,quantity:1.5}).some(i=>i.field==='quantity'&&i.stage==='save'));
+const copy=JSON.stringify(base);contractEditorIssues(base);assert.equal(JSON.stringify(base),copy);
+console.log('CONTRACT_EDITOR_GUIDANCE_EXISTING_VALIDATORS_PENDING_SAVE_VS_ISSUE_NO_MUTATIONS=PASS');
