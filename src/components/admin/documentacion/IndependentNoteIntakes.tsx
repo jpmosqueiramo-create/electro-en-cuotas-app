@@ -1,18 +1,25 @@
 'use client';
-import {useEffect,useRef,useState} from 'react';
+import {useCallback,useEffect,useRef,useState} from 'react';
 import {useAuth} from '@/components/AuthProvider';
-import {intakeDocumentLabels,type IntakeDetails,type IntakePersonalData,type IntakeSummary,type IntakeDocumentType} from '@/lib/independentNoteIntake';
+import {isIntakeRequestId,intakeDocumentLabels,type IntakeDetails,type IntakePersonalData,type IntakeSummary,type IntakeDocumentType} from '@/lib/independentNoteIntake';
 const button='min-h-11 rounded-xl border border-border-color bg-surface px-4 py-2 font-semibold text-brand-primary disabled:opacity-50';
 function newCommand(){const bytes=crypto.getRandomValues(new Uint8Array(32));return {id:crypto.randomUUID(),token:btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};}
 export function IndependentNoteIntakes({onUse,disabled}:{onUse:(p:IntakePersonalData)=>void;disabled:boolean}){
  const {user}=useAuth(),[open,setOpen]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[items,setItems]=useState<IntakeSummary[]>([]),[cursor,setCursor]=useState<string|null>(null),[link,setLink]=useState(''),[detail,setDetail]=useState<IntakeDetails|null>(null),[download,setDownload]=useState<{url:string;name:string}|null>(null),pending=useRef<ReturnType<typeof newCommand>|null>(null),flight=useRef(false);
  useEffect(()=>()=>{if(download)URL.revokeObjectURL(download.url);},[download]);
- async function call(body:unknown){const r=await fetch('/api/admin/documentacion/solicitudes-pagare',{method:'POST',headers:{Authorization:'Bearer '+await user!.getIdToken(),'Content-Type':'application/json'},body:JSON.stringify(body),cache:'no-store'});if(!r.ok){const d=await r.json();throw Error(d.error||'No se pudo completar la operación.');}return r;}
+ const call=useCallback(async(body:unknown)=>{const r=await fetch('/api/admin/documentacion/solicitudes-pagare',{method:'POST',headers:{Authorization:'Bearer '+await user!.getIdToken(),'Content-Type':'application/json'},body:JSON.stringify(body),cache:'no-store'});if(!r.ok){const d=await r.json();throw Error(d.error||'No se pudo completar la operación.');}return r;},[user]);
+ useEffect(()=>{
+  const target=new URLSearchParams(window.location.search).get('noteIntake');if(!target||!user)return;
+  setOpen(true);if(!isIntakeRequestId(target)){setError('La referencia de la notificación es inválida.');return;}
+  let active=true;flight.current=true;setBusy(true);setError('');
+  void call({action:'DETAIL',id:target}).then(r=>r.json()).then((data:IntakeDetails)=>{if(active){setDetail(data);setItems([data]);setCursor(null);document.getElementById('solicitudes-datos')?.scrollIntoView({block:'start'});}}).catch(e=>{if(active)setError(e instanceof Error?e.message:'No se pudo abrir la solicitud recibida.');}).finally(()=>{if(active){flight.current=false;setBusy(false);}});
+  return()=>{active=false;flight.current=false;};
+ },[user,call]);
  async function run(fn:()=>Promise<void>){if(!user||flight.current||disabled)return;flight.current=true;setBusy(true);setError('');try{await fn();}catch(e){setError(e instanceof Error?e.message:'Error de conexión.');}finally{flight.current=false;setBusy(false);}}
  async function load(next:string|null=null){const d=await(await call({action:'LIST',cursor:next})).json();setItems(old=>next?[...old,...d.items]:d.items);setCursor(d.nextCursor);}
  async function create(){pending.current??=newCommand();const command=pending.current;const d=await(await call({action:'CREATE',...command})).json();if(d.status!=='ACTIVE'||d.expired)throw Error('El enlace anterior ya no está activo. Consultá el listado.');setLink(location.origin+'/solicitud-mandato/'+command.id+'#'+command.token);pending.current=null;await load();}
  async function getDocument(type:IntakeDocumentType){const r=await call({action:'DOWNLOAD',id:detail!.id,type});const ext=r.headers.get('Content-Type')==='application/pdf'?'pdf':r.headers.get('Content-Type')==='image/jpeg'?'jpg':r.headers.get('Content-Type')==='image/png'?'png':'webp';setDownload({url:URL.createObjectURL(await r.blob()),name:type+'.'+ext});}
- return <section data-testid="note-intakes-admin" className="space-y-3 rounded-xl border border-border-color bg-surface p-4"><h3 className="text-lg font-semibold">Solicitar datos y documentación al cliente</h3><p>El cliente completa sus datos y sube DNI frente, dorso y servicio. El enlace no genera ni firma pagarés; el importe y el vencimiento se completan aquí después de revisar lo recibido.</p>
+ return <section id="solicitudes-datos" data-testid="note-intakes-admin" className="space-y-3 rounded-xl border border-border-color bg-surface p-4"><h3 className="text-lg font-semibold">Solicitar datos y documentación al cliente</h3><p>El cliente completa sus datos y sube DNI frente, dorso y servicio. El enlace no genera ni firma pagarés; el importe y el vencimiento se completan aquí después de revisar lo recibido.</p>
  <button type="button" className={button} disabled={busy||disabled||!user} onClick={()=>{setOpen(!open);if(!open)void run(()=>load());}}>{open?'Ocultar solicitudes de datos':'Ver solicitudes de datos'}</button>
  {open&&<><button type="button" className={button} disabled={busy||disabled||!user} onClick={()=>void run(create)}>Crear enlace privado para el cliente</button><p className="text-sm">Vence en 7 días. Compartilo únicamente con el destinatario. Quien lo tenga podrá enviar datos, pero no ver los documentos cargados. Cada nuevo enlace es una solicitud separada.</p>
  {link&&<div className="space-y-2"><label className="block">Enlace privado<input readOnly className="w-full min-w-0 rounded-xl border p-3" value={link}/></label><button type="button" className={button} onClick={()=>void navigator.clipboard.writeText(link).catch(()=>setError('Seleccioná y copiá el enlace manualmente.'))}>Copiar enlace</button></div>}

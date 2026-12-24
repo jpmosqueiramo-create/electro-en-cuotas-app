@@ -1,3 +1,4 @@
+import {intakeAlertType,intakeAlertSchema,isIntakeRequestId} from './independentNoteIntake';
 import { legacyAdminDestination } from "./adminCanonicalNavigation";
 /**
  * Módulo de Enrutamiento y Normalización de Alertas de Presupuestos y Validaciones
@@ -382,6 +383,11 @@ export interface AlertAction {
  */
 export function resolveAlertAction(alerta: AlertaAdminItem): AlertAction | null {
   const tipo = alerta.tipo || "";
+
+  if(tipo===intakeAlertType){
+    if(alerta.schemaVersion!==intakeAlertSchema||!isIntakeRequestId(alerta.intakeId))return null;
+    return {label:'Revisar datos y documentación',href:`/admin/documentacion?noteIntake=${encodeURIComponent(alerta.intakeId)}#solicitudes-datos`,type:'other'};
+  }
 
   if(tipo==='COMENTARIO_VENTA_ANTERIOR'){
     if(alerta.schemaVersion!=='HISTORICAL_COMMENT_ALERT_V1'||typeof alerta.saleId!=='string'||!/^[-a-zA-Z0-9_]{1,100}$/.test(alerta.saleId))return null;

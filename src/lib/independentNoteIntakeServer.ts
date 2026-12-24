@@ -1,9 +1,9 @@
 import {createHash,timingSafeEqual} from 'node:crypto';
-import type {Firestore,DocumentData,Transaction} from 'firebase-admin/firestore';
+import {FieldValue,type Firestore,type DocumentData,type Transaction} from 'firebase-admin/firestore';
 import type {Bucket} from '@google-cloud/storage';
 import {noteId} from './independentNoteHistoryServer';
 import {validateDocumentBytes} from './budgetDocumentationStorage';
-import {IntakeError,intakeDocumentTypes,parseIntakePersonal,type IntakeDocumentType,type IntakeSummary,type IntakeDetails} from './independentNoteIntake';
+import {intakeAlertType,intakeAlertSchema,IntakeError,intakeDocumentTypes,parseIntakePersonal,type IntakeDocumentType,type IntakeSummary,type IntakeDetails} from './independentNoteIntake';
 export const intakeCollection='independent_note_intakes';
 export const intakeStoragePrefix='independent-note-intakes';
 const digest=(x:string|Buffer)=>createHash('sha256').update(x).digest('hex');
@@ -19,7 +19,26 @@ export async function revokeNoteIntake(db:Firestore,id:unknown,actor:string){con
 export async function readNoteIntake(db:Firestore,id:unknown):Promise<IntakeDetails>{const r=ref(db,id),d=await r.get();if(!d.exists)throw new IntakeError('Solicitud no disponible.',404);const docs=await r.collection('documents').get();return {...summary(r.id,d.data()!),personal:d.get('personal'),documents:docs.docs.filter(v=>v.get('state')==='COMMITTED').map(v=>intakeType(v.id))};}
 async function authorized(db:Firestore,tx:Transaction,id:string,token:string){return available((await tx.get(ref(db,id))).data(),token);}
 export async function publicIntakeStatus(db:Firestore,id:unknown,token:string){const r=ref(db,id);secret(token);return db.runTransaction(async tx=>{const data=await authorized(db,tx,r.id,token);const docs=await tx.get(r.collection('documents'));const now=Date.now(),start=data.rateStart&&now-data.rateStart<60000?data.rateStart:now,count=start===data.rateStart?(data.rateCount??0)+1:1;if(count>40)throw new IntakeError('Esperá un minuto antes de volver a intentar.',429);tx.update(r,{rateStart:start,rateCount:count});return {status:data.status,expiresAt:data.expiresAt,documents:docs.docs.filter(v=>v.get('state')==='COMMITTED').map(v=>intakeType(v.id))};});}
-export async function submitNoteIntake(db:Firestore,id:unknown,token:string,input:unknown){const personal=parseIntakePersonal(input),r=ref(db,id),hash=digest(JSON.stringify(personal));return db.runTransaction(async tx=>{const data=await authorized(db,tx,r.id,token);if(data.status==='SUBMITTED'){if(data.submissionHash!==hash)throw new IntakeError('Los datos ya fueron enviados. Pedí un nuevo enlace para corregirlos.',409);return {submitted:true};}const docs=await Promise.all(intakeDocumentTypes.map(t=>tx.get(r.collection('documents').doc(t))));if(docs.some(d=>d.get('state')!=='COMMITTED'))throw new IntakeError('Cargá DNI frente, DNI dorso y comprobante de servicio.');tx.update(r,{personal,status:'SUBMITTED',consentVersion:'DATA_DOCUMENT_REVIEW_V1',submittedAt:new Date().toISOString(),submissionHash:hash});return {submitted:true};});}
+export async function submitNoteIntake(db:Firestore,id:unknown,token:string,input:unknown){
+ const personal=parseIntakePersonal(input),r=ref(db,id),hash=digest(JSON.stringify(personal));
+ return db.runTransaction(async tx=>{
+  const data=await authorized(db,tx,r.id,token);
+  if(data.status==='SUBMITTED'){
+   if(data.submissionHash!==hash)throw new IntakeError('Los datos ya fueron enviados. Pedí un nuevo enlace para corregirlos.',409);
+   return {submitted:true}; // Replays must not recreate or mark an existing alert unread.
+  }
+  const docs=await Promise.all(intakeDocumentTypes.map(t=>tx.get(r.collection('documents').doc(t))));
+  if(docs.some(d=>d.get('state')!=='COMMITTED'))throw new IntakeError('Cargá DNI frente, DNI dorso y comprobante de servicio.');
+  tx.update(r,{personal,status:'SUBMITTED',consentVersion:'DATA_DOCUMENT_REVIEW_V1',submittedAt:new Date().toISOString(),submissionHash:hash});
+  // Atomically commit the receipt and its single notification. No separate delivery can be lost.
+  tx.create(db.collection('alertas_admin').doc('independent_note_intake_'+r.id),{
+   schemaVersion:intakeAlertSchema,tipo:intakeAlertType,intakeId:r.id,
+   mensaje:`${personal.name} envió sus datos personales, DNI frente y dorso y comprobante de servicio. Pendiente de revisión en Documentación.`,
+   fechaCreacion:FieldValue.serverTimestamp(),leida:false,
+  });
+  return {submitted:true};
+ });
+}
 /** Immutable per-slot uploads. A durable reservation permits recovery after any lost response. */
 export async function uploadNoteIntake(db:Firestore,bucket:Bucket,id:unknown,token:string,rawType:unknown,mime:string,bytes:Buffer){
  const r=ref(db,id),type=intakeType(rawType);validateDocumentBytes(bytes,mime);const hash=digest(bytes),slot=r.collection('documents').doc(type),path=`${intakeStoragePrefix}/${r.id}/${type}`;
