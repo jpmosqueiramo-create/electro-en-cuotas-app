@@ -17,6 +17,8 @@ export async function saveIndependentNote(db:Firestore,actor:string,commandId:un
  // One immutable record: metadata, exact PDF and idempotency are committed together.
  const bytes=Buffer.from(independentPromissoryNotePdf(canonical));if(bytes.length>262144)throw new NoteHistoryError('El PDF supera el tamaño permitido.');
  return db.runTransaction(async tx=>{
+  const deleted=await tx.get(ref.collection('lifecycle').doc('deleted'));
+  if(deleted.exists)throw new NoteHistoryError('Este pagaré fue eliminado definitivamente. No se puede recuperar ni reintentar su guardado.',409);
   const old=await tx.get(ref);
   if(old.exists){if(old.get('fingerprint')!==fingerprint)throw new NoteHistoryError('Esta confirmación ya corresponde a otros datos. Revisá el historial.',409);return {item:summary(id,old.data()!),duplicate:true};}
   const data={schemaVersion:1,rendererVersion:'INDEPENDENT_ARS_V2',input:canonical,amountCents:parsed.amountCents,searchKeys:searchKeys(canonical.name),savedAt:new Date().toISOString(),savedBy:actor,fingerprint,pdfBytes:bytes,pdfSha256:hash(bytes)};
@@ -40,4 +42,18 @@ export async function readIndependentNotePdf(db:Firestore,id:unknown){
  const bytes=doc.get('pdfBytes');
  if(!Buffer.isBuffer(bytes)||bytes.length>262144||bytes.subarray(0,5).toString()!=='%PDF-'||hash(bytes)!==doc.get('pdfSha256'))throw new NoteHistoryError('No se pudo verificar el PDF guardado. No se regeneró ni modificó el documento.',500);
  return bytes;
+}
+
+/** Delete the single record containing the immutable PDF. Keep only an opaque replay barrier. */
+export async function deleteIndependentNote(db:Firestore,actor:string,id:unknown,expectedSavedAt:unknown){
+ if(typeof expectedSavedAt!=='string'||!Number.isFinite(Date.parse(expectedSavedAt)))throw new NoteHistoryError('Confirmación de eliminación inválida.');
+ const ref=db.collection(independentNoteCollection).doc(noteId(id)),marker=ref.collection('lifecycle').doc('deleted');
+ return db.runTransaction(async tx=>{
+  const [old,deleted]=await Promise.all([tx.get(ref),tx.get(marker)]);
+  if(deleted.exists){if(old.exists)throw new NoteHistoryError('Estado inconsistente. Consultá a Administración.',409);return {deleted:true};}
+  if(!old.exists)throw new NoteHistoryError('Pagaré no encontrado.',404);
+  if(old.get('savedAt')!==expectedSavedAt)throw new NoteHistoryError('El registro cambió. Actualizá el historial y confirmá nuevamente.',409);
+  tx.create(marker,{schemaVersion:1,deletedAt:new Date().toISOString(),deletedBy:actor});
+  tx.delete(ref);return {deleted:true};
+ });
 }

@@ -39,3 +39,36 @@ Auth/Firestore/Storage Emulator demo-cuenta-hogar: PASS. Build sin red: PASS.
 Inspección visual de muestras sintéticas normal y de longitud máxima: una página,
 sin leyenda de preparación y conservando la firma. No se modificaron documentos
 productivos, modelos de contingencia ni reglas; sin despliegue.
+
+## Eliminación definitiva con confirmación
+
+En cada resultado del historial se ofrece «Eliminar definitivamente». La
+confirmación identifica nombre, DNI, importe y vencimiento y advierte que no se
+puede recuperar. Cancelar no hace ninguna petición de eliminación. Solo una sesión
+administrativa vigente puede ejecutar la acción `DELETE`, con `confirmed: true`,
+ID UUID y `expectedSavedAt` correspondientes al registro mostrado.
+
+La transacción elimina el documento de `independent_promissory_notes`, incluyendo
+el PDF embebido, datos personales, importes y fechas. No es un archivado: desaparece
+de las búsquedas y la descarga responde 404. Se conserva únicamente una barrera
+técnica en `independent_promissory_notes/{uuid}/lifecycle/deleted` con
+`schemaVersion`, `deletedAt` y `deletedBy` (UID administrativo). No contiene datos
+del deudor ni PDF y evita que un SAVE antiguo resucite un registro eliminado. El
+SAVE lee esa barrera en la misma transacción; DELETE repetido es idempotente.
+Las reglas existentes ya bloquean el acceso directo a toda esta colección y sus
+subcolecciones; no se modificaron reglas ni permisos.
+
+Los enlaces PDF preparados en el componente del historial se descartan al
+confirmar. No es posible retirar copias ya descargadas, impresas o abiertas en
+otras pestañas. No se eliminan solicitudes de datos, documentos del cliente,
+contratos, cuotas ni pagos relacionados con otros circuitos.
+
+Suite `testIndependentNoteDeletionEmulator.ts`: confirmación ausente, permisos,
+confirmación desactualizada, concurrencia, respuesta perdida y reintento, bloqueo
+del guardado antiguo, PDF no disponible, conservación de otros pagarés, reglas,
+cancelación y confirmación en navegador de escritorio/móvil. Solo datos sintéticos
+con Auth/Firestore/Storage Emulator y proyecto demo-cuenta-hogar.
+
+Validación de eliminación: suite nueva y regresión de historial PASS; navegador
+1280/390 PASS; TypeScript, ESLint y build sin red PASS. Solo registros sintéticos
+fueron eliminados. Sin despliegue ni cambios en datos productivos.
