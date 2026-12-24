@@ -54,3 +54,63 @@ Prueba nueva: `scripts/testIndependentNoteAlertsEmulator.ts`, con Auth, Firestor
 Para verificar el contador sin modificar `firebase.ts` ni tocar el emulador preexistente 8080, el helper de prueba `redirectFirestoreForBrowser.ts` intercepta exclusivamente las peticiones Firestore demo a 8080 mediante Chrome DevTools y las dirige al emulador nuevo 38080. Se instala antes de navegar; ante un destino inesperado bloquea la petición. El navegador y la API utilizan la misma base demo. La identidad de administrador requerida por las reglas se crea exclusivamente en Auth Emulator; no se accede a ninguna cuenta real. Este helper no forma parte de la aplicación ni se ejecuta en producción.
 
 Validación de notificaciones: PASS en la suite nueva (servidor y navegador), regresión del envío completo desde el enlace público con reintento, regresión de alertas de comentarios de vendedores afiliados y 84/84 verificaciones de enrutamiento de alertas/presupuestos. TypeScript, ESLint y build completo pasaron; manifiesto de 39 archivos y 8342 inspecciones del artefacto sin cambios en modelos legales. Solo emuladores y datos sintéticos; ningún despliegue ni cambio de reglas.
+
+## Avisos anteriores y vendedores afiliados
+
+- Documentación ofrece «Recuperar avisos pendientes anteriores». Procesa lotes de
+  50 solicitudes ordenadas por ID, con continuación explícita. Solo considera
+  `SUBMITTED`, datos personales válidos y los tres documentos `COMMITTED`.
+  La fecha de vencimiento del enlace no descarta documentación ya recibida.
+- Cada aviso utiliza el mismo ID determinístico que la recepción original.
+  La transacción vuelve a leer estado, revisión, documentos y aviso. No reemplaza
+  avisos existentes ni modifica `leida`; los reintentos y la ejecución concurrente
+  no duplican. Un fallo parcial puede reintentarse desde el mismo lote.
+- Campos opcionales nuevos en `independent_note_intakes`: `reviewedAt` (ISO),
+  `reviewedBy` (UID). Se registran exclusivamente con «Marcar documentación
+  revisada», por Administración. Abrir un archivo, leer un aviso o preparar un
+  pagaré no constituye esa confirmación. No se modifica ningún contrato o pagaré.
+- Limitación histórica: antes de esta versión no se guardaba constancia de revisión.
+  No puede inferirse de un nombre/DNI ni de un pagaré independiente. Administración
+  debe marcar las ya revisadas antes de recuperar los avisos. La recuperación no
+  se ejecuta al abrir una pantalla ni automáticamente durante el despliegue.
+- Nueva pestaña `/afiliado/solicitudes-datos`: cuenta activa y correo verificado,
+  validados con Firebase Auth y el perfil `vendedores` en cada solicitud. La
+  creación revalida el perfil dentro de la transacción; la atribución nunca se
+  recibe del navegador. Campos nuevos: `origin` (`ADMIN`/`AFFILIATE`),
+  `affiliateUid` y `affiliateId` en las solicitudes creadas por vendedores.
+  Las anteriores sin esos campos continúan disponibles solo para Administración.
+- `/api/afiliado/solicitudes-datos` permite únicamente `CREATE` y `LIST` de sus
+  propias solicitudes. Proyección: referencia, fechas, nombre del cliente y estado.
+  No devuelve DNI, teléfono, correo, domicilio, documentos ni secreto guardado.
+  No permite revisar, emitir pagarés, recuperar avisos ni descargar documentación.
+- Enlace de 7 días con el mismo formulario público y cargas privadas existentes.
+  Solo se muestra completo durante la sesión de creación; no se persiste el secreto
+  en almacenamiento del navegador. Reintento con el mismo ID/token; la revocación
+  permanece en Administración. El vendedor copia el enlace para enviarlo por su
+  cuenta; no se incorpora mensajería automática.
+- Se usan índices de un solo campo existentes; no cambian reglas ni colecciones.
+  No se asocia automáticamente el cliente a una operación comercial ni se alteran
+  comisiones.
+- Pruebas: `testAffiliateNoteIntakesEmulator.ts`,
+  `testAffiliateNoteIntakesBrowser.ts`, regresión de recepción y alertas originales.
+  Ejecutar con proyecto demo y Auth/Firestore/Storage Emulator, nunca producción.
+
+### Validación local del 24/12/2026
+
+- `npx tsc --noEmit`: PASS.
+- ESLint de los archivos TypeScript/TSX afectados: PASS.
+- `testAffiliateNoteIntakesEmulator.ts`: PASS (autenticación, aislamiento,
+  concurrencia, reintentos, privacidad, recuperación paginada y revisión).
+- `testAffiliateNoteIntakesBrowser.ts`: PASS, escritorio 1280 y móvil 390;
+  pestaña, enlace, respuesta perdida, formulario público y revisión administrativa.
+- `testIndependentNoteAlertsEmulator.ts`: PASS, incluida campana en tiempo real.
+- `testIndependentNoteIntakeEmulator.ts`: PASS. La primera ejecución utilizó
+  incorrectamente el mismo correo sintético para las dos identidades que esta
+  suite distingue; se corrigió solo el entorno temporal y pasó sin alterar tests.
+- `npm run build`: PASS dentro del sandbox sin red, usando la configuración web
+  pública ya disponible y sin credenciales administrativas. Se verificó el bloqueo
+  de conexiones locales y externas; manifiesto y artefacto también pasaron.
+- Auth 9099, Firestore 38080 y Storage 9199, `demo-cuenta-hogar`. El navegador
+  redirige únicamente las solicitudes demo de 8080 a 38080 con el helper CDP de
+  pruebas existente. No se toca el emulador anterior ni servicios productivos.
+- Sin despliegue, cambios de reglas, recuperación productiva ni mensajes reales.

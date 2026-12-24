@@ -15,7 +15,7 @@ export function parseIntakePersonal(value:unknown):IntakePersonalData{
  return result;
 }
 export function intakeAddress(data:IntakePersonalData){return `${data.address}, ${data.city}, ${data.province}`;}
-export type IntakeSummary={id:string;createdAt:string;expiresAt:string;status:'ACTIVE'|'SUBMITTED'|'REVOKED';expired:boolean;name:string|null;dni:string|null};
+export type IntakeSummary={id:string;createdAt:string;expiresAt:string;status:'ACTIVE'|'SUBMITTED'|'REVOKED';expired:boolean;name:string|null;dni:string|null;reviewedAt?:string|null};
 export type IntakeDetails=IntakeSummary&{personal:IntakePersonalData|null;documents:IntakeDocumentType[]};
 
 export const intakeAlertType='DOCUMENTACION_PAGARE_RECIBIDA';
