@@ -1,5 +1,7 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
+import {IndependentNoteIntakes} from './IndependentNoteIntakes';
+import {intakeAddress} from '@/lib/independentNoteIntake';
 import {IndependentNoteHistory} from './IndependentNoteHistory';
 import {useAuth} from '@/components/AuthProvider';
 import type {IndependentNoteInput} from '@/lib/independentPromissoryNote';
@@ -40,6 +42,7 @@ function NoteForm(){
    {url&&<div role="status" className="space-y-3"><p>PDF guardado. Revisalo antes de imprimir y firmar.</p><div className="flex flex-wrap gap-3"><a className={button} href={url} target="_blank" rel="noopener noreferrer">Abrir e imprimir PDF</a><a className={button} href={url} download="Pagare-independiente-ARS.pdf">Descargar PDF completado</a></div></div>}
    <button type="button" className={button} disabled={busy} onClick={()=>{generation.current++;pending.current=null;setSavedId('');setUrl('');setError('');setData(initial());}}>Nuevo pagaré</button>
   </>}
+  <IndependentNoteIntakes disabled={busy} onUse={personal=>{generation.current++;pending.current=null;setSavedId('');setUrl('');setError('');setData({...initial(),name:personal.name,dni:personal.dni,address:intakeAddress(personal)});setOpen(true);}}/>
   <IndependentNoteHistory refreshKey={savedId}/>
  </section>;
 }

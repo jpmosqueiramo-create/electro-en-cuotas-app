@@ -197,6 +197,7 @@ service cloud.firestore {
         && collection != "operationsLabV1"
         // Independent promissory notes (including PDFs) are server-mediated only.
         && collection != "independent_promissory_notes"
+        && collection != "independent_note_intakes"
         // Logistics guides, counters and defaults are server-mediated only.
         && !(collection in ["dispatch_guides", "dispatch_guide_counters", "dispatch_guide_settings"])
         && !isContractServerOnlyRoot(collection)

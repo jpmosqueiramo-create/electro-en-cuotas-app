@@ -1,0 +1,33 @@
+'use client';
+import {useEffect,useRef,useState} from 'react';
+import {intakeTitle,intakeFields,intakeDocumentTypes,intakeDocumentLabels,parseIntakePersonal,type IntakePersonalData,type IntakeDocumentType} from '@/lib/independentNoteIntake';
+const field='w-full min-w-0 min-h-11 rounded-xl border border-border-color bg-white p-3';
+const button='min-h-11 rounded-xl bg-brand-primary px-4 py-3 font-semibold text-white disabled:opacity-50';
+const initial=()=>Object.fromEntries(intakeFields.map(([k])=>[k,''])) as IntakePersonalData;
+export function NoteIntakeForm({id}:{id:string}){
+ const token=useRef(''),flight=useRef(false),[ready,setReady]=useState(false),[sent,setSent]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[data,setData]=useState(initial),[files,setFiles]=useState<Partial<Record<IntakeDocumentType,File>>>({}),[uploaded,setUploaded]=useState<IntakeDocumentType[]>([]),[consent,setConsent]=useState(false),[expires,setExpires]=useState('');
+ const endpoint='/api/public/solicitudes-pagare/'+encodeURIComponent(id);
+ useEffect(()=>{let active=true,ticket=0;
+  function initialize(){const current=++ticket;if(location.hash){token.current=location.hash.slice(1);history.replaceState(null,'',location.pathname);}setReady(false);setError('');setSent(false);setData(initial());setFiles({});setUploaded([]);setConsent(false);
+   if(!/^[-_a-zA-Z0-9]{43}$/.test(token.current)){setError('Enlace incompleto. Volvé a abrir el enlace original recibido.');return;}
+   void fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json','x-intake-token':token.current},body:JSON.stringify({action:'STATUS'}),cache:'no-store'}).then(async r=>{const d=await r.json();if(!r.ok)throw Error(d.error);if(active&&current===ticket){setUploaded(d.documents);setSent(d.status==='SUBMITTED');setExpires(d.expiresAt);setReady(true);}}).catch(e=>{if(active&&current===ticket)setError(e instanceof Error?e.message:'No se pudo consultar el enlace.');});
+  }
+  initialize();window.addEventListener('hashchange',initialize);return()=>{active=false;window.removeEventListener('hashchange',initialize);};
+ },[endpoint]);
+ async function request(body:BodyInit,headers:Record<string,string>){const r=await fetch(endpoint,{method:'POST',headers:{...headers,'x-intake-token':token.current},body,cache:'no-store'});const d=await r.json();if(!r.ok)throw Error(d.error||'No se pudo confirmar la operación.');return d;}
+ async function upload(type:IntakeDocumentType){const file=files[type];if(!file||flight.current)return;flight.current=true;setBusy(true);setError('');try{if(file.size>10485760||!['image/jpeg','image/png','image/webp','application/pdf'].includes(file.type))throw Error('Usá JPG, PNG, WebP o PDF de hasta 10 MiB.');await request(file,{'Content-Type':file.type,'x-document-type':type});setUploaded(old=>[...new Set([...old,type])]);setFiles(old=>({...old,[type]:undefined}));}catch(e){setError(e instanceof Error?e.message:'No se confirmó la carga. Reintentá el mismo archivo.');}finally{flight.current=false;setBusy(false);}}
+ async function submit(e:React.FormEvent){e.preventDefault();if(flight.current)return;flight.current=true;setBusy(true);setError('');try{const personal=parseIntakePersonal(data);if(!consent||uploaded.length!==3)throw Error('Completá la documentación y confirmá el envío.');await request(JSON.stringify({action:'SUBMIT',personal,confirmed:true}),{'Content-Type':'application/json'});setSent(true);setData(initial());setFiles({});}catch(e){setError(e instanceof Error?e.message:'No se pudo confirmar el envío. Tus datos permanecen en este formulario.');}finally{flight.current=false;setBusy(false);}}
+ return <main data-testid="note-intake-public" className="mx-auto max-w-3xl space-y-5 rounded-2xl border border-border-color bg-surface p-5">
+ <h1 className="text-2xl font-bold">{intakeTitle}</h1><p>Completá tus datos y adjuntá la documentación para que Administración la revise. Este formulario no firma ni acepta un pagaré ni un contrato. El importe y el vencimiento se definirán exclusivamente en Administración.</p>
+ {error&&<p role="alert" className="text-red-800">{error}</p>}
+ {!ready&&!error&&<p role="status">Verificando enlace…</p>}
+ {sent?<p role="status">Datos y documentación recibidos. Administración revisará tu solicitud. No necesitás volver a enviarla.</p>:ready&&<form onSubmit={submit} className="space-y-5">
+ <p className="text-sm">Enlace privado válido hasta {new Date(expires).toLocaleString('es-AR',{timeZone:'America/Argentina/Buenos_Aires'})}. No lo reenvíes. Si recargás esta página, necesitás abrir nuevamente el enlace original.</p>
+ <fieldset disabled={busy} className="grid gap-3 sm:grid-cols-2">{intakeFields.map(([key,label,max])=><label className="min-w-0 space-y-1" key={key}><span>{label}</span><input name={key} className={field} required={key!=='email'} maxLength={max} type={key==='email'?'email':'text'} inputMode={key==='dni'?'numeric':key==='phone'?'tel':undefined} value={data[key]} onChange={e=>setData(old=>({...old,[key]:e.target.value}))}/></label>)}</fieldset>
+ <h2 className="text-xl font-semibold">Documentación requerida</h2><p className="text-sm">JPG, PNG, WebP o PDF, hasta 10 MiB por archivo. Revisá cada archivo antes de subirlo. Una carga confirmada no puede reemplazarse: para corregirla, pedí un nuevo enlace.</p>
+ {intakeDocumentTypes.map(type=><section key={type} className="space-y-2 rounded-xl border border-border-color p-3"><h3 className="font-semibold">{intakeDocumentLabels[type]}</h3>{uploaded.includes(type)?<p role="status">Archivo recibido</p>:<><label className="block">Elegir {intakeDocumentLabels[type]}<input className={field} type="file" data-document-type={type} accept="image/jpeg,image/png,image/webp,application/pdf" disabled={busy} onChange={e=>setFiles(old=>({...old,[type]:e.target.files?.[0]}))}/></label><button type="button" className={button} disabled={busy||!files[type]} onClick={()=>void upload(type)}>Subir {intakeDocumentLabels[type]}</button></>}</section>)}
+ <p className="text-sm">LOOP GESTIÓN INTEGRAL S.R.L. / Cuenta Hogar recibirá estos datos y documentos para la revisión administrativa de tu solicitud. Los archivos no serán públicos. Para corregirlos o solicitar información sobre su tratamiento, contactá a quien te envió este enlace.</p>
+ <label className="flex gap-3"><input type="checkbox" required checked={consent} disabled={busy} onChange={e=>setConsent(e.target.checked)}/><span>Confirmo que los datos son correctos y autorizo su envío, junto con la documentación, para esta revisión.</span></label>
+ <button className={button} disabled={busy||!consent||uploaded.length!==3}>{busy?'Procesando…':'Enviar datos y documentación'}</button></form>}
+ </main>;
+}
