@@ -54,7 +54,6 @@ export function independentPromissoryNotePdf(input:unknown):Uint8Array{
  paragraph(`Suscriptor: ${data.name}. DNI: ${data.dni}.`);
  paragraph(`Domicilio real: ${data.address}.`,16);
  doc.line(18,y,150,y);y+=7;paragraph('Firma manuscrita del suscriptor',8);
- doc.setFontSize(9);paragraph('Verificá todos los datos antes de firmar. La preparación o impresión de este documento no sustituye la firma manuscrita.');
  if(y>275||doc.getNumberOfPages()!==1)throw new IndependentNoteValidationError('Los datos no caben en una página. Revisá su extensión.');
  doc.setFontSize(8);doc.text('Página 1',105,286,{align:'center'});
  return new Uint8Array(doc.output('arraybuffer'));

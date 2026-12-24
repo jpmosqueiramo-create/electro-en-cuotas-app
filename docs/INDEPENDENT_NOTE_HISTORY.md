@@ -24,3 +24,18 @@ LIST devuelve únicamente datos de la tarjeta; búsqueda por cuerpo POST, sin no
 - TypeScript, ESLint y build sin red externa ni credenciales administrativas. No despliegue ni modificaciones productivas.
 
 Resultado local: PASS en las cuatro suites de emuladores/navegador y en la suite pura, TypeScript, ESLint y build completo (incluye verificación del manifiesto de 39 archivos del renderer y artefacto de despliegue). Datos exclusivamente sintéticos. Las esperas del test de navegador se ajustaron para hidratación, carga inicial del historial y finalización de la descarga; no se retiraron comprobaciones. Comprobación visual a 1280 y 390 px, sin desbordamiento horizontal.
+
+## Versión de impresión final (24/12/2026)
+
+Los nuevos PDF usan `INDEPENDENT_ARS_V2`: se elimina únicamente la leyenda
+«Verificá todos los datos antes de firmar. La preparación o impresión de este
+documento no sustituye la firma manuscrita.» El contenido del pagaré, los datos
+y el espacio de firma se conservan. El historial sigue devolviendo los bytes
+guardados: los documentos V1 no se migran ni se sustituyen al descargarlos o
+reintentar una confirmación anterior. El modelo de contingencia no cambia.
+
+Validación: TypeScript, ESLint, suite del PDF y regresión de historial en
+Auth/Firestore/Storage Emulator demo-cuenta-hogar: PASS. Build sin red: PASS.
+Inspección visual de muestras sintéticas normal y de longitud máxima: una página,
+sin leyenda de preparación y conservando la firma. No se modificaron documentos
+productivos, modelos de contingencia ni reglas; sin despliegue.

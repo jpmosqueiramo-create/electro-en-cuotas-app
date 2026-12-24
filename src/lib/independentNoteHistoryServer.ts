@@ -19,7 +19,7 @@ export async function saveIndependentNote(db:Firestore,actor:string,commandId:un
  return db.runTransaction(async tx=>{
   const old=await tx.get(ref);
   if(old.exists){if(old.get('fingerprint')!==fingerprint)throw new NoteHistoryError('Esta confirmación ya corresponde a otros datos. Revisá el historial.',409);return {item:summary(id,old.data()!),duplicate:true};}
-  const data={schemaVersion:1,rendererVersion:'INDEPENDENT_ARS_V1',input:canonical,amountCents:parsed.amountCents,searchKeys:searchKeys(canonical.name),savedAt:new Date().toISOString(),savedBy:actor,fingerprint,pdfBytes:bytes,pdfSha256:hash(bytes)};
+  const data={schemaVersion:1,rendererVersion:'INDEPENDENT_ARS_V2',input:canonical,amountCents:parsed.amountCents,searchKeys:searchKeys(canonical.name),savedAt:new Date().toISOString(),savedBy:actor,fingerprint,pdfBytes:bytes,pdfSha256:hash(bytes)};
   tx.create(ref,data);return {item:summary(id,data),duplicate:false};
  });
 }
