@@ -17,6 +17,7 @@ const privateExports = new Map([
 const contingency = new Set([
   'src/assets/contract-contingency/Modelo-Contrato-Mandato-y-Anexos-I-II-III.pdf',
   'src/assets/contract-contingency/Modelo-Pagare-ARS-Vencimiento-Unico.pdf',
+  'src/assets/contract-contingency/Modelo-Pagare-ARS-Sin-Referencia-Contrato.pdf',
   'src/assets/contract-contingency/sources.json',
 ]);
 let inspected = 0;
