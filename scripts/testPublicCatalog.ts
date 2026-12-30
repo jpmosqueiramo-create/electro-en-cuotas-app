@@ -7,8 +7,29 @@ import {todayArgentina} from "../src/lib/catalogOfferProjection";
 import {KANJI_TARIFF} from "../src/lib/productTariff";
 import { publicFixture, publicSensitivePaths, forbiddenPublicKeys } from "./helpers/catalogC4Fixtures";
 import { fetchPublicCatalog, fetchPublicCatalogReference } from "../src/lib/publicCatalogClient";
+import { catalogPreview, publicSiteOrigin } from "../src/lib/publicSiteMetadata";
+
+function testCatalogPreview() {
+  const product = publicFixture("heladera 2", "Heladera");
+  const photo = "https://images.example.com/catalogo%2Ffrente.jpg?alt=media&v=2";
+  const preview = catalogPreview({ ...product, imagenUrls: [photo, "/lateral.jpg"] });
+  assert.equal(preview.openGraph?.url, `${publicSiteOrigin}/servicio-de-compra/heladera%202`);
+  assert.deepEqual(preview.openGraph?.images, [{ url: photo, alt: product.nombre }]);
+  assert.deepEqual(preview.twitter?.images, preview.openGraph?.images);
+
+  const local = catalogPreview({ ...product, imagenUrls: ["https://", "/fotos/frente 2.jpg"] });
+  assert.deepEqual(local.openGraph?.images, [
+    { url: `${publicSiteOrigin}/fotos/frente%202.jpg`, alt: product.nombre },
+  ]);
+  const catalog = catalogPreview();
+  assert.equal(catalog.openGraph?.url, `${publicSiteOrigin}/servicio-de-compra`);
+  for (const imagenUrls of [[], ["data:image/jpeg;base64,AA", "javascript:void(0)", "//example.com"]]) {
+    assert.deepEqual(catalogPreview({ ...product, imagenUrls }).openGraph?.images, catalog.openGraph?.images);
+  }
+}
 
 async function run() {
+  testCatalogPreview();
   const dto = publicFixture();
   assert.deepEqual(parsePublicCatalogReference(dto.referenciaId,dto),dto);
   const contaminated = { ...dto, ...Object.fromEntries([...forbiddenPublicKeys].map(key => [key,"SECRET"])), planesPublicados: dto.planesPublicados.map(plan => ({...plan, factor: 3, stock: []})) };

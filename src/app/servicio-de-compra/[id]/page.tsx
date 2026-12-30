@@ -1,4 +1,5 @@
 import '../../public-site.css';
+import {cache} from 'react';
 import {CatalogDetailUpdates} from '@/components/CatalogDetailUpdates';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -12,9 +13,15 @@ import {catalogPreview} from '@/lib/publicSiteMetadata';
 
 export const dynamic='force-dynamic';
 
+const getProduct = cache(async (id: string) => {
+  const product = await readPublicCatalogReference(admin.firestore(), id, true);
+  if (!product) notFound();
+  return product;
+});
+
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  return catalogPreview(`/servicio-de-compra/${encodeURIComponent(id)}`);
+  return catalogPreview(await getProduct(id));
 }
 
 export default async function ProductOfferPage({params,searchParams}:{params:Promise<{id:string}>;searchParams:Promise<Record<string,string|string[]|undefined>>}){
@@ -24,8 +31,7 @@ export default async function ProductOfferPage({params,searchParams}:{params:Pro
    const value=filters[key];
    return typeof value==='string'?value:null;
  }});
- const product=await readPublicCatalogReference(admin.firestore(),id,true);
- if(!product)notFound();
+ const product=await getProduct(id);
  return <main className="public-site"><article className="mx-auto max-w-2xl space-y-4 p-6">
  <CatalogDetailUpdates/><Link href={`/servicio-de-compra${query?"?"+query:""}#productos`}>Volver al catálogo</Link>
  <h1 className="text-2xl font-bold">{product.nombre}</h1>
