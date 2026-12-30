@@ -20,14 +20,12 @@ export function sortedCatalogValues(values: string[]) {
 }
 
 const amountSorts = [
-  ["cash", "Precio de contado"],
   ["12", "Importe de cuota (12 cuotas)"],
   ["8", "Importe de cuota (8 cuotas)"],
 ] as const;
 type AmountKey = typeof amountSorts[number][0];
 
 function amount(product: PublicOfferReference, key: AmountKey) {
-  if (key === "cash") return product.offer?.cashEnabled ? product.offer.cash : undefined;
   const plan = product.planesPublicados.find(plan => plan.cuotas === Number(key));
   return plan && Math.round(plan.cuotaEstimada * 100);
 }

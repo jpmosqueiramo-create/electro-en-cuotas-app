@@ -139,7 +139,7 @@ function SolicitarForm() {
                       ))}
                     </div>
                   )}
-                  {productoData.offer && <div className="public-note"><p>Contado de referencia {formatMoney(productoData.offer.cash/100)} · Vigente hasta {productoData.offer.until} inclusive.</p>
+                  {productoData.offer && <div className="public-note"><p>Vigente hasta {productoData.offer.until} inclusive.</p>
                     {productoData.offer.plans.filter(p=>String(p.count)===planElegido).map(p=><p key={p.count}>Total {formatMoney(p.total/100)} · CFTEA {p.cftea.toLocaleString("es-AR",{maximumFractionDigits:2})} %</p>)}</div>}
                   {productoData.planesPublicados.length > 0 && (
                     <div className="space-y-4 border-t border-[var(--public-line)] pt-4">
