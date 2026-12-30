@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import type { CatalogReferencePublic } from "./catalogReference";
+import { catalogPhotoSize, embeddedCatalogPhoto } from "./embeddedCatalogPhoto";
 
 export const publicSiteOrigin = "https://www.cuentahogar.com.ar";
 
@@ -41,6 +42,14 @@ export function publicSitePreview(
 type PreviewProduct = Pick<CatalogReferencePublic, "referenciaId" | "nombre" | "imagenUrls">;
 
 function productImage(product: PreviewProduct) {
+  if (embeddedCatalogPhoto(product.imagenUrls[0])) {
+    return {
+      url: `${publicSiteOrigin}/api/catalogo/${encodeURIComponent(product.referenciaId)}/vista-previa.jpg`,
+      alt: product.nombre,
+      width: catalogPhotoSize,
+      height: catalogPhotoSize,
+    };
+  }
   for (const source of product.imagenUrls) {
     const value = source.trim();
     if (!/^(https?:\/\/|\/(?!\/))/i.test(value) || value.includes("\\")) continue;
