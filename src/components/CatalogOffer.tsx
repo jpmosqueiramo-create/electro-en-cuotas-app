@@ -46,7 +46,7 @@ export function CatalogOffer({name,id,cash,plans=[],publishedPlans=[],cashEnable
    <Link className="public-link" href="/terms">Identificación de LOOP, condiciones de contratación y cobertura</Link>
    </div>
  </details>
- {cash!==undefined&&id&&<p className="catalog-legal-link">PARA MÁS INFORMACIÓN O LIMITACIONES APLICABLES CONSULTE EN <Link className="public-link" href={'/servicio-de-compra/'+encodeURIComponent(id)+'#condiciones'}>www.cuentahogar.com.ar</Link></p>}
+ {cash!==undefined&&id&&<p className="catalog-legal-link">PARA MÁS INFORMACIÓN O LIMITACIONES APLICABLES CONSULTE EN <Link className="public-link" href={'/productos/'+encodeURIComponent(id)+'#condiciones'}>www.cuentahogar.com.ar</Link></p>}
  {!preview&&<p><a className={hasPlans?'public-button public-product-button':'public-button public-button-dark'} href={id?'/solicitar?id='+encodeURIComponent(id)+(plans.length===1?'&cuotas='+plans[0].count:''):'https://wa.me/5491125659686?text='+encodeURIComponent((hasPlans?'Quiero solicitar la compra por mandato de ':'Hola, quiero consultar las condiciones de ')+name+'.')}>{hasPlans?'Solicitar compra':'Consultar condiciones'}</a></p>}
  </section>;
 }

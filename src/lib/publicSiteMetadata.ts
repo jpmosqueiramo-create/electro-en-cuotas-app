@@ -64,9 +64,9 @@ function productImage(product: PreviewProduct) {
 
 export function catalogPreview(product?: PreviewProduct) {
   return publicSitePreview(
-    product ? `/servicio-de-compra/${encodeURIComponent(product.referenciaId)}` : "/servicio-de-compra",
-    "Catálogo | Cuenta Hogar",
-    "Explorá los productos del catálogo y consultá las condiciones del servicio de compra por mandato.",
+    product ? `/productos/${encodeURIComponent(product.referenciaId)}` : "/productos",
+    product ? product.nombre + " | Cuenta Hogar" : "Catálogo de productos | Cuenta Hogar",
+    "Explorá productos para tu hogar y consultá precios y opciones de pago.",
     product && productImage(product),
   );
 }

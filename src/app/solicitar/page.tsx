@@ -65,7 +65,7 @@ function SolicitarForm() {
     finally{setSubmitting(false);}
   };
 
-  const catalogLink = productoId ? "/servicio-de-compra#productos" : "/";
+  const catalogLink = productoId ? "/productos#productos" : "/";
 
   const canSubmit = !submitting && (!productoId || referenceState === "ready");
 

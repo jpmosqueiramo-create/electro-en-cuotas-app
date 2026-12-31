@@ -125,7 +125,7 @@ export default function HomeTechCatalog() {
               <h1>Todo para tu hogar</h1>
               <p>Elegí el producto y consultá la entrega en tu localidad.</p>
             </div>
-            {homeCatalogVisible && <form action="/servicio-de-compra#productos" role="search">
+            {homeCatalogVisible && <form action="/productos#productos" role="search">
               <input name="q" type="search" aria-label="Buscar en el catálogo" placeholder="Producto, marca o modelo" maxLength={120}/>
               <button type="submit">Buscar</button>
             </form>}
@@ -150,7 +150,7 @@ export default function HomeTechCatalog() {
                               event.currentTarget.src = "/logo-cuenta-hogar-oficial.png";
                             }
                           }} />
-                        <h3><Link href={`/servicio-de-compra/${encodeURIComponent(prod.referenciaId)}`}>{prod.nombre}</Link></h3>
+                        <h3><Link href={`/productos/${encodeURIComponent(prod.referenciaId)}`}>{prod.nombre}</Link></h3>
                         <StoreOffer name={prod.nombre} id={prod.referenciaId} prices={prod.storePrices}/>
                         <CatalogWhatsAppShare productId={prod.referenciaId} name={prod.nombre} />
                         {prod.descripcion && (
@@ -180,7 +180,7 @@ export default function HomeTechCatalog() {
                 </button>
               )}
               <p className="public-note">Gestión de compra por mandato, sujeta a disponibilidad y confirmación de entrega.</p>
-              <Link className="public-link justify-self-start" href="/servicio-de-compra#productos">Ver y filtrar todos los productos</Link>
+              <Link className="public-link justify-self-start" href="/productos#productos">Ver y filtrar todos los productos</Link>
               <a className="public-link justify-self-start" href="#contacto">Consultar por otro producto</a>
             </div>
           </section>

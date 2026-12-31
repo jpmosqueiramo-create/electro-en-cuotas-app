@@ -1,21 +1,17 @@
 import "../public-site.css";
-import { Metadata } from "next";
-import PublicCatalog from "@/components/PublicCatalog";
-import { catalogPreview } from "@/lib/publicSiteMetadata";
+import type { Metadata } from "next";
+import PurchaseService from "@/components/PurchaseService";
+import { publicSitePreview } from "@/lib/publicSiteMetadata";
+
+const title = "Servicio de compra | Cuenta Hogar";
+const description = "Solicitá una propuesta para gestionar tu compra por mandato en Capital Federal y coordinar la entrega en tu localidad.";
 
 export const metadata: Metadata = {
-  title: { absolute: "Catálogo de productos | Cuenta Hogar" },
-  description: "Consultá productos para tu hogar, precios de contado, transferencia y tres cuotas con Visa por Getnet. Gestión de compra por mandato.",
-  keywords: [
-    "Servicio de Compra Cuenta Hogar",
-    "comprar en capital desde el interior",
-    "gestion por mandato de compra",
-    "plan de cuotas cuenta hogar",
-    "recepcion en caba y envio al interior"
-  ],
-  ...catalogPreview(),
+  title: { absolute: title },
+  description,
+  ...publicSitePreview("/servicio-de-compra", title, description),
 };
 
 export default function ServicioDeCompraPage() {
-  return <PublicCatalog />;
+  return <PurchaseService />;
 }

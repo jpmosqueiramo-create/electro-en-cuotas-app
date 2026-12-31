@@ -13,7 +13,7 @@ function testCatalogPreview() {
   const product = publicFixture("heladera 2", "Heladera");
   const photo = "https://images.example.com/catalogo%2Ffrente.jpg?alt=media&v=2";
   const preview = catalogPreview({ ...product, imagenUrls: [photo, "/lateral.jpg"] });
-  assert.equal(preview.openGraph?.url, `${publicSiteOrigin}/servicio-de-compra/heladera%202`);
+  assert.equal(preview.openGraph?.url, `${publicSiteOrigin}/productos/heladera%202`);
   assert.deepEqual(preview.openGraph?.images, [{ url: photo, alt: product.nombre }]);
   assert.deepEqual(preview.twitter?.images, preview.openGraph?.images);
 
@@ -22,7 +22,7 @@ function testCatalogPreview() {
     { url: `${publicSiteOrigin}/fotos/frente%202.jpg`, alt: product.nombre },
   ]);
   const catalog = catalogPreview();
-  assert.equal(catalog.openGraph?.url, `${publicSiteOrigin}/servicio-de-compra`);
+  assert.equal(catalog.openGraph?.url, `${publicSiteOrigin}/productos`);
   for (const imagenUrls of [[], ["data:image/jpeg;base64,AA", "javascript:void(0)", "//example.com"]]) {
     assert.deepEqual(catalogPreview({ ...product, imagenUrls }).openGraph?.images, catalog.openGraph?.images);
   }

@@ -51,6 +51,7 @@ export default function Footer() {
             </h4>
             <ul className="space-y-2 text-xs text-[#9CA3AF]">
               <li><HomeSectionLink section="modelo" className="hover:text-white transition-colors">Cómo Funciona</HomeSectionLink></li>
+              <li><Link href="/productos" className="hover:text-white transition-colors">Productos</Link></li>
               <li><Link href="/servicio-de-compra" className="hover:text-white transition-colors">Servicio de Compra</Link></li>
               <li><Link href="/envios" className="hover:text-white transition-colors">Envíos Low Cost CABA</Link></li>
               <li><Link href="/nosotros" className="hover:text-white transition-colors">Sobre Nosotros</Link></li>

@@ -45,6 +45,6 @@ export const ars=(cents:number)=>(cents/100).toLocaleString("es-AR",{style:"curr
 export function getnetRequest(id:string,name:string,prices:StorePrices) {
   const text="Hola, quiero solicitar un link de pago de Getnet para "+name+
     " con Visa en 3 cuotas de "+ars(prices.visaPayment)+" (total "+ars(prices.visaPayment*3)+")."+
-    " ¿Me confirman disponibilidad y condiciones antes de pagar?\nhttps://www.cuentahogar.com.ar/servicio-de-compra/"+encodeURIComponent(id);
+    " ¿Me confirman disponibilidad y condiciones antes de pagar?\nhttps://www.cuentahogar.com.ar/productos/"+encodeURIComponent(id);
   return "https://wa.me/5491125659686?text="+encodeURIComponent(text);
 }

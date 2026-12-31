@@ -57,16 +57,16 @@ export async function testCatalogOffersP4(){
  try{
   for(const width of [1280,390]){
    await browser.command('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:width===390});
-   await browser.navigate('/servicio-de-compra');
+   await browser.navigate('/productos');
    for(const code of loopCategories){
     const scope="document.querySelector('[data-public-reference=p4-"+code+"]')";
     await browser.until('!!'+scope,'ficha '+code);await browser.evaluate(scope+".scrollIntoView({block:'start'})");
     await browser.screenshot('p4-'+code+'-'+width+'.png');
-    await browser.navigate('/servicio-de-compra/p4-'+code);
+    await browser.navigate('/productos/p4-'+code);
     await browser.until("document.querySelector('h1')?.textContent==='Producto de prueba "+code+"'","detalle "+code);
     await browser.evaluate("document.querySelector('main section').scrollIntoView({block:'start'})");
     await browser.screenshot('p4-ficha-'+code+'-'+width+'.png');
-    await browser.navigate('/servicio-de-compra');
+    await browser.navigate('/productos');
    }
   }
  }finally{await browser.close();}

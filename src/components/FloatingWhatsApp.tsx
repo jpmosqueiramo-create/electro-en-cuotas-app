@@ -7,6 +7,10 @@ import { MessageCircle } from "lucide-react";
 const PHONE_NUMBER = "5491125659686";
 
 function getContextualMessage(pathname: string): string {
+  if (pathname === "/productos" || pathname.startsWith("/productos/")) {
+    return "Hola, estoy viendo el catálogo de Cuenta Hogar. Quisiera consultar disponibilidad, precio y entrega de un producto.";
+  }
+
   if (pathname === "/servicio-de-compra") {
     return `Hola, quiero consultar por el Servicio de Compra de Cuenta Hogar.\n\nNecesito comprar un producto y quisiera conocer cómo funciona la gestión mediante mandato, el plan de cuotas y la entrega en mi localidad.\n\n📍 Localidad:\n🛒 Producto que necesito:\n🔗 Si ya vi alguno, puedo enviarles el modelo, link o presupuesto.\n\n¿Me cuentan cómo sería la propuesta y el plan de cuotas?`;
   }
