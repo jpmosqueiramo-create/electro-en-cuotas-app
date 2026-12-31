@@ -41,7 +41,7 @@ export default function Header() {
           <div className="p-1.5 bg-[#090A0D] border border-[#FFD21A]/40 rounded-xl shadow-md">
             <CuentaHogarLogo className="h-12 sm:h-14" />
           </div>
-          <div className="hidden sm:block lg:hidden xl:block text-left">
+          <div className="hidden sm:block lg:hidden text-left">
             <span className="block text-[10px] font-mono font-bold tracking-widest text-[#FFD21A] uppercase">
               GESTIÓN DE COMPRAS · LOGÍSTICA
             </span>
@@ -62,7 +62,7 @@ export default function Header() {
         </nav>
 
         {/* ACCIONES DEL HEADER */}
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2.5 sm:shrink-0">
           <Link 
             href="/login-afiliado" 
             className="hidden sm:inline-flex items-center gap-1.5 text-xs font-bold text-[#E5E7EB] hover:text-[#FFD21A] border border-[#2D323E] hover:border-[#FFD21A]/50 px-3.5 py-2 rounded-xl transition-all"
@@ -72,7 +72,7 @@ export default function Header() {
           </Link>
 
           <Link
-            href={isProductsPage ? "/productos#productos" : pathname === "/servicio-de-compra" ? "/servicio-de-compra#contacto" : "/#contacto"}
+            href={isProductsPage ? "/productos#productos" : pathname === "/servicio-de-compra" ? "#contacto" : "/#contacto"}
             onClick={() => setMobileMenuOpen(false)}
             className="inline-flex items-center gap-1.5 bg-[#FFD21A] hover:bg-[#FFE052] text-[#111318] text-xs font-extrabold uppercase tracking-wider px-3.5 sm:px-5 py-2.5 rounded-xl transition-all shadow-md shadow-[#FFD21A]/20 transform active:scale-95"
           >

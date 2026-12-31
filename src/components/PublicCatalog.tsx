@@ -105,6 +105,14 @@ export default function PublicCatalog() {
                   onChange={event => changeFilter("q", event.target.value)}
                   placeholder="Buscar por producto, marca o tipo..." />
               </label>
+              <label className="catalog-type-filter">
+                Categoría
+                <select aria-label="Filtrar por tipo de producto" value={params.get("tipo") ?? ""}
+                  onChange={event => changeFilter("tipo", event.target.value)}>
+                  <option value="">Todas</option>
+                  {tipos.map(tipo => <option key={tipo}>{tipo}</option>)}
+                </select>
+              </label>
               <label>
                 Marca
                 <select value={params.get("marca") ?? ""} onChange={event => changeFilter("marca", event.target.value)}>
