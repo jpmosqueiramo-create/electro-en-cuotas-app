@@ -52,7 +52,7 @@ export default function Header() {
         </Link>
 
         {/* MENÚ DE NAVEGACIÓN DESKTOP */}
-        <nav className="hidden lg:flex items-center gap-1 text-xs font-bold uppercase">
+        <nav className={`hidden lg:flex items-center gap-1 text-xs font-bold uppercase ${pathname === "/" ? "lg:max-xl:[&>a]:px-1.5" : ""}`}>
           <HomeSectionLink section="modelo" className={getLinkStyle("/#modelo")}>Cómo Funciona</HomeSectionLink>
           <HomeSectionLink section="soluciones" className={`${getLinkStyle("/#soluciones")} hidden xl:flex`}>Nuestras soluciones</HomeSectionLink>
           <Link href="/productos" className={getLinkStyle("/productos")}>Productos</Link>
@@ -62,7 +62,7 @@ export default function Header() {
         </nav>
 
         {/* ACCIONES DEL HEADER */}
-        <div className="flex items-center gap-2.5 sm:shrink-0">
+        <div className={`flex items-center gap-2.5 ${pathname === "/" ? "" : "sm:shrink-0"}`}>
           <Link 
             href="/login-afiliado" 
             className="hidden sm:inline-flex items-center gap-1.5 text-xs font-bold text-[#E5E7EB] hover:text-[#FFD21A] border border-[#2D323E] hover:border-[#FFD21A]/50 px-3.5 py-2 rounded-xl transition-all"
