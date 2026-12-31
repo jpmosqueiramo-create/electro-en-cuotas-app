@@ -56,7 +56,7 @@ async function main() {
       for (const width of [1280, 390, 320]) { await browser.command('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width < 768 }); await browser.evaluate("document.querySelector('[data-testid=catalog-visibility]').scrollIntoView({block:'start'})"); await browser.overflow('admin catalog visibility ' + width); await browser.screenshot('catalog-visibility-admin-' + width + '.png'); }
       await browser.clickText('Ocultar catálogo público'); await browser.until("document.querySelector('[data-testid=catalog-visibility] [role=status]')?.innerText.includes('Catálogo oculto')", 'hidden saved');
       const publicReads = server.calls.filter(c => c.path === '/api/catalogo').length;
-      await browser.navigate('/'); await browser.until("!!document.querySelector('#contacto')&&performance.getEntriesByType('resource').some(e=>e.name.endsWith('/api/catalogo-visibilidad'))", 'hidden homepage loaded');
+      await browser.navigate('/'); await browser.until("!!document.querySelector('.public-home-banner') && !!document.querySelector('#contacto form')", 'homepage with catalog hidden');
       assert.equal(await browser.evaluate("document.querySelector('#catalogo')===null&&document.querySelector('[data-public-reference]')===null"), true); assert.equal(server.calls.filter(c => c.path === '/api/catalogo').length, publicReads);
       await browser.navigate('/productos');
       await browser.until("document.body.innerText.includes('El catálogo no está disponible')", 'hidden products page loaded');
@@ -68,7 +68,10 @@ async function main() {
       for (const width of [1280, 390, 320]) { await browser.command('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width < 768 }); await browser.evaluate("document.querySelector('[data-testid=affiliate-catalog]').scrollIntoView({block:'start'})"); await browser.overflow('affiliate catalog ' + width); await browser.screenshot('affiliate-catalog-' + width + '.png'); }
       await browser.field('Buscar producto', 'LAVARROPAS sintetico'); assert.equal(await browser.evaluate("document.querySelectorAll('[data-affiliate-reference]').length"), 1); await browser.field('Buscar producto', 'inexistente'); await browser.until("document.querySelector('[data-testid=affiliate-catalog]').innerText.includes('No hay coincidencias')", 'search empty'); await browser.field('Buscar producto', '');
       await browser.evaluate(`window.__FIREBASE_SIGN_IN__(${JSON.stringify(email)},${JSON.stringify(password)}).then(()=>true)`); await browser.navigate('/admin/productos'); await browser.until("document.querySelector('[data-testid=catalog-visibility]')?.innerText.includes('Mostrar catálogo público')", 'persisted hidden'); await browser.clickText('Mostrar catálogo público'); await browser.until("document.querySelector('[data-testid=catalog-visibility] [role=status]')?.innerText.includes('Catálogo visible')", 'visible saved');
-      await browser.navigate('/'); await browser.until("!!document.querySelector('[data-public-reference=affiliate-visible]')", 'homepage restored'); assert.deepEqual(browser.externalFirebase, []); assert(!server.calls.some(c => c.status >= 500));
+      await browser.navigate('/'); await browser.until("!!document.querySelector('.public-home-banner') && !!document.querySelector('#contacto form')", 'homepage with visible products');
+      assert.equal(await browser.evaluate("document.querySelector('#catalogo, [data-public-reference]')===null"), true);
+      assert.equal(server.calls.filter(c => c.path === '/api/catalogo').length, publicReads);
+      assert.deepEqual(browser.externalFirebase, []); assert(!server.calls.some(c => c.status >= 500));
       await browser.navigate('/productos'); await browser.until("!!document.querySelector('[data-public-reference=affiliate-visible]')", 'products catalog restored');
       for (const width of [1280, 390, 320]) { await browser.command('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width < 768 }); await browser.overflow('products visible catalog ' + width); }
       const readsBeforeInvalid = server.calls.filter(c => c.path === '/api/catalogo').length;
@@ -86,7 +89,7 @@ async function main() {
       assert(invalidVisibilityReads.length > 0); assert(invalidVisibilityReads.every(c => c.status === 503));
       assert.equal(await browser.evaluate("document.querySelector('[data-testid=public-catalog]')===null"), true);
       assert.equal(server.calls.filter(c => c.path === '/api/catalogo').length, readsBeforeInvalid);
-      pass('BROWSER_ADMIN_HIDE_BOTH_PUBLIC_PAGES_KEEP_AFFILIATE_RESTORE_BOTH_FAIL_CLOSED_DESKTOP_390_320');
+      pass('BROWSER_ADMIN_HIDE_RESTORE_PRODUCTS_KEEP_HOME_SERVICE_AFFILIATE_FAIL_CLOSED_DESKTOP_390_320');
     } finally { await browser.close(); await server.stop(); }
   }
   assert.deepEqual((await db.collection('catalogo_publico').get()).docs.map(d => d.data()), catalogBefore); assert.deepEqual((await db.collection('productos').get()).docs.map(d => d.data()), privateBefore);

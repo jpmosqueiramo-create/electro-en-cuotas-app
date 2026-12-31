@@ -41,7 +41,7 @@ export default function Header() {
           <div className="p-1.5 bg-[#090A0D] border border-[#FFD21A]/40 rounded-xl shadow-md">
             <CuentaHogarLogo className="h-12 sm:h-14" />
           </div>
-          <div className="hidden sm:block lg:hidden text-left">
+          <div className={pathname === "/" ? "hidden sm:block text-left" : "hidden sm:block lg:hidden text-left"}>
             <span className="block text-[10px] font-mono font-bold tracking-widest text-[#FFD21A] uppercase">
               GESTIÓN DE COMPRAS · LOGÍSTICA
             </span>
