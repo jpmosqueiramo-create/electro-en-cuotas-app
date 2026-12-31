@@ -7,12 +7,12 @@ import {type HistoricalPaymentOrder,type HistoricalLastPayment,historicalAllocat
 export const historicalSalesCollection='ventas_anteriores_v1';
 export async function historicalSalesCommand(db:Firestore,input:unknown,actor:string){
  const o=historicalObject(input,['saleId','commandId','expectedRevision','action','data']),id=historicalId(o.saleId),commandId=historicalId(o.commandId);
- if(!Number.isSafeInteger(o.expectedRevision)||Number(o.expectedRevision)<0||!['CREATE','PAY','REVERSE','COMMISSION','DELETE','SET_VENDOR','SET_FOLLOW_UP'].includes(String(o.action)))historicalFail();
+ if(!Number.isSafeInteger(o.expectedRevision)||Number(o.expectedRevision)<0||!['CREATE','PAY','REVERSE','COMMISSION','DELETE','SET_VENDOR','SET_FOLLOW_UP','SET_CLIENT'].includes(String(o.action)))historicalFail();
  const ref=db.collection(historicalSalesCollection).doc(id),command=ref.collection('commands').doc(commandId),digest=createHash('sha256').update(stable({input,actor})).digest('hex');
  const execute=()=>db.runTransaction(async tx=>{
   const [saved,prior]=await Promise.all([tx.get(ref),tx.get(command)]);
   if(prior.exists){if(prior.data()!.digest!==digest)historicalFail('El identificador de este envío ya fue usado con otros datos.');return prior.data()!.result as {id:string;revision:number};}
-  const now=new Date().toISOString();let sale:HistoricalSale;
+  const now=new Date().toISOString();let sale:HistoricalSale;let previousClient:Record<string,string>|undefined;
   async function vendorName(id:string){
    const vendor=(await tx.get(db.collection('vendedores').doc(historicalId(id)))).data();
    if(!vendor?.activo||typeof vendor.nombre!=='string')historicalFail('Elegí un vendedor afiliado activo.');
@@ -34,6 +34,13 @@ export async function historicalSalesCommand(db:Firestore,input:unknown,actor:st
     historicalObject(o.data,[]);
     tx.create(archived,{sale:saved.data()!,deletedAt:now,deletedBy:actor,revision:sale.revision});
     tx.delete(ref);
+   }else if(o.action==='SET_CLIENT'){
+    const data=historicalObject(o.data,['clientName','clientDocument','phone','locality']);
+    previousClient={clientName:sale.clientName,clientDocument:sale.clientDocument,phone:sale.phone,locality:sale.locality??''};
+    sale.clientName=historicalText(data.clientName,200,true);
+    sale.clientDocument=historicalText(data.clientDocument,50);
+    sale.phone=historicalText(data.phone,50);
+    sale.locality=historicalText(data.locality,120);
    }else if(o.action==='SET_FOLLOW_UP'){
     const data=historicalObject(o.data,['locality','promisedOn','followUpComment']);
     const followUp=historicalFollowUp(data);
@@ -117,7 +124,7 @@ export async function historicalSalesCommand(db:Firestore,input:unknown,actor:st
    }
    if(o.action!=='DELETE'){historicalSummary(sale);tx.set(ref,sale);}
   }
-  const result={id,revision:sale.revision};tx.create(command,{schemaVersion:'HISTORICAL_SALE_COMMAND_V1',digest,actor,at:now,action:o.action,data:o.data,result});return result;
+  const result={id,revision:sale.revision};tx.create(command,{schemaVersion:'HISTORICAL_SALE_COMMAND_V1',digest,actor,at:now,action:o.action,data:o.data,...(previousClient?{previousClient}:{}),result});return result;
  });
  return o.action==='COMMISSION'?withAdminCommissionAccess(db,actor,true,execute):execute();
 }

@@ -1,13 +1,13 @@
 import { Share2 } from "lucide-react";
-import { publicSiteOrigin } from "@/lib/publicSiteMetadata";
+import { catalogShareUrl } from "@/lib/catalogShareUrl";
 
-export default function CatalogWhatsAppShare({ productId, name }: { productId: string; name: string }) {
-  const productUrl = new URL(`/servicio-de-compra/${encodeURIComponent(productId)}`, publicSiteOrigin);
-  const message = `Mirá este producto del catálogo de Cuenta Hogar: ${name}\n${productUrl.href}`;
+export default function CatalogWhatsAppShare({ productId, name, className = "catalog-whatsapp-share" }: { productId: string; name: string; className?: string }) {
+  const productUrl = catalogShareUrl(productId);
+  const message = `Mirá este producto del catálogo de Cuenta Hogar: ${name}\n${productUrl}`;
 
   return (
     <a
-      className="catalog-whatsapp-share"
+      className={className}
       href={`https://wa.me/?text=${encodeURIComponent(message)}`}
       target="_blank"
       rel="noopener noreferrer"

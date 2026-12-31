@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
 import { admin } from "../src/lib/firebaseAdmin";
 import { POST as save } from "../src/app/api/admin/catalogo/referencias/[id]/guardar/route";
+import { POST as direct } from "../src/app/api/afiliado/solicitudes/directa/route";
 import { GET as affiliate } from "../src/app/api/afiliado/catalogo/route";
 import { GET as detail } from "../src/app/api/catalogo/[id]/route";
 import { GET as catalog } from "../src/app/api/catalogo/route";
@@ -24,7 +25,7 @@ async function main() {
   function request(token?:string,data?:unknown) {
     return new NextRequest("http://localhost/api/test",{
       method:data===undefined?"GET":"POST",
-      headers:token?{Authorization:"Bearer "+token}:{},body:data===undefined?undefined:JSON.stringify(data)
+      headers:token?{"Content-Type":"application/json",Authorization:"Bearer "+token}:{},body:data===undefined?undefined:JSON.stringify(data)
     });
   }
   try {
@@ -75,7 +76,18 @@ async function main() {
     const dto=await privateRead();
     assert.deepEqual(dto?.planesPublicados,[{cuotas:8,cuotaEstimada:120000},{cuotas:12,cuotaEstimada:100000}]);
     assert.doesNotMatch(JSON.stringify(dto),/INTERNO|costo|factor|storePrices|visa|transfer|offer/i);
+    const directPreview=(plan:number)=>direct(request(token,{action:"PREVIEW",input:{
+      productId:id,plan,name:"Prueba local",whatsapp:"1100000000",locality:"Local"
+    }}));
+    await product.update({"factoresPlanes.12":4});
+    const quotation=await directPreview(12);
+    assert.equal(quotation.status,200);
+    const {view}=await quotation.json();
+    assert.deepEqual(view.planesOfrecidos,[{cuotas:12,cuotaEstimada:100000}]);
+    assert.doesNotMatch(JSON.stringify(view),/INTERNO|costo|factor|storePrices|visa|transfer|offer/i);
+    assert.equal((await directPreview(1)).status,409);
     await product.update({"planesActivos.12":false});
+    assert.equal((await directPreview(12)).status,409);
     assert.deepEqual((await privateRead())?.planesPublicados,[{cuotas:8,cuotaEstimada:120000}]);
     assert.deepEqual(await read(),published);
     await vendor.update({activo:false});

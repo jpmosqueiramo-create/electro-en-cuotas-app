@@ -9,6 +9,7 @@ export const ADMIN_DESTINATIONS = [
   { id: "historical-sales", label: "Ventas anteriores", href: "/admin/ventas-anteriores", icon: FileText },
   { id: "sellers", label: "Vendedores afiliados", href: "/admin/comisiones", icon: Users },
   { id: "logistics", label: "Logística", href: "/admin/logistica", icon: Truck },
+  { id: "dispatch-guides", label: "Guías de traslado X", href: "/admin/guias-traslado", icon: Truck },
   { id: "clients", label: "Clientes", href: "/admin/clientes", icon: Users },
   { id: "reports", label: "Reportes", href: "/admin/reportes", icon: ChartNoAxesCombined },
   { id: "documents", label: "Documentación", href: "/admin/documentacion", icon: Files },

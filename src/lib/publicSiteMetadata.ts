@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import type { CatalogReferencePublic } from "./catalogReference";
+import { catalogPhotoSize, embeddedCatalogPhoto } from "./embeddedCatalogPhoto";
 
 export const publicSiteOrigin = "https://www.cuentahogar.com.ar";
 
@@ -13,6 +15,7 @@ export function publicSitePreview(
   path: string,
   title: string,
   description: string,
+  image: { url: string; alt: string } = previewImage,
 ): Pick<Metadata, "alternates" | "openGraph" | "twitter"> {
   const url = new URL(path, publicSiteOrigin).href;
 
@@ -23,7 +26,7 @@ export function publicSitePreview(
       description,
       url,
       siteName: "Cuenta Hogar",
-      images: [previewImage],
+      images: [image],
       locale: "es_AR",
       type: "website",
     },
@@ -31,15 +34,39 @@ export function publicSitePreview(
       card: "summary",
       title,
       description,
-      images: [previewImage],
+      images: [image],
     },
   };
 }
 
-export function catalogPreview(path = "/servicio-de-compra") {
+type PreviewProduct = Pick<CatalogReferencePublic, "referenciaId" | "nombre" | "imagenUrls">;
+
+function productImage(product: PreviewProduct) {
+  if (embeddedCatalogPhoto(product.imagenUrls[0])) {
+    return {
+      url: `${publicSiteOrigin}/api/catalogo/${encodeURIComponent(product.referenciaId)}/vista-previa.jpg`,
+      alt: product.nombre,
+      width: catalogPhotoSize,
+      height: catalogPhotoSize,
+    };
+  }
+  for (const source of product.imagenUrls) {
+    const value = source.trim();
+    if (!/^(https?:\/\/|\/(?!\/))/i.test(value) || value.includes("\\")) continue;
+    try {
+      const url = new URL(value, publicSiteOrigin);
+      if (!url.username && !url.password) return { url: url.href, alt: product.nombre };
+    } catch {
+      // Una URL mal formada no debe impedir que se comparta la ficha.
+    }
+  }
+}
+
+export function catalogPreview(product?: PreviewProduct) {
   return publicSitePreview(
-    path,
+    product ? `/servicio-de-compra/${encodeURIComponent(product.referenciaId)}` : "/servicio-de-compra",
     "Catálogo | Cuenta Hogar",
     "Explorá los productos del catálogo y consultá las condiciones del servicio de compra por mandato.",
+    product && productImage(product),
   );
 }

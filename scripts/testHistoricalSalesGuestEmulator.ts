@@ -1,0 +1,91 @@
+import './helpers/requireSafeEmulatorEnvironment';
+import assert from 'node:assert/strict';
+import {randomBytes,randomUUID} from 'node:crypto';
+import {Firestore} from 'firebase-admin/firestore';
+import {admin} from '../src/lib/firebaseAdmin';
+import {historicalSalesCommand,historicalSalesCollection} from '../src/lib/historicalSalesServer';
+import {addHistoricalComment,createHistoricalGuestShare,createHistoricalShare,historicalComments,historicalSharesCollection,listHistoricalShares,readHistoricalShare,revokeHistoricalShare} from '../src/lib/historicalSalesSharingServer';
+import {HistoricalGuestLimitError,HISTORICAL_GUEST_READS_PER_MINUTE} from '../src/lib/historicalSalesGuestServer';
+import {POST as adminPost,GET as adminGet} from '../src/app/api/admin/ventas-anteriores/seguimiento/route';
+import {GET,POST} from '../src/app/api/seguimiento-ventas/[shareId]/route';
+import {POST as accountPost} from '../src/app/api/afiliado/ventas-anteriores/route';
+async function main(){
+ const db=admin.firestore(),prefix='guest-'+randomUUID(),vendorId=prefix+'-vendor',otherVendor=prefix+'-other';
+ const actor='synthetic-admin',saleId=prefix+'-sale',otherSale=prefix+'-other-sale';
+ // No Firebase Auth account or authUid for the guest vendor.
+ await db.collection('vendedores').doc(vendorId).set({activo:true,nombre:'Vendedora sin cuenta sintética'});
+ await db.collection('vendedores').doc(otherVendor).set({activo:true,nombre:'Otra vendedora sintética'});
+ const base={clientName:'Cliente sintética',clientDocument:'PRIVATE-DNI',phone:'PRIVATE-PHONE',product:'Producto sintético',saleDate:'2024-01-01',notes:'PRIVATE-ADMIN',followUpComment:'PRIVATE-FOLLOWUP',originalReference:'PRIVATE-REFERENCE',installments:[{number:1,dueDate:null,amountCents:10000,paidCents:2000,paidOn:'2024-02-01'}]};
+ for(const [id,vendor] of [[saleId,vendorId],[otherSale,otherVendor]])await historicalSalesCommand(db,{saleId:id,commandId:'create',expectedRevision:0,action:'CREATE',data:{...base,vendorId:vendor}},actor);
+ const secret=()=>randomBytes(32).toString('hex');
+ const create={action:'CREATE_LINK',id:randomUUID(),vendorId,saleIds:[saleId],accessToken:secret()};
+ const [first,again]=await Promise.all([createHistoricalGuestShare(db,create,actor),createHistoricalGuestShare(db,create,actor)]);assert.deepEqual(first,again);
+ assert.equal(Date.parse(first.expiresAt)-Date.parse(first.createdAt),7*86400000);assert.equal(first.accessMode,'LINK');
+ const stored=(await db.collection(historicalSharesCollection).doc(first.id).get()).data()!;
+ assert(!JSON.stringify(stored).includes(create.accessToken),'raw token must not be persisted');assert(!JSON.stringify(first).includes(create.accessToken),'raw token must not be returned');assert.equal(stored.affiliateUid,null);assert.equal(stored.tokenHash.length,64);
+ await assert.rejects(createHistoricalGuestShare(db,{...create,accessToken:secret()},actor));
+ await assert.rejects(createHistoricalGuestShare(db,{...create,id:randomUUID(),saleIds:[otherSale]},actor));
+ await assert.rejects(createHistoricalShare(db,{action:'CREATE',id:randomUUID(),vendorId,saleIds:[saleId]},actor),'account link still requires authUid');
+ const principal={guestToken:create.accessToken};
+ await assert.rejects(readHistoricalShare(db,first.id,{guestToken:secret()}));await assert.rejects(readHistoricalShare(db,first.id,{guestToken:''}));
+ await assert.rejects(readHistoricalShare(db,first.id,{uid:'forged',email:'fake@example.invalid',emailVerified:true}));
+ const visible=await readHistoricalShare(db,first.id,principal);assert.equal(visible.items[0].lastPaymentDate,'2024-02-01');assert(!JSON.stringify(visible).includes('PRIVATE-'));
+ const before=(await db.collection(historicalSalesCollection).doc(saleId).get()).data()!;
+ const note={shareId:first.id,saleId,commandId:randomUUID(),text:'Consulta sintética desde enlace.'};
+ await Promise.all([addHistoricalComment(db,note,principal),addHistoricalComment(db,note,principal)]);
+ const saved=(await db.collection(historicalSalesCollection).doc(saleId).collection('affiliate_comments').doc(note.commandId).get()).data()!;
+ assert.equal(saved.actorUid,null);assert.equal(saved.authorKind,'LINK');
+ const after=(await db.collection(historicalSalesCollection).doc(saleId).get()).data()!;const {affiliateFollowUp,...financial}=after;assert.deepEqual(financial,before);assert.equal(affiliateFollowUp.count,1);
+ await assert.rejects(addHistoricalComment(db,{...note,text:'Otro texto'},principal));await assert.rejects(addHistoricalComment(db,{...note,saleId:otherSale},principal));await assert.rejects(addHistoricalComment(db,{...note,actorUid:'fake'},principal));await assert.rejects(addHistoricalComment(db,{...note,commandId:randomUUID(),text:'x'.repeat(2001)},principal));
+ assert.equal((await historicalComments(db,saleId,null,{shareId:first.id,actor:principal})).items[0].authorKind,'LINK');
+ const endpoint='http://localhost:3300/api/seguimiento-ventas/'+first.id,ctx={params:Promise.resolve({shareId:first.id})};
+ const post=(body:unknown,cookie?:string,origin='http://localhost:3300')=>POST(new Request(endpoint,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',...(cookie?{Cookie:cookie}:{})},body:JSON.stringify(body)}),ctx);
+ assert.equal((await GET(new Request(endpoint),ctx)).status,403);
+ assert.equal((await post({action:'OPEN',accessToken:secret()})).status,403);
+ assert.equal((await post({action:'OPEN',accessToken:create.accessToken},undefined,'https://evil.invalid')).status,403);
+ const opened=await post({action:'OPEN',accessToken:create.accessToken});assert.equal(opened.status,200);const setCookie=opened.headers.get('set-cookie')!;
+ assert(setCookie.includes('HttpOnly'));assert(setCookie.toLowerCase().includes('samesite=strict'));assert(setCookie.includes('Path=/api/seguimiento-ventas/'+first.id));
+ assert(!JSON.stringify(await opened.json()).includes(create.accessToken));assert.equal(opened.headers.get('cache-control'),'private, no-store');
+ const cookie=setCookie.split(';')[0];
+ assert.equal((await GET(new Request(endpoint,{headers:{Cookie:cookie}}),ctx)).status,200);
+ assert.equal((await GET(new Request(endpoint,{headers:{Cookie:cookie,'sec-fetch-site':'cross-site'}}),ctx)).status,403);
+ assert.equal((await GET(new Request(endpoint+'?saleId='+otherSale,{headers:{Cookie:cookie}}),ctx)).status,403);
+ assert.equal((await post({action:'PAY',saleId,commandId:randomUUID(),text:'invalid'},cookie)).status,403);
+ assert.equal((await post({action:'COMMENT',saleId,commandId:randomUUID(),text:'HTTP sintético'},cookie)).status,200);
+ assert.equal((await accountPost(new Request('http://localhost:3300/api/afiliado/ventas-anteriores',{method:'POST',headers:{Origin:'http://localhost:3300','Content-Type':'application/json',Cookie:cookie},body:JSON.stringify(note)}))).status,403);
+ // Existing admin authorization remains required for creation and listing.
+ const adminEndpoint='http://localhost:3300/api/admin/ventas-anteriores/seguimiento';
+ assert.equal((await adminPost(new Request(adminEndpoint,{method:'POST',headers:{Origin:'http://localhost:3300','Content-Type':'application/json'},body:JSON.stringify(create)}))).status,401);
+ assert.equal((await adminGet(new Request(adminEndpoint+'?vendorId='+vendorId))).status,401);
+ for(const root of [historicalSharesCollection+'/'+first.id,historicalSalesCollection+'/'+saleId,historicalSalesCollection+'/'+saleId+'/affiliate_comments/'+note.commandId]){
+  const url='http://'+process.env.FIRESTORE_EMULATOR_HOST+'/v1/projects/demo-cuenta-hogar/databases/(default)/documents/'+root;
+  assert.equal((await fetch(url)).status,403);assert.equal((await fetch(url,{method:'PATCH',headers:{'Content-Type':'application/json'},body:'{"fields":{}}'})).status,403);
+ }
+ // Rotate atomically, with safe response-loss retries and invalidation of the old cookie.
+ const renewal={action:'RENEW_LINK',id:randomUUID(),previousId:first.id,accessToken:secret()};
+ const renewals=await Promise.all([createHistoricalGuestShare(db,renewal,actor),createHistoricalGuestShare(db,renewal,actor)]);assert.deepEqual(renewals[0],renewals[1]);
+ assert((await db.collection(historicalSharesCollection).doc(first.id).get()).get('revokedAt'));
+ assert.equal((await GET(new Request(endpoint,{headers:{Cookie:cookie}}),ctx)).status,403);
+ await assert.rejects(addHistoricalComment(db,{...note,commandId:randomUUID()},principal));
+ const renewedPrincipal={guestToken:renewal.accessToken};assert.equal((await readHistoricalShare(db,renewal.id,renewedPrincipal)).items.length,1);
+ const otherRenewal={...renewal,id:randomUUID(),accessToken:secret()};await assert.rejects(createHistoricalGuestShare(db,otherRenewal,actor));
+ const renewedNote={...note,shareId:renewal.id,commandId:randomUUID()};
+ const usage=db.collection(historicalSharesCollection).doc(renewal.id).collection('guest_limits').doc('current');
+ await usage.set({window:Math.floor(Date.now()/60000),read:0,comment:9});
+ const race=await Promise.allSettled([addHistoricalComment(db,renewedNote,renewedPrincipal),addHistoricalComment(db,{...renewedNote,commandId:randomUUID()},renewedPrincipal)]);assert.equal(race.filter(x=>x.status==='fulfilled').length,1);assert(race.some(x=>x.status==='rejected'&&x.reason instanceof HistoricalGuestLimitError));
+ const persisted=(await db.collection(historicalSalesCollection).doc(saleId).collection('affiliate_comments').where('shareId','==',renewal.id).get()).docs[0];await addHistoricalComment(db,{...renewedNote,commandId:persisted.id},renewedPrincipal); // Retry works even at quota.
+ await usage.set({window:Math.floor(Date.now()/60000),read:HISTORICAL_GUEST_READS_PER_MINUTE-1,comment:0});
+ const freshDb=new Firestore({projectId:'demo-cuenta-hogar'});
+ const reads=await Promise.allSettled([readHistoricalShare(db,renewal.id,renewedPrincipal),readHistoricalShare(freshDb,renewal.id,renewedPrincipal)]);assert.equal(reads.filter(x=>x.status==='fulfilled').length,1);await freshDb.terminate();
+ const rateResponse=await GET(new Request('http://localhost:3300/api/seguimiento-ventas/'+renewal.id,{headers:{Cookie:'ch_historical_link='+renewal.accessToken}}),{params:Promise.resolve({shareId:renewal.id})});assert.equal(rateResponse.status,429);assert.equal(rateResponse.headers.get('retry-after'),'60');
+ await usage.set({window:Math.floor(Date.now()/60000)-1,read:120,comment:10});assert.equal((await readHistoricalShare(db,renewal.id,renewedPrincipal)).items.length,1);
+ await db.collection('vendedores').doc(vendorId).update({activo:false});await assert.rejects(readHistoricalShare(db,renewal.id,renewedPrincipal));await db.collection('vendedores').doc(vendorId).update({activo:true});
+ await historicalSalesCommand(db,{saleId,commandId:'reassign',expectedRevision:1,action:'SET_VENDOR',data:{vendorId:otherVendor}},actor);
+ assert.equal((await readHistoricalShare(db,renewal.id,renewedPrincipal)).items.length,0);await assert.rejects(addHistoricalComment(db,{...renewedNote,commandId:randomUUID()},renewedPrincipal));
+ await db.collection(historicalSharesCollection).doc(renewal.id).update({expiresAt:'2020-01-01T00:00:00.000Z'});await assert.rejects(readHistoricalShare(db,renewal.id,renewedPrincipal));
+ await revokeHistoricalShare(db,renewal.id,actor);await revokeHistoricalShare(db,renewal.id,actor);
+ const metadata=await listHistoricalShares(db,vendorId,null);assert.equal(metadata.items.length,2);assert(!JSON.stringify(metadata).includes(renewal.accessToken));assert(!JSON.stringify(metadata).includes('tokenHash'));
+ console.log('PASS guest links: 7-day expiry, hash-only persistence, scoped cookies, no login, no account downgrade, private projection, comments/idempotency, atomic rotation/revocation, persistent concurrent limits, reassignment and direct Firestore denial');
+ await admin.app().delete();
+}
+main().catch(e=>{console.error(e);process.exitCode=1;});
