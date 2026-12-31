@@ -4,10 +4,14 @@ import {admin} from '@/lib/firebaseAdmin';
 import {historicalJson} from '@/lib/historicalSalesHttp';
 import {contractHeaders} from '@/lib/contractV2Http';
 import {HistoricalSaleError} from '@/lib/historicalSales';
-import {historicalSaleDetail,historicalSalesCommand,listHistoricalSales} from '@/lib/historicalSalesServer';
+import {historicalSaleDetail,historicalSalesCommand,historicalTransferOptions,listHistoricalSales} from '@/lib/historicalSalesServer';
 export const runtime='nodejs';
 async function authorize(req:Request){const result=await verifyAdminAuth(req);if(result.authorized&&!(await admin.auth().getUser(result.uid!).catch(()=>null))?.emailVerified)return {authorized:false,errorResponse:NextResponse.json({error:'Verificá tu correo administrativo.'},{status:403,headers:contractHeaders})};return result;}
 export async function GET(req:Request){const auth=await authorize(req);if(!auth.authorized)return auth.errorResponse!;try{const url=new URL(req.url);
+ if (url.searchParams.size === 1 && url.searchParams.has('assignment')) {
+  const options = await historicalTransferOptions(admin.firestore(), url.searchParams.get('assignment')!, auth.uid!);
+  return NextResponse.json(options, { headers: contractHeaders });
+ }
  if(url.search==='?vendors=1'){
   const list=await admin.firestore().collection('vendedores').where('activo','==',true).select('nombre').get();
   const vendedores=list.docs.map(doc=>({id:doc.id,nombre:doc.get('nombre')})).filter(v=>typeof v.nombre==='string').sort((a,b)=>a.nombre.localeCompare(b.nombre,'es'));

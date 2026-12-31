@@ -2,28 +2,40 @@ import {createHash} from 'node:crypto';
 import {FieldPath,type DocumentReference,type Firestore} from 'firebase-admin/firestore';
 import {withAdminCommissionAccess} from './affiliateCommissionAccess';
 import {obtenerConfiguracionComisionVigente, meEsBasisPointsValido, type LedgerComisionMovimiento} from './commissionsEngine';
+import {activeHistoricalVendor,assignHistoricalVendor,availableHistoricalSources,parseVendorAssignment} from './historicalVendorServer';
 import {stable} from './contractV2';
 import {type HistoricalPaymentOrder,type HistoricalLastPayment,historicalAllocation,historicalFollowUp,historicalDate,historicalAmount,historicalFail,historicalId,historicalObject,historicalSummary,historicalText,parseHistoricalSale,HISTORICAL_SALES_VERSION,type HistoricalSale,type HistoricalPayment} from './historicalSales';
 export const historicalSalesCollection='ventas_anteriores_v1';
+export async function historicalTransferOptions(db: Firestore, id: string, actor: string) {
+  const ref = db.collection(historicalSalesCollection).doc(historicalId(id));
+  return withAdminCommissionAccess(db, actor, true, () => db.runTransaction(async tx => {
+    const sale = (await tx.get(ref)).data() as HistoricalSale | undefined;
+    if (sale?.schemaVersion !== HISTORICAL_SALES_VERSION || sale.id !== id) historicalFail('Venta no disponible.');
+    const commissions = sale.commissionByInstallment ?? {};
+    const available = await availableHistoricalSources(db, tx, Object.values(commissions));
+    const transferable = Object.entries(commissions)
+      .filter(([, c]) => available.get(c.movementId) === c.amountCents)
+      .map(([n]) => Number(n));
+    return { revision: sale.revision, transferable };
+  }, { readOnly: true }));
+}
+
 export async function historicalSalesCommand(db:Firestore,input:unknown,actor:string){
  const o=historicalObject(input,['saleId','commandId','expectedRevision','action','data']),id=historicalId(o.saleId),commandId=historicalId(o.commandId);
- if(!Number.isSafeInteger(o.expectedRevision)||Number(o.expectedRevision)<0||!['CREATE','PAY','REVERSE','COMMISSION','DELETE','SET_VENDOR','SET_FOLLOW_UP'].includes(String(o.action)))historicalFail();
+ if(!Number.isSafeInteger(o.expectedRevision)||Number(o.expectedRevision)<0||typeof o.action!=='string'||!['CREATE','PAY','REVERSE','COMMISSION','DELETE','SET_VENDOR','SET_FOLLOW_UP'].includes(o.action))historicalFail();
  const ref=db.collection(historicalSalesCollection).doc(id),command=ref.collection('commands').doc(commandId),digest=createHash('sha256').update(stable({input,actor})).digest('hex');
+ const assignment=o.action==='SET_VENDOR'?parseVendorAssignment(o.data):null;
  const execute=()=>db.runTransaction(async tx=>{
   const [saved,prior]=await Promise.all([tx.get(ref),tx.get(command)]);
   if(prior.exists){if(prior.data()!.digest!==digest)historicalFail('El identificador de este envío ya fue usado con otros datos.');return prior.data()!.result as {id:string;revision:number};}
   const now=new Date().toISOString();let sale:HistoricalSale;
-  async function vendorName(id:string){
-   const vendor=(await tx.get(db.collection('vendedores').doc(historicalId(id)))).data();
-   if(!vendor?.activo||typeof vendor.nombre!=='string')historicalFail('Elegí un vendedor afiliado activo.');
-   return vendor.nombre as string;
-  }
+  let assignmentAudit;
   const archived=ref.collection('archive').doc('deleted');
   if(o.action==='CREATE'){
    if((await tx.get(archived)).exists)historicalFail('Esta venta fue eliminada.');
    if(saved.exists||o.expectedRevision!==0)historicalFail('La venta ya existe. Actualizá el listado antes de reintentar.');
    const {installments,...data}=parseHistoricalSale(o.data);sale={...data,schemaVersion:HISTORICAL_SALES_VERSION,id,revision:1,installments:installments.map(({number,dueDate,amountCents})=>({number,dueDate,amountCents})),collectionCount:installments.map(q=>q.paidCents?1:0),paidByInstallment:installments.map(q=>q.paidCents),lastPaidOnByInstallment:installments.map(q=>q.paidOn),createdAt:now,createdBy:actor,updatedAt:now,updatedBy:actor};
-   if(sale.vendorId)sale.vendorName=await vendorName(sale.vendorId);
+   if(sale.vendorId)sale.vendorName=(await activeHistoricalVendor(db,tx,sale.vendorId)).name;
    for(const q of installments)if(q.paidCents){const paymentId=`initial_${String(q.number).padStart(3,'0')}`;const p:HistoricalPayment={id:paymentId,installmentNumber:q.number,amountCents:q.paidCents,...(q.receivedArsCents?{receivedArsCents:q.receivedArsCents}:{}),paidOn:q.paidOn!,kind:'HISTORICAL',reference:'Cargado al incorporar la venta anterior',recordedAt:now,recordedBy:actor,reversedAt:null,reversedBy:null,reversalReason:null};tx.create(ref.collection('payments').doc(paymentId),p);}
    tx.create(ref,sale);
   }else{
@@ -41,11 +53,9 @@ export async function historicalSalesCommand(db:Firestore,input:unknown,actor:st
     delete sale.promisedOn;
     delete sale.followUpComment;
     Object.assign(sale,followUp);
-   }else if(o.action==='SET_VENDOR'){
-    const {vendorId}=historicalObject(o.data,['vendorId']);
-    if(Object.keys(sale.commissionByInstallment??{}).length)historicalFail('La venta ya tiene comisiones registradas.');
-    if(vendorId===''){delete sale.vendorId;delete sale.vendorName;}
-    else{sale.vendorId=historicalId(vendorId);sale.vendorName=await vendorName(sale.vendorId);}
+   }else if(assignment){
+    if(sale.id!==id)historicalFail('Registro histórico incompatible.');
+    assignmentAudit=await assignHistoricalVendor(db,tx,sale,assignment,commandId);
    }else if(o.action==='PAY'){
     const data=historicalObject(o.data,['installmentNumber','amountCents','paidOn','kind','reference',...(sale.currency==='USD'?['receivedArsCents']:[])]),number=Number(data.installmentNumber),amountCents=historicalAmount(data.amountCents),paidOn=historicalDate(data.paidOn);
     if(!Number.isInteger(data.installmentNumber)||!sale.installments[number-1]||paidOn<sale.saleDate||!['HISTORICAL','FOLLOW_UP'].includes(String(data.kind)))historicalFail('Revisá la cuota y la fecha del pago.');
@@ -117,9 +127,9 @@ export async function historicalSalesCommand(db:Firestore,input:unknown,actor:st
    }
    if(o.action!=='DELETE'){historicalSummary(sale);tx.set(ref,sale);}
   }
-  const result={id,revision:sale.revision};tx.create(command,{schemaVersion:'HISTORICAL_SALE_COMMAND_V1',digest,actor,at:now,action:o.action,data:o.data,result});return result;
+  const result={id,revision:sale.revision};tx.create(command,{schemaVersion:'HISTORICAL_SALE_COMMAND_V1',digest,actor,at:now,action:o.action,data:o.data,result,...(assignmentAudit?{assignmentAudit}:{})});return result;
  });
- return o.action==='COMMISSION'?withAdminCommissionAccess(db,actor,true,execute):execute();
+ return o.action==='COMMISSION'||assignment?.numbers.length?withAdminCommissionAccess(db,actor,true,execute):execute();
 }
 async function lastPaymentForOrder(ref:DocumentReference,field:HistoricalPaymentOrder):Promise<HistoricalLastPayment|null>{
  const receipts=ref.collection('payments');

@@ -24,7 +24,42 @@ El selector del panel admite de 1 a 12 cuotas. La consulta y el seguimiento cons
 
 En una cuota en USD, cada pago guarda los centavos de dólar aplicados y receivedArsCents, los centavos de pesos efectivamente recibidos. El operador indica ambos importes, también al incorporar pagos anteriores. Los pagos parciales pueden tener equivalencias distintas. La reversión conserva el recibo y devuelve al saldo la cantidad aplicada en la moneda original. Para la comisión manual de una cuota en USD completamente pagada, la base en pesos es la suma de los recibos vigentes de esa cuota.
 
-El alta y el comando SET_VENDOR reutilizan vendorId y vendorName. Administración puede corregir la asignación hasta registrar una comisión. La asignación sola no genera movimientos. Los cambios son compatibles con la lectura de las ventas ya registradas y no requieren migración.
+### Reasignar una venta y sus comisiones
+
+En el detalle de **Ventas anteriores**, Administración puede elegir **Reasignar
+venta** y seleccionar un vendedor afiliado activo. Las comisiones anteriores se
+conservan por defecto. Al marcar una o varias cuotas, el resumen indica el total
+en pesos que se trasladará al confirmar. También se pueden trasladar después al
+vendedor afiliado actual. Solo se puede dejar la venta sin asignar si todavía no
+tiene comisiones. Las nuevas comisiones siguen requiriendo autorización por cuota
+y usan la configuración vigente del vendedor afiliado de la venta.
+
+El comando `SET_VENDOR` acepta `vendorId` (string) y `commissionInstallments`
+(array de números de cuota enteros, sin repetir). Para una venta con comisiones
+el array es obligatorio. Una lista vacía cambia únicamente la venta. El formato
+anterior sigue siendo válido para ventas sin comisiones. La venta mantiene
+`vendorId` y `vendorName`. Cada entrada de `commissionByInstallment` conserva
+el importe en pesos, la base, el porcentaje, la configuración, el autor y la
+fecha originales. Solo cambian su vendedor afiliado y el `movementId` vigente.
+
+El traslado requiere los permisos de escritura de comisiones. Al abrir la
+reasignación, el panel consulta `GET /api/admin/ventas-anteriores?assignment=<id>`.
+La respuesta contiene la revisión de la venta y los números de cuota disponibles
+en `transferable`. Si la verificación falla, solo se permite cambiar la venta.
+Al guardar, la transacción vuelve a verificar la revisión y la disponibilidad
+íntegra de cada movimiento mediante el cálculo FIFO de las liquidaciones. Si una cuota tiene una reversa o
+está incluida, incluso parcialmente, en una liquidación confirmada o pagada,
+el envío completo se rechaza. Se puede desmarcar esa cuota y confirmar el resto.
+
+Por cada comisión trasladada se agrega una `REVERSA_COMISION` vinculada al
+movimiento original y un `AJUSTE_ADMINISTRATIVO` del mismo importe para el
+destino en `ledger_comisiones_movimientos`. Ambos conservan `historicalSaleId`
+y `cuotaNumero`. La cuenta corriente y las liquidaciones leen estos movimientos
+sin cambios. La venta, los movimientos y el comando se guardan juntos. El
+comando incluye `assignmentAudit` con `previousVendorId`, `vendorId` (strings)
+y `transfers` (array de objetos con `number` entero, `previousVendorId`,
+`previousMovementId`, `reversalId` y `movementId` strings). Repetir el mismo
+envío no duplica movimientos. No se requiere migración de ventas ni de comandos.
 
 ## Persistencia y compatibilidad
 
@@ -60,7 +95,7 @@ con correo verificado. Las reglas actuales por defecto son sólo Administración
 no se modifican ni despliegan Rules. Cliente y vendedor afiliado no tienen acceso.
 
 El módulo no crea contratos, pagarés, recibos X, cuentas de cliente, movimientos de
-ledger ni custodia de efectivo por el solo registro del pago. La comisión requiere un comando administrativo independiente. Tampoco aparece en sus totales actuales.
+ledger ni custodia de efectivo por el solo registro del pago. Generar una comisión requiere un comando administrativo independiente. Tampoco aparece en sus totales actuales.
 La navegación, página y API son sus únicos consumidores. Una eventual integración
 con esos circuitos requiere una tarea separada; esta carga no presume nuevos cobros.
 
@@ -73,6 +108,9 @@ con esos circuitos requiere una tarea separada; esta carga no presume nuevos cob
 - runHistoricalSalesBrowser: carga y revisión, fechas originales, pago parcial,
   pago nuevo, reversa, búsqueda, persistencia tras recarga y reintento de carga
   guardada con respuesta interrumpida, sin duplicación, en 1280/390 px.
+- testHistoricalReassignmentEmulator cubre traspasos parciales, importes originales
+  de ventas en USD, liquidaciones, concurrencia y reintentos. Con
+  `TEST_HISTORICAL_BROWSER=1` incluye el flujo en Chrome a 390 y 1280 px.
 - TypeScript, ESLint y build; sin datos productivos en las pruebas.
 
 El filtro **Con cuotas vencidas · más de un mes sin cobros** incluye ventas con saldo pendiente cuando pasó más de un mes calendario desde el último pago efectivo vigente, incluso parcial. Sin pagos se usa la fecha original de venta. Se toma el día de Argentina y, si el mes siguiente es más corto, su último día. El filtro ordena todas las páginas desde la fecha de referencia más antigua y conserva los vencimientos originales de las cuotas.

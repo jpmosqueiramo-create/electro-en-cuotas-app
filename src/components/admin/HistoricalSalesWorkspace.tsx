@@ -15,6 +15,89 @@ type Row=HistoricalSale&{lastPayment?:HistoricalLastPayment|null;summary:ReturnT
 type Detail=Row&{payments:HistoricalPayment[];nextPaymentCursor:string|null};
 type Draft=HistoricalSaleInput&{id:string};
 function Summary({summary:s,currency='ARS'}:{currency?:string;summary:Row['summary']}){return <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">{[['Total original',money(s.totalCents,currency)],['Pagado',money(s.paidCents,currency)],['Saldo pendiente',money(s.balanceCents,currency)],['Cuotas pagadas',`${s.paidInstallmentCount} de ${s.installments.length}`]].map(([label,value])=><div key={label} className="min-w-0 rounded-xl bg-background-main p-3"><dt className="text-xs text-text-secondary">{label}</dt><dd className="break-words font-semibold tabular-nums">{value}</dd></div>)}</dl>;}
+function HistoricalVendorAssignment({ sale, busy, vendors, start, save }: {
+  sale: HistoricalSale;
+  busy: boolean;
+  vendors: { id: string; nombre: string }[];
+  start: (ready: (transferable: number[] | null) => void) => void;
+  save: (vendorId: string, commissionInstallments: number[]) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [destination, setDestination] = useState(sale.vendorId ?? '');
+  const [transferable, setTransferable] = useState<number[] | null>(null);
+  const [selected, setSelected] = useState<number[]>([]);
+  const commissions = Object.entries(sale.commissionByInstallment ?? {});
+  const target = vendors.find(v => v.id === destination);
+  const changed = destination !== (sale.vendorId ?? '');
+  const candidates = commissions.filter(([, c]) => c.vendorId !== destination);
+  const eligible = candidates.filter(([n]) => transferable?.includes(Number(n)));
+  const total = eligible.reduce((sum, [n, c]) => selected.includes(Number(n)) ? sum + c.amountCents : sum, 0);
+  const current = sale.vendorName || sale.vendorId || 'Sin asignar';
+
+  function choose(id: string) {
+    setDestination(id);
+    setSelected([]);
+  }
+
+  return <section className="min-w-0 space-y-3 rounded-xl border border-border-color p-3" aria-label="Asignación de la venta">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="min-w-0 break-words">
+        <h3 className="text-sm text-text-secondary">Vendedor afiliado actual</h3>
+        <p className="font-semibold">{current}</p>
+      </div>
+      {!editing && <button type="button" className={button} disabled={busy} onClick={() => start(available => {
+        setTransferable(available);
+        choose(sale.vendorId ?? '');
+        setEditing(true);
+      })}>{sale.vendorId ? 'Reasignar venta' : 'Asignar vendedor afiliado'}</button>}
+    </div>
+    {editing && <fieldset disabled={busy} className="min-w-0 space-y-3">
+      <label className="block text-sm font-semibold">Vendedor afiliado de destino
+        <select className={control} name="assignmentVendor" value={destination} onChange={e => choose(e.target.value)}>
+          {!commissions.length && <option value="">Sin asignar</option>}
+          {sale.vendorId && !vendors.some(v => v.id === sale.vendorId) &&
+            <option disabled value={sale.vendorId}>{current} (inactivo)</option>}
+          {vendors.map(v => <option key={v.id} value={v.id}>{v.nombre}</option>)}
+        </select>
+      </label>
+      {!vendors.length && <p role="status">No hay vendedores afiliados activos disponibles.</p>}
+      {commissions.length > 0 && <div className="space-y-2 text-sm">
+        <h4 className="font-semibold">Comisiones registradas</h4>
+        {transferable === null ? <p role="alert">No se pudo verificar qué comisiones podés trasladar. Podés cambiar solo la venta o volver a intentarlo.</p>
+          : target && candidates.length > 0 ? <>
+          {eligible.length > 0 && <p>Marcá las que querés trasladar a <strong>{target.nombre}</strong>. Las demás quedan con su vendedor afiliado actual.</p>}
+          {eligible.length > 1 && <button type="button" className="min-h-11 font-semibold text-brand-primary"
+            onClick={() => setSelected(selected.length === eligible.length ? [] : eligible.map(([n]) => Number(n)))}>
+            {selected.length === eligible.length ? 'Desmarcar todas' : 'Seleccionar todas'}
+          </button>}
+          <div className="max-h-60 divide-y divide-border-color overflow-y-auto">
+            {candidates.map(([n, c]) => <label key={n} className="flex min-h-11 items-center gap-3 py-2">
+              <input type="checkbox" name="transferCommission" value={n} className="size-5 shrink-0 accent-brand-primary"
+                disabled={!transferable.includes(Number(n))} checked={selected.includes(Number(n))} onChange={e => setSelected(e.target.checked
+                  ? [...selected, Number(n)] : selected.filter(value => value !== Number(n)))}/>
+              <span className="min-w-0 flex-1 break-words">Cuota {n} · {c.vendorName}
+                {!transferable.includes(Number(n)) && <small className="block text-text-secondary">No disponible para trasladar</small>}
+              </span>
+              <strong className="tabular-nums">{money(c.amountCents)}</strong>
+            </label>)}
+          </div>
+          <p className="text-text-secondary">Se conserva el importe original en pesos. Las comisiones con reversa o liquidación confirmada o pagada quedan bloqueadas.</p>
+        </> : <p>Elegí otro vendedor afiliado para trasladar comisiones.</p>}
+      </div>}
+      {(changed || selected.length > 0) && <div role="status" className="space-y-1 break-words rounded-xl bg-background-main p-3 text-sm">
+        {changed && <p>{destination ? <>La venta pasará a <strong>{target?.nombre}</strong>.</> : 'La venta quedará sin asignar.'}</p>}
+        {selected.length > 0 ? <p>Se trasladará {money(total)} en {selected.length === 1 ? 'una comisión' : selected.length + ' comisiones'} a <strong>{target?.nombre}</strong>.</p>
+          : commissions.length > 0 && <p>Las comisiones ya generadas se mantienen sin cambios.</p>}
+      </div>}
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className={primary} disabled={busy || (!changed && !selected.length) || (!!destination && !target)}
+          onClick={() => save(destination, selected)}>{sale.vendorId ? 'Confirmar reasignación' : 'Guardar vendedor afiliado'}</button>
+        <button type="button" className={button} onClick={() => setEditing(false)}>Cancelar</button>
+      </div>
+    </fieldset>}
+  </section>;
+}
+
 export function HistoricalSalesWorkspace(){
  const {user}=useAuth();const [rows,setRows]=useState<Row[]|null>(null),[cursor,setCursor]=useState<string|null>(null),[draft,setDraft]=useState<Draft|null>(null),[detail,setDetail]=useState<Detail|null>(null);
  const [vendorFilter,setVendorFilter]=useState('');
@@ -34,7 +117,7 @@ export function HistoricalSalesWorkspace(){
  const [confirmDelete,setConfirmDelete]=useState(false);
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[selected,setSelected]=useState(0),[payAmount,setPayAmount]=useState(''),[paidOn,setPaidOn]=useState(argentinaBusinessDate),[kind,setKind]=useState('FOLLOW_UP'),[reference,setReference]=useState(''),[reversing,setReversing]=useState(''),[reason,setReason]=useState('');
  const [commissionRow,setCommissionRow]=useState(0),[vendorId,setVendorId]=useState(''),[vendorOptions,setVendorOptions]=useState<{id:string;nombre:string}[]>([]);
- const [receivedPesos,setReceivedPesos]=useState(''),[assigned,setAssigned]=useState('');
+ const [receivedPesos,setReceivedPesos]=useState('');
  async function loadVendors(){
    const data=await request('?vendors=1');
    setVendorOptions(data.vendedores);
@@ -68,7 +151,7 @@ export function HistoricalSalesWorkspace(){
   return ()=>{active=false;latestLoad.current=null;};
  },[load,user]);
  async function act(work:()=>Promise<void>){if(flight.current)return;flight.current=true;setBusy(true);setError('');setNotice('');try{await work();}catch(e){setError(e instanceof Error?e.message:'No se pudo guardar.');}finally{flight.current=false;setBusy(false);}}
- async function open(id:string){const data=await request('?id='+encodeURIComponent(id));if(!data.sale)throw Error('Venta no disponible.');setConfirmDelete(false);setDetail(data.sale);setEditedLocality(data.sale.locality??'');setPromisedOn(data.sale.promisedOn??'');setFollowUpComment(data.sale.followUpComment??'');setAssigned(data.sale.vendorId??'');setCommissionRow(0);setSelected(0);setReversing('');setReason('');}
+ async function open(id:string){const data=await request('?id='+encodeURIComponent(id));if(!data.sale)throw Error('Venta no disponible.');setConfirmDelete(false);setDetail(data.sale);setEditedLocality(data.sale.locality??'');setPromisedOn(data.sale.promisedOn??'');setFollowUpComment(data.sale.followUpComment??'');setCommissionRow(0);setSelected(0);setReversing('');setReason('');}
  async function command(id:string,revision:number,action:string,data:unknown){const base={saleId:id,expectedRevision:revision,action,data},key=JSON.stringify(base);if(pending.current?.key!==key)pending.current={key,commandId:crypto.randomUUID()};await request('',{...base,commandId:pending.current.commandId});if(action==='DELETE'){
   setDetail(null);setConfirmDelete(false);setRows(previous=>previous?.filter(row=>row.id!==id)??null);
   setNotice('Venta anterior eliminada.');
@@ -115,12 +198,25 @@ export function HistoricalSalesWorkspace(){
  {preview&&<Summary currency={draft.currency} summary={preview}/>}
  {review&&<div data-testid="historical-confirm" className="rounded-xl border border-amber-200 bg-amber-50 p-4"><h3 className="font-bold">Revisá antes de guardar</h3><p className="break-words">{draft.clientName}{draft.locality && ' · '+draft.locality} · {draft.product} · Venta del {date(draft.saleDate)}</p><p>{draft.installments.length} cuotas. Los pagos cargados quedarán identificados como anteriores a la incorporación al sistema.</p></div>}
  <div className="flex flex-wrap gap-3"><button className={primary} disabled={busy||!draft.installments.length}>{busy?'Guardando…':review?'Confirmar carga de venta anterior':'Revisar venta'}</button><button type="button" className={button} disabled={busy} onClick={()=>{if(window.confirm('¿Descartar esta carga sin guardar?'))setDraft(null);}}>Cancelar carga</button></div></form>}
- {detail&&<CatalogDialog title={detail.clientName} wide closeLabel="Cerrar detalle" closeDisabled={busy} onClose={()=>setDetail(null)}><section data-testid="historical-detail" className="min-w-0 space-y-5 rounded-2xl border border-border-color bg-surface p-4 sm:p-6">{error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}<div className="flex flex-wrap justify-between gap-3"><div><p className="break-words">{detail.product} · Venta del {date(detail.saleDate)}</p>{detail.originalReference&&<p className="break-words">Referencia: {detail.originalReference}</p>}{detail.notes&&<p className="whitespace-pre-wrap break-words text-sm">{detail.notes}</p>}</div></div><label>Vendedor afiliado<select className={control} value={assigned} disabled={busy||!!Object.keys(detail.commissionByInstallment??{}).length} onFocus={()=>void loadVendors().catch(e=>setError(e.message))} onChange={e=>setAssigned(e.target.value)}><option value="">Sin asignar</option>{detail.vendorId&&!vendorOptions.some(v=>v.id===detail.vendorId)&&<option value={detail.vendorId}>{detail.vendorName}</option>}{vendorChoices}</select></label>
+ {detail&&<CatalogDialog title={detail.clientName} wide closeLabel="Cerrar detalle" closeDisabled={busy} onClose={()=>setDetail(null)}><section data-testid="historical-detail" className="min-w-0 space-y-5 rounded-2xl border border-border-color bg-surface p-4 sm:p-6">{error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}<div className="flex flex-wrap justify-between gap-3"><div><p className="break-words">{detail.product} · Venta del {date(detail.saleDate)}</p>{detail.originalReference&&<p className="break-words">Referencia: {detail.originalReference}</p>}{detail.notes&&<p className="whitespace-pre-wrap break-words text-sm">{detail.notes}</p>}</div></div>
+ <HistoricalVendorAssignment key={detail.id + ':' + detail.revision} sale={detail} busy={busy} vendors={vendorOptions}
+   start={ready => void act(async () => {
+     const [, options] = await Promise.all([
+       loadVendors(),
+       Object.keys(detail.commissionByInstallment ?? {}).length
+         ? request('?assignment=' + encodeURIComponent(detail.id)).catch(() => null) : null,
+     ]);
+     if (options && options.revision !== detail.revision) throw Error('Otra sesión actualizó la venta. Volvé a abrir el detalle.');
+     ready(options?.transferable ?? null);
+   })}
+   save={(vendorId, commissionInstallments) => void act(async () => {
+     await command(detail.id, detail.revision, 'SET_VENDOR', { vendorId, commissionInstallments });
+     setNotice(commissionInstallments.length ? 'Reasignación guardada. Se actualizaron las comisiones seleccionadas.' : 'Vendedor afiliado actualizado.');
+   })}/>
  <label>Localidad<input className={control} name="editLocality" maxLength={120} value={editedLocality} disabled={busy} onChange={e=>setEditedLocality(e.target.value)}/></label>
  <label>Fecha de promesa de pago<input className={control} type="date" name="editPromisedOn" disabled={busy} value={promisedOn} onChange={e=>setPromisedOn(e.target.value)}/></label>
  <label>Comentario de seguimiento<textarea className={control} maxLength={1000} name="editFollowUpComment" disabled={busy} value={followUpComment} onChange={e=>setFollowUpComment(e.target.value)}/></label>
  {(promisedOn!==(detail.promisedOn??'')||followUpComment.trim()!==(detail.followUpComment??'')||editedLocality.trim()!==(detail.locality??''))&&<button className={button} disabled={busy} onClick={()=>void act(async()=>{await command(detail.id,detail.revision,'SET_FOLLOW_UP',{locality:editedLocality,promisedOn,followUpComment});setNotice('Seguimiento guardado.');})}>Guardar seguimiento</button>}
- {assigned!==(detail.vendorId??'')&&<button className={button} disabled={busy} onClick={()=>void act(async()=>{await command(detail.id,detail.revision,'SET_VENDOR',{vendorId:assigned});setNotice('Vendedor afiliado actualizado.');})}>Guardar vendedor afiliado</button>}
  <Summary currency={detail.currency} summary={detail.summary}/>
  <h3 className="font-bold">Cuotas y pagos</h3><div className="grid gap-3 sm:grid-cols-2">{detail.summary.installments.map(row=><article key={row.number} data-tracked-installment={row.number} className="min-w-0 space-y-2 rounded-xl border border-border-color p-3"><div className="flex flex-wrap justify-between gap-2"><h4 className="font-semibold">Cuota {row.number}{row.dueDate?` · Vencimiento ${date(row.dueDate)}`:null}</h4><span className={`rounded-lg px-2 py-1 text-sm font-semibold ${!row.balanceCents?'bg-emerald-50 text-emerald-900':row.overdue?'bg-red-50 text-red-900':'bg-amber-50 text-amber-950'}`}>{!row.balanceCents?'Pagada':row.overdue?'Vencida':row.paidCents?'Pago parcial':'Pendiente'}</span></div><p>Importe: {money(row.amountCents,detail.currency)} · Pagado: {money(row.paidCents,detail.currency)}</p><p className="font-semibold">Saldo: {money(row.balanceCents,detail.currency)}</p>{row.carryCents>0&&<p>Saldo anterior: {money(row.carryCents,detail.currency)} · Total a cobrar: <strong>{money(row.collectionCents,detail.currency)}</strong></p>}<p className="text-sm">Último pago: {date(detail.lastPaidOnByInstallment[row.number-1])}</p>{row.balanceCents>0&&<button className={button} disabled={busy} onClick={()=>{setReceivedPesos('');setSelected(row.number);setPayAmount(String(row.collectionCents/100));setPaidOn(argentinaBusinessDate());setReference('');setKind('FOLLOW_UP');}}>Registrar pago de cuota {row.number}</button>}{detail.commissionByInstallment?.[row.number]?<p className="text-sm font-semibold">Comisión registrada · {money(detail.commissionByInstallment[row.number].amountCents)} · {detail.commissionByInstallment[row.number].vendorName}</p>:row.balanceCents===0&&<button type="button" className={button} disabled={busy} onClick={()=>void act(async()=>{
   setCommissionRow(0);setVendorId(detail.vendorId??'');
