@@ -26,7 +26,13 @@ const product={...patch,imagenUrls:["/foto.jpg"],nombre:"Lavarropas A & B",prove
   planesActivos:{1:true,6:false,7:true,8:true,12:true},factoresPlanes:{1:1,6:1.5,8:2.4,12:5}};
 const prepared=prepareStorePublication(id,product);
 assert.ok(prepared.dto && prepared.fingerprint);
-assert.equal(prepareStorePublication(KANJI_TARIFF_PRODUCT_ID,product).dto,null);
+const kanji=prepareStorePublication(KANJI_TARIFF_PRODUCT_ID,{...product,offer:{private:"SECRETO"}});
+assert.ok(kanji.dto && kanji.fingerprint && kanji.validation.valid);
+assert.equal(kanji.dto.referenciaId,KANJI_TARIFF_PRODUCT_ID);
+assert.deepEqual(kanji.dto.storePrices,p);
+assert.deepEqual(kanji.dto.planesPublicados,[]);
+assert.doesNotMatch(JSON.stringify(kanji.dto),/SECRETO|proveedor|costo|factores|offer/i);
+assert.equal(prepareStorePublication(KANJI_TARIFF_PRODUCT_ID,{...product,storePrices:null}).dto,null);
 assert.equal(prepareStorePublication(id,{...product,storePrices:null}).dto,null);
 assert.notEqual(prepareStorePublication(id,{...product,storePrices:{...p,visaPayment:22000000}}).fingerprint,prepared.fingerprint);
 const contaminated={...prepared.dto,storePrices:{...p,secret:"SECRETO"},proveedor:"SECRETO",

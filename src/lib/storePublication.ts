@@ -1,4 +1,3 @@
-import { KANJI_TARIFF_PRODUCT_ID } from "./productTariff";
 import { isDeepStrictEqual } from "node:util";
 import type { Firestore } from "firebase-admin/firestore";
 import { assertCatalogReferenceId, CatalogPublicationError } from "./catalogPublicationContent";
@@ -12,7 +11,6 @@ export function prepareStorePublication(id:string, raw:Record<string,unknown>) {
   assertCatalogReferenceId(id);
   const draft=createCatalogReferenceDraft(raw);
   const errors:string[]=[];
-  if(id===KANJI_TARIFF_PRODUCT_ID)errors.push("Esta referencia está reservada para uso interno.");
   const storePrices=readStorePrices(raw.storePrices);
   if(!storePrices)errors.push("Completá los precios públicos y las condiciones de Visa antes de publicar.");
   if(!draft.nombre||!draft.descripcion)errors.push("Completá el nombre y la descripción.");
