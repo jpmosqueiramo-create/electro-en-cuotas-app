@@ -11,6 +11,7 @@ export default function CatalogWhatsAppShare({ productId, name, className = "cat
       href={`https://wa.me/?text=${encodeURIComponent(message)}`}
       target="_blank"
       rel="noopener noreferrer"
+      title="Compartir por WhatsApp"
       aria-label={`Compartir por WhatsApp: ${name}`}
     >
       <Share2 aria-hidden="true" size={16} className="shrink-0" />

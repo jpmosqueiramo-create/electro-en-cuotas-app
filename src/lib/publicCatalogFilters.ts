@@ -1,5 +1,5 @@
 import { catalogHighlights } from "./catalogHighlights";
-import { catalogProductType } from "./catalogProductType";
+import { catalogCategoryLabel, catalogCategorySearch, catalogProductType } from "./catalogProductType";
 import type { PublicOfferReference } from "./catalogOfferProjection";
 
 const collator = new Intl.Collator("es-AR", { sensitivity: "base", numeric: true });
@@ -60,7 +60,7 @@ const normalizeSearch = (text: string) => text.normalize("NFD").replace(/\p{M}/g
 
 export function filterPublicCatalog(products: PublicOfferReference[], params: URLSearchParams) {
   const search = normalizeSearch(params.get("q") ?? "").trim();
-  const type = params.get("tipo");
+  const type = catalogCategoryLabel(params.get("tipo"));
   const brand = params.get("marca");
   const sort = params.get("orden");
   const highlight = catalogHighlights.find(({key}) => key === params.get("seleccion"));
@@ -70,7 +70,7 @@ export function filterPublicCatalog(products: PublicOfferReference[], params: UR
     const productType = catalogProductType(product);
     const productBrand = catalogBrand(product);
     return (!highlight || product[highlight.key] === true) && (!type || productType === type) && (!brand || productBrand === brand) &&
-      (!search || normalizeSearch([product.nombre, product.descripcion, productType, productBrand].join(" ")).includes(search));
+      (!search || normalizeSearch([product.nombre, product.descripcion, catalogCategorySearch(productType), productBrand].join(" ")).includes(search));
   }).sort((a, b) => {
     const byName = collator.compare(a.nombre, b.nombre);
     if (sort === "type") return collator.compare(catalogProductType(a), catalogProductType(b)) || byName;

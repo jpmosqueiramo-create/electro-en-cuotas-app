@@ -2,7 +2,8 @@
 
 import {supplierKey,type CatalogSupplier} from '@/lib/catalogSupplier';
 import {loopCategories,loopCategoryLabels,type LoopCategory} from "@/lib/loopServiceTariffs";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { catalogCategoryLabel, catalogTypeOptions } from "@/lib/catalogProductType";
 import { ImagePlus, ShieldCheck } from "lucide-react";
 import type { CatalogReferenceDraft } from "@/lib/catalogReferenceEditor";
 import { CATALOGO_REFERENCIA_FACTORES_DEFAULT, calcularPlanReferenciaCatalogo } from "@/lib/catalogReference";
@@ -37,11 +38,19 @@ export function ReferenceConfigurator({ draft, minimums={}, supplierDirectory=[]
   onAddFiles: (files: File[]) => void;
   onRemoveFile: (index: number) => void;
 }) {
+  // No modificar el valor guardado al abrir el editor ni autocompletar mientras se escribe.
+  const [typingType, setTypingType] = useState(false);
   const supplier=supplierDirectory.find(s=>supplierKey(s.name)===supplierKey(draft.proveedor));
   return <>
           <Section number="01" title="Identificación"><div className="space-y-4"><Field label="Nombre de la referencia"><input className={input} required value={draft.nombre} onChange={e => change({ nombre: e.target.value })} /></Field>
-            {context === "CATALOG" && <><div className="grid gap-4 sm:grid-cols-2"><Field label="Marca"><input className={input} maxLength={80} value={draft.marca ?? ""} onChange={e=>change({marca:e.target.value})} placeholder="Ej.: Kanji" /></Field><Field label="Tipo de producto"><input className={input} maxLength={100} value={draft.tipoProducto ?? ""} onChange={e=>change({tipoProducto:e.target.value})} placeholder="Ej.: Lavarropas" list="catalog-product-types" /></Field></div>
-            <datalist id="catalog-product-types">{['Lavarropas','Heladeras','Secarropas','Cocinas','Microondas','Televisores','Colchones','Otros'].map(value=><option key={value} value={value}/>)}</datalist>
+            {context === "CATALOG" && <><div className="grid gap-4 sm:grid-cols-2"><Field label="Marca"><input className={input} maxLength={80} value={draft.marca ?? ""} onChange={e=>change({marca:e.target.value})} placeholder="Ej.: Kanji" /></Field><Field label="Tipo de producto">
+              <input className={input} maxLength={100} list="catalog-product-types" placeholder="Ej.: Aspiradoras"
+                value={typingType ? draft.tipoProducto ?? "" : catalogCategoryLabel(draft.tipoProducto)}
+                onChange={event => { setTypingType(true); change({ tipoProducto: event.target.value }); }}
+                onBlur={() => setTypingType(false)}
+              />
+            </Field></div>
+            <datalist id="catalog-product-types">{catalogTypeOptions.map(value=><option key={value} value={value}/>)}</datalist>
             <p className="text-xs text-text-secondary">Marca y tipo son opcionales y permiten organizar el catálogo. El tipo de producto es independiente de la categoría de servicios A/B/C/D.</p></>}
             <div className="grid gap-4 sm:grid-cols-2"><Field label="SKU interno"><input className={input} value={draft.skuInterno} onChange={e => change({ skuInterno: e.target.value })} /></Field><Field label="Código de barras / EAN"><input className={input} value={draft.codigoBarras} onChange={e => change({ codigoBarras: e.target.value })} /></Field></div><p className="text-xs text-text-secondary">Códigos opcionales de uso interno. No forman parte de la vista pública.</p></div></Section>
           <Section number="02" title="Información interna"><p className="mb-4 flex items-center gap-2 text-xs font-bold tracking-wider text-brand-secondary"><ShieldCheck size={16} aria-hidden="true" />SOLO ADMINISTRACIÓN</p>

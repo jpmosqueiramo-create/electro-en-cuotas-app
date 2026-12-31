@@ -1,3 +1,4 @@
+import { catalogCategoryLabel } from "./catalogProductType";
 import { adaptarReferenciaCatalogoLegacy, generarPlanesPublicablesCatalogo } from "./catalogReference";
 
 /** Explicit shareable allowlist. Never pass private catalog objects to the PDF. */
@@ -15,7 +16,7 @@ export function buildCatalogPriceList(products: readonly (Record<string, unknown
       plans = generarPlanesPublicablesCatalogo(reference).map(plan => ({ installments: plan.cuotas, amount: plan.cuotaExhibidaCatalogo }));
       if (!plans.length) warning = "Sin planes habilitados";
     } catch { warning = "Precios no disponibles - consultar"; }
-    return { name: reference.nombre || "Producto sin nombre", brand: text(product.marca), kind: text(product.tipoProducto), imageUrl: reference.imagenUrls[0] || "", plans, warning };
+    return { name: reference.nombre || "Producto sin nombre", brand: text(product.marca), kind: catalogCategoryLabel(text(product.tipoProducto)), imageUrl: reference.imagenUrls[0] || "", plans, warning };
   }).sort((a,b) => a.name.localeCompare(b.name, "es", { sensitivity: "base", numeric: true }));
 }
 export function catalogPriceListDate(date: Date): string {

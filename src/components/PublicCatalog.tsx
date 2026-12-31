@@ -1,11 +1,10 @@
 "use client";
 
 import { catalogHighlights } from "@/lib/catalogHighlights";
-import CatalogWhatsAppShare from "@/components/CatalogWhatsAppShare";
-import { catalogProductType } from "@/lib/catalogProductType";
+import CatalogProductCard from "./CatalogProductCard";
+import { catalogCategoryLabel, catalogProductType } from "@/lib/catalogProductType";
 import { catalogBrand, catalogQuery, catalogSortOptions, filterPublicCatalog, sortedCatalogValues } from "@/lib/publicCatalogFilters";
 import { usePublicCatalogQuery } from "./usePublicCatalogQuery";
-import {StoreOffer} from "./StoreOffer";
 import { useEffect, useState } from "react";
 import { ShoppingBag } from "lucide-react";
 import Link from "next/link";
@@ -53,6 +52,7 @@ export default function PublicCatalog() {
     }
   }, [catalogVisible]);
 
+  const selectedType = catalogCategoryLabel(params.get("tipo"));
   const tipos = sortedCatalogValues(productos.map(catalogProductType));
   const marcas = sortedCatalogValues(productos.map(catalogBrand));
   const sortOptions = catalogSortOptions(productos);
@@ -113,7 +113,7 @@ export default function PublicCatalog() {
               </label>
               <label className="catalog-type-filter">
                 Categoría
-                <select aria-label="Filtrar por tipo de producto" value={params.get("tipo") ?? ""}
+                <select aria-label="Filtrar por tipo de producto" value={selectedType}
                   onChange={event => changeFilter("tipo", event.target.value)}>
                   <option value="">Todas</option>
                   {tipos.map(tipo => <option key={tipo}>{tipo}</option>)}
@@ -144,7 +144,7 @@ export default function PublicCatalog() {
               <ul>
                 {["", ...tipos].map(tipo => (
                   <li key={tipo}>
-                    <button type="button" aria-pressed={(params.get("tipo") ?? "") === tipo}
+                    <button type="button" aria-pressed={selectedType === tipo}
                       onClick={() => changeFilter("tipo", tipo)}>
                       {tipo || "Todos los productos"}
                     </button>
@@ -175,41 +175,16 @@ export default function PublicCatalog() {
                   <div key={group.key} className="catalog-highlight-group" data-highlight={group.key}>
                     {group.label && <h3>{group.label}</h3>}
                     <div className="catalog-product-grid">
-                      {group.products.map((prod) => {
-
-                        return (
-                          <div data-public-reference={prod.referenciaId} key={prod.referenciaId} className="bg-[var(--public-warm)] border border-[var(--public-line)] rounded-md overflow-hidden hover:border-[var(--public-line)] flex flex-col justify-between group">
-
-                            <div>
-                              <div className="relative aspect-3/2 bg-[var(--public-warm)] overflow-hidden flex items-center justify-center p-4">
-                                <Image width={400} height={300} unoptimized
-                                  src={galleryImages[prod.referenciaId] || prod.imagenUrls[0] || "/logo-cuenta-hogar-oficial.png"}
-                                  alt={prod.nombre}
-                                  className="w-full h-full object-contain duration-500"
-                                  onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = "/logo-cuenta-hogar-oficial.png"; }}
-                                />
-                              </div>
-
-                              {prod.imagenUrls.length > 1 && <div className="flex flex-wrap gap-2 px-4 pt-3">{prod.imagenUrls.map((url, index) => <button type="button" key={index} aria-label={`Imagen ${index + 1} de ${prod.nombre}`} onClick={() => setGalleryImages(value => ({ ...value, [prod.referenciaId]: url }))} className="min-h-11 min-w-11 rounded border border-[var(--public-line)] p-1"><Image width={36} height={36} unoptimized src={url} alt="" className="h-9 w-9 object-contain" /></button>)}</div>}
-                              <div className="p-2 sm:p-3 space-y-2">
-                                <h3 className="text-base font-bold text-[var(--public-ink)] leading-snug">
-                                  <Link href={`/productos/${encodeURIComponent(prod.referenciaId)}${query ? "?" + query : ""}`}>{prod.nombre}</Link>
-                                </h3>
-
-
-                                <StoreOffer name={prod.nombre} id={prod.referenciaId} prices={prod.storePrices}/>
-                                <CatalogWhatsAppShare productId={prod.referenciaId} name={prod.nombre} />
-                                {prod.descripcion && (
-                                  <details className="public-details"><summary>Características</summary><p>{prod.descripcion}</p></details>
-                                )}
-
-                              </div>
-
-                            </div>
-
-                          </div>
-                        );
-                      })}
+                      {group.products.map(product => (
+                        <CatalogProductCard
+                          key={product.referenciaId}
+                          product={product}
+                          query={query}
+                          highlight={group.key}
+                          image={galleryImages[product.referenciaId]}
+                          onImage={url => setGalleryImages(value => ({ ...value, [product.referenciaId]: url }))}
+                        />
+                      ))}
                     </div>
                   </div>
                 ))
