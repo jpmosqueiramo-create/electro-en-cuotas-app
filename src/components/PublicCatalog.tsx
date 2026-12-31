@@ -70,6 +70,7 @@ export default function PublicCatalog() {
 
   return (
     <main id="contenido" className="public-site">
+      <h1 className="sr-only">Catálogo de productos</h1>
 
       {(loading || catalogVisible) && (
         <a href="#productos" className="block focus-visible:-outline-offset-4">
@@ -83,14 +84,6 @@ export default function PublicCatalog() {
           />
         </a>
       )}
-
-      <section className="store-intro">
-        <div className="public-container">
-          <div><h1>Catálogo de productos</h1>
-          <p>Un pago, transferencia o 3 cuotas con Visa a través de Getnet.</p></div>
-          <Link className="public-link" href="/servicio-de-compra#contacto">Consultar por otro producto</Link>
-        </div>
-      </section>
 
       {!catalogVisible && (
         <p className="public-container py-12" role={catalogError ? "alert" : "status"}>

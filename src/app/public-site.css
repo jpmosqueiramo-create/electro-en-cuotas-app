@@ -316,14 +316,6 @@
 }
 
 /* Catálogo minorista */
-.store-intro { padding: clamp(1.25rem, 3.5vw, 3rem) 0; background: #fff4c0; }
-.store-intro .public-container { display: flex; gap: 1.25rem; align-items: center; justify-content: space-between; flex-wrap: wrap; }
-.public-site .store-intro h1 { font-size: clamp(1.9rem, 4vw, 3.25rem); letter-spacing: -.045em; }
-.store-intro p { margin-top: .4rem; }
-.store-intro form { display: flex; width: min(100%, 31rem); border-radius: .75rem; background: white; border: 1px solid #bca957; overflow: hidden; }
-.store-intro input { min-width: 0; flex: 1; padding: .85rem 1rem; font-size: 1rem; }
-.store-intro button { background: var(--public-black); color: white; padding: .75rem 1.15rem; font-weight: 650; }
-.store-intro form:focus-within { outline: 3px solid #205684; }
 .public-site :is(#productos,#catalogo).public-section { padding-block: clamp(1.25rem, 3vw, 2.5rem); }
 .catalog-product-grid > [data-public-reference] { border: 1px solid #dedfd9; border-radius: 1rem; transition: box-shadow .18s; }
 .catalog-product-grid > [data-public-reference]:hover { box-shadow: 0 6px 22px #15151512; }
