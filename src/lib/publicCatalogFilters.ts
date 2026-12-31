@@ -1,5 +1,5 @@
 import { catalogHighlights } from "./catalogHighlights";
-import { catalogProductType } from "./catalogProductType";
+import { catalogCategoryLabel, catalogCategorySearch, catalogProductType } from "./catalogProductType";
 import type { PublicOfferReference } from "./catalogOfferProjection";
 
 const collator = new Intl.Collator("es-AR", { sensitivity: "base", numeric: true });
@@ -21,15 +21,14 @@ export function sortedCatalogValues(values: string[]) {
 
 const amountSorts = [
   ["cash", "Precio de contado"],
-  ["12", "Importe de cuota (12 cuotas)"],
-  ["8", "Importe de cuota (8 cuotas)"],
+  ["transfer", "Precio por transferencia"],
+  ["visa", "Cuota Visa"],
 ] as const;
 type AmountKey = typeof amountSorts[number][0];
 
 function amount(product: PublicOfferReference, key: AmountKey) {
-  if (key === "cash") return product.offer?.cashEnabled ? product.offer.cash : undefined;
-  const plan = product.planesPublicados.find(plan => plan.cuotas === Number(key));
-  return plan && Math.round(plan.cuotaEstimada * 100);
+  const p = product.storePrices;
+  return key === "cash" ? p?.single : key === "transfer" ? p?.transfer : p?.visaPayment;
 }
 
 export function catalogSortOptions(products: PublicOfferReference[]) {
@@ -61,7 +60,7 @@ const normalizeSearch = (text: string) => text.normalize("NFD").replace(/\p{M}/g
 
 export function filterPublicCatalog(products: PublicOfferReference[], params: URLSearchParams) {
   const search = normalizeSearch(params.get("q") ?? "").trim();
-  const type = params.get("tipo");
+  const type = catalogCategoryLabel(params.get("tipo"));
   const brand = params.get("marca");
   const sort = params.get("orden");
   const highlight = catalogHighlights.find(({key}) => key === params.get("seleccion"));
@@ -71,7 +70,7 @@ export function filterPublicCatalog(products: PublicOfferReference[], params: UR
     const productType = catalogProductType(product);
     const productBrand = catalogBrand(product);
     return (!highlight || product[highlight.key] === true) && (!type || productType === type) && (!brand || productBrand === brand) &&
-      (!search || normalizeSearch([product.nombre, product.descripcion, productType, productBrand].join(" ")).includes(search));
+      (!search || normalizeSearch([product.nombre, product.descripcion, catalogCategorySearch(productType), productBrand].join(" ")).includes(search));
   }).sort((a, b) => {
     const byName = collator.compare(a.nombre, b.nombre);
     if (sort === "type") return collator.compare(catalogProductType(a), catalogProductType(b)) || byName;

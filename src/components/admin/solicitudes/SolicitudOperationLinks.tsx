@@ -1,9 +1,9 @@
 'use client';
+import {DirectRequestControls} from './DirectRequestControls';
 import type {PurchaseMandateSubmission} from '@/lib/purchaseMandate';
 import {PurchaseMandateRecord} from '@/components/admin/contracts/PurchaseMandateRecord';
 import {CreditReviewWorkspace} from '../contracts/CreditReviewWorkspace';
 import {DOCUMENT_LABELS,type DocumentType} from '@/lib/budgetAcceptanceV2';
-import {QuoteReply} from '../budgets/QuoteReply';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/components/AuthProvider';
@@ -55,7 +55,7 @@ export function SolicitudOperationLinks({source,id}:{source:AdminSolicitudSource
         <DocumentsForRequest budget={budget}/>
         <Link className={primary} href={`/admin/operaciones/${encodeURIComponent(budget.id)}/${budget.version}`}>Abrir ficha de operación</Link>
       </div>)}
-      {result.budgets.filter(b=>!result.operations.some(o=>o.budget.id===b.id&&o.budget.version===b.version)).map(b=><div key={`${b.id}:${b.version}`} className="min-w-0 space-y-2"><p className="break-words">{b.options.map(o=>o.referenceSnapshot.nombre).join(' / ')||'Propuesta en preparación'} · Versión {b.version} · {b.estado==='EMITIDO'?'Propuesta emitida, pendiente de aceptación':'Presupuesto en preparación'}</p><Link className="admin-control inline-flex min-h-11 items-center font-semibold text-brand-primary" href={`${budgetUrl}&budgetId=${encodeURIComponent(b.id)}&version=${b.version}`}>Abrir presupuesto</Link>{b.estado==="EMITIDO"&&<QuoteReply id={b.id} version={b.version}/>}</div>)}
+      {result.budgets.filter(b=>!result.operations.some(o=>o.budget.id===b.id&&o.budget.version===b.version)).map(b=><div key={`${b.id}:${b.version}`} className="min-w-0 space-y-2"><p className="break-words">{b.options.map(o=>o.referenceSnapshot.nombre).join(' / ')||'Propuesta en preparación'} · Versión {b.version} · {b.estado==='EMITIDO'?'Propuesta emitida, pendiente de aceptación':'Presupuesto en preparación'}</p><Link className="admin-control inline-flex min-h-11 items-center font-semibold text-brand-primary" href={`${budgetUrl}&budgetId=${encodeURIComponent(b.id)}&version=${b.version}`}>Abrir presupuesto</Link>{b.estado==="EMITIDO"&&<><DirectRequestControls budget={b} onChanged={async()=>{setResult(null);setAttempt(v=>v+1);}}/></>}</div>)}
       {result.budgets.length===0&&<Link className={primary} href={budgetUrl}>Preparar cotización para responder</Link>}
     </>}
   </section>;

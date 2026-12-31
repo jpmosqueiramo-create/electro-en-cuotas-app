@@ -1,0 +1,82 @@
+import './helpers/requireSafeEmulatorEnvironment';
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {openSync,closeSync} from 'node:fs';
+import {admin} from '../src/lib/firebaseAdmin';
+import {p1Token} from './testPortalP1Emulator';
+import {POST} from '../src/app/api/admin/ventas-anteriores/clientes/route';
+import {administrativeRecordRef} from '../src/lib/adminRecordRemovalServer';
+import {historicalSalesCommand} from '../src/lib/historicalSalesServer';
+import {historicalFixture} from './testHistoricalSales';
+import {POST as salePost} from '../src/app/api/admin/ventas-anteriores/route';
+import {clientSources} from '../src/lib/historicalClientLookup';
+import {CatalogBrowser} from './helpers/catalogBrowser';
+import {redirectFirestoreForBrowser} from './helpers/redirectFirestoreForBrowser';
+async function main(){
+ const db=admin.firestore(),email=process.env.NEXT_PUBLIC_ADMIN_EMAIL!,password='Synthetic-client-picker-123';const user=await admin.auth().createUser({email,password,emailVerified:true}),outsider=await admin.auth().createUser({email:'outsider-picker@example.test',emailVerified:true});const token=await p1Token(user),other=await p1Token(outsider);
+ const call=(body:unknown,t=token)=>POST(new Request('http://localhost/api/admin/ventas-anteriores/clientes',{method:'POST',headers:{Authorization:'Bearer '+t,'Content-Type':'application/json'},body:JSON.stringify(body)}));
+ const name='María Sintética Pérez',dni='00000000';
+ await db.doc('solicitudes/traditional').set({datosPersonales:{nombreCompleto:name,numeroDni:dni,telefono:'1112345678',localidad:'Lincoln'},secret:'NEVER_RETURN',planPagos:[{secret:'NO_PAYMENTS'}]});
+ await db.doc('solicitudes_cuenta/account').set({nombreCompleto:name,numeroDni:dni,whatsapp:'2223456789',localidad:'Junín',documentos:{private:'NO_DOCUMENTS'}});
+ await db.doc('ventas_anteriores_v1/history').set({clientName:name,clientDocument:dni,phone:'3334567890',locality:'O Brien'});
+ await db.doc('independent_note_intakes/intake').set({status:'SUBMITTED',personal:{name,dni,phone:'4445678901',city:'Chacabuco'},tokenHash:'PRIVATE'});
+ await db.doc('independent_note_intakes/revoked').set({status:'REVOKED',personal:{name,dni}});
+ await db.doc('independent_promissory_notes/note').set({input:{name,dni,address:'Private address'},pdfBytes:Buffer.from('PRIVATE_PDF')});
+ await db.doc('contractClientDataRequests/link').set({budgetId:'budget',version:1});await db.doc('presupuestos_v2/budget/contracts/v1/requests/link').set({status:'SUBMITTED',tokenHash:'PRIVATE'});await db.doc('presupuestos_v2/budget/contracts/v1/submissions/link').set({personalData:{fullName:name,dni,whatsapp:'5556789012',locality:'Chivilcoy'},employmentData:{salary:999999}});
+ const subject={kind:'REQUEST' as const,source:'solicitudes' as const,id:'deleted'};await db.doc('solicitudes/deleted').set({nombreCompleto:name});await administrativeRecordRef(db,subject).set({schemaVersion:'ADMIN_RECORD_STATE_V1',subject,state:'DELETED',revision:1,at:new Date().toISOString(),reason:'Synthetic'});
+ for(const t of ['',other,'invalid'])assert([401,403].includes((await call({action:'SEARCH',query:'maria'},t)).status));
+ for(const b of [{action:'SEARCH',query:'a'},{action:'SEARCH',query:'maria',cursor:{unknown:'x'}},{action:'SELECT',source:'vendedores',id:'x',revision:'x'}])assert.equal((await call(b)).status,400);
+ const before=await db.doc('solicitudes/traditional').get();
+ const found=await(await call({action:'SEARCH',query:'perez maria'})).json();assert.equal(found.items.length,6);assert.equal(found.nextCursor,null);assert.equal(new Set(found.items.map((x:{source:string})=>x.source)).size,6);
+ for(const c of found.items){assert.deepEqual(Object.keys(c).sort(),['clientDocument','clientName','id','locality','phone','revision','source']);assert.equal((await call({action:'SELECT',source:c.source,id:c.id,revision:c.revision})).status,200);}
+ assert(!JSON.stringify(found).includes('PRIVATE'));assert(!JSON.stringify(found).includes('999999'));assert.equal((await(await call({action:'SEARCH',query:dni})).json()).items.length,6);assert.equal((await(await call({action:'SEARCH',query:'444567'})).json()).items.length,1);
+ assert.equal((await db.doc('solicitudes/traditional').get()).updateTime!.isEqual(before.updateTime!),true,'lookup must not write source');
+ const chosen=found.items.find((x:{source:string})=>x.source==='independent_note_intakes');await db.doc('independent_note_intakes/intake').update({'personal.city':'Lincoln'});assert.equal((await call({action:'SELECT',source:chosen.source,id:chosen.id,revision:chosen.revision})).status,409);await db.doc('independent_note_intakes/intake').update({status:'REVOKED'});assert.equal((await call({action:'SELECT',source:chosen.source,id:chosen.id,revision:chosen.revision})).status,404);await db.doc('independent_note_intakes/intake').update({status:'SUBMITTED'});
+ for(let n=0;n<28;n++)await db.doc('solicitudes/page-'+String(n).padStart(2,'0')).set({nombreCompleto:'Paginar Ficticio '+n});let cursor=null;const seen=new Set<string>();do{const p=await(await call({action:'SEARCH',query:'paginar',cursor})).json();for(const c of p.items){assert(!seen.has(c.id));seen.add(c.id);}cursor=p.nextCursor;}while(cursor);assert.equal(seen.size,28);
+ console.log('CLIENT_LOOKUP_SIX_SOURCES_AMBIGUITY_AUTH_PRIVACY_REVALIDATION_PAGINATION_READ_ONLY=PASS');
+ // Remove deliberately incomplete historical fixture before exercising the existing sales listing.
+ await db.doc('ventas_anteriores_v1/history').delete();
+
+ const saleRef=db.doc('ventas_anteriores_v1/saved-client-test');
+ await historicalSalesCommand(db,{saleId:saleRef.id,commandId:'create',expectedRevision:0,action:'CREATE',data:{...historicalFixture(),clientName:'Cliente previo ficticio',locality:'Localidad previa',promisedOn:'2026-12-30',followUpComment:'Conservar seguimiento'}},user.uid);
+ const snapshot=()=>saleRef.get().then(d=>d.data()!);
+ const payments=()=>saleRef.collection('payments').get().then(s=>s.docs.map(d=>({id:d.id,data:d.data(),time:d.updateTime.toMillis()})));
+ const original=await snapshot(),originalPayments=await payments();
+ const fields={clientName:'Cliente actualizado ficticio',clientDocument:'00000001',phone:'1111111111',locality:'Lincoln'};
+ const command={saleId:saleRef.id,commandId:'client-update',expectedRevision:1,action:'SET_CLIENT',data:fields};
+ const post=(body:unknown,t=token)=>salePost(new Request('http://localhost/api/admin/ventas-anteriores',{method:'POST',headers:{Authorization:'Bearer '+t,'Content-Type':'application/json'},body:JSON.stringify(body)}));
+ for(const t of ['',other,'invalid'])assert([401,403].includes((await post(command,t)).status));
+ for(const data of [{...fields,installments:[]},{...fields,paidByInstallment:[]},{...fields,clientName:''},{...fields,phone:7}])assert.equal((await post({...command,data})).status,409);
+ const results=await Promise.all([post(command),post(command)]);assert.deepEqual(results.map(r=>r.status),[200,200]);assert.deepEqual(await results[0].json(),await results[1].json());assert.equal((await post(command)).status,200);
+ const updated=await snapshot();assert.equal(updated.revision,2);for(const key of Object.keys(original))if(!['clientName','clientDocument','phone','locality','revision','updatedAt','updatedBy'].includes(key))assert.deepEqual(updated[key],original[key],key+' unchanged');
+ assert.deepEqual(await payments(),originalPayments);assert.deepEqual((await saleRef.collection('commands').doc('client-update').get()).get('previousClient'),{clientName:original.clientName,clientDocument:original.clientDocument,phone:original.phone,locality:original.locality});
+ assert.equal((await post({...command,commandId:'stale'})).status,409);assert.equal((await post({...command,data:{...fields,phone:'changed'}})).status,409);
+ const race=await Promise.all(['race-a','race-b'].map(commandId=>post({...command,commandId,expectedRevision:2,data:{...fields,phone:commandId}})));assert.deepEqual(race.map(r=>r.status).sort(),[200,409]);assert.deepEqual(await payments(),originalPayments);
+ console.log('SAVED_CLIENT_AUTH_ALLOWLIST_AUDIT_RETRY_CONCURRENCY_FINANCIAL_PRESERVATION=PASS');
+ const log=openSync('/private/tmp/ch-saved-client-next.log','w'),next=spawn(process.execPath,['node_modules/next/dist/bin/next','dev','--hostname','localhost','--port','3000'],{env:{...process.env,NODE_ENV:'development',NEXT_PUBLIC_FIREBASE_API_KEY:'demo-key',NEXT_PUBLIC_FIREBASE_APP_ID:'demo-app',NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN:'demo-cuenta-hogar.firebaseapp.com',NEXT_PUBLIC_E2E_TEST_MODE:'1',NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR_HOST:'127.0.0.1:9099'},stdio:['ignore',log,log]});let b:CatalogBrowser|undefined,bridge:Awaited<ReturnType<typeof redirectFirestoreForBrowser>>|undefined;
+ try{
+  let ready=false;for(let n=0;n<100;n++){try{if((await fetch('http://localhost:3000/login',{signal:AbortSignal.timeout(2000)})).ok){ready=true;break;}}catch{}await new Promise(r=>setTimeout(r,500));}assert(ready);
+  b=await CatalogBrowser.open({debugPort:19233});bridge=await redirectFirestoreForBrowser(19233);await b.command('Network.setBlockedURLs',{urls:['https://*.googleapis.com/*','https://api.openai.com/*']});await b.navigate('/login');await b.until("typeof window.__FIREBASE_SIGN_IN__==='function'",'login');await b.evaluate(`window.__FIREBASE_SIGN_IN__(${JSON.stringify(email)},${JSON.stringify(password)}).then(()=>true)`);await b.navigate('/admin/ventas-anteriores');await b.until("!!document.querySelector('[data-testid=historical-sales]')",'sales');await b.clickText('Cargar venta anterior');
+  await b.change('[name=clientName]','Cliente manual anterior');await b.change('[name=product]','Producto ficticio');await b.change('[name=saleDate]','2025-01-01');await b.change('[aria-label="Importe cuota 1"]','123.45');
+  await b.change('[aria-label="Buscar cliente existente"]','maria');await b.clickText('Buscar fichas');await b.until("document.querySelectorAll('[data-client-source]').length===4",'first page');await b.clickText('Seguir buscando coincidencias');await b.until("document.querySelectorAll('[data-client-source]').length===5",'results');await b.evaluate('window.confirm=()=>false');await b.clickText('Usar esta ficha',"document.querySelector('[data-client-source=solicitudes]')");assert.equal(await b.evaluate("document.querySelector('[name=clientName]').value"),'Cliente manual anterior');
+  await b.until("!document.querySelector('[data-client-source=independent_note_intakes] button').disabled",'cancel completed');await b.evaluate('window.confirm=()=>true');await b.clickText('Usar esta ficha',"document.querySelector('[data-client-source=independent_note_intakes]')");await b.until("document.querySelector('[name=clientName]').value==='María Sintética Pérez'",'filled');assert.equal(await b.evaluate("document.querySelector('[name=phone]').value"),'4445678901');assert.equal(await b.evaluate("document.querySelector('[name=locality]').value"),'Lincoln');assert.equal(await b.evaluate("document.querySelector('[name=product]').value"),'Producto ficticio');assert.equal(await b.evaluate("document.querySelector('[name=saleDate]').value"),'2025-01-01');assert.equal(await b.evaluate("document.querySelector('[aria-label=\"Importe cuota 1\"]').value"),'123.45');
+  await b.clickText('Usar esta ficha',"document.querySelector('[data-client-source=independent_promissory_notes]')");await b.until("document.querySelector('[name=phone]').value===''",'missing phone cleared');assert.equal(await b.evaluate("document.querySelector('[name=locality]').value"),'');await b.change('[name=phone]','7771234567');assert.equal(await b.evaluate("document.querySelector('[name=phone]').value"),'7771234567');
+  for(const width of [1280,390]){await b.command('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<500});await b.evaluate("document.querySelector('[data-testid=historical-client-picker]').scrollIntoView({block:'start'})");await b.overflow('client picker '+width);await b.screenshot('historical-client-picker-'+width+'.png');}
+  bridge.verify();assert.deepEqual(b.externalFirebase,[]);assert.equal((await db.collection('ventas_anteriores_v1').get()).size,1);assert.equal((await db.collection('ledger_movimientos').get()).size,0);assert.equal(Object.keys(clientSources).length,6);
+  console.log('CLIENT_LOOKUP_BROWSER_CANCEL_SELECT_EDIT_MISSING_FIELDS_PLAN_UNCHANGED_DESKTOP_MOBILE=PASS');
+  await b.command('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});await b.navigate('/admin/ventas-anteriores');await b.until(`!!document.querySelector('[aria-label="Ver cuotas de Cliente actualizado ficticio"]')`,'saved sale');await b.evaluate(`document.querySelector('[aria-label="Ver cuotas de Cliente actualizado ficticio"]').click()`);await b.until("!!document.querySelector('[data-testid=historical-saved-client]')",'client editor');await b.clickText('Completar datos del cliente');
+  await b.change('[aria-label="Buscar cliente existente"]','maria');await b.clickText('Buscar fichas');await b.until("!!document.querySelector('[data-client-source=independent_note_intakes] button:not(:disabled)')",'source result');await b.evaluate('window.confirm=()=>true');await b.clickText('Usar esta ficha',"document.querySelector('[data-client-source=independent_note_intakes]')");await b.until("document.querySelector('[name=savedClient_clientName]').value==='María Sintética Pérez'",'saved client filled');
+  const beforeSave=await snapshot();assert.equal(beforeSave.clientName,fields.clientName,'selection alone must not write');
+  await b.evaluate('window.confirm=()=>false');await b.clickText('Guardar datos del cliente');assert.deepEqual(await snapshot(),beforeSave,'cancel must not write');
+  await b.clickText('Cancelar edición del cliente');await b.clickText('Completar datos del cliente');assert.equal(await b.evaluate("document.querySelector('[name=savedClient_clientName]').value"),fields.clientName);
+  await b.change('[aria-label="Buscar cliente existente"]','maria');await b.clickText('Buscar fichas');await b.until("!!document.querySelector('[data-client-source=independent_note_intakes] button:not(:disabled)')",'source again');await b.evaluate('window.confirm=()=>true');await b.clickText('Usar esta ficha',"document.querySelector('[data-client-source=independent_note_intakes]')");await b.until("document.querySelector('[name=savedClient_clientName]').value==='María Sintética Pérez'",'filled again');await b.clickText('Guardar datos del cliente');await b.until("!document.querySelector('[name=savedClient_clientName]')",'save complete');
+  const saved=await snapshot();assert.equal(saved.clientName,name);assert.equal(saved.phone,'4445678901');assert.equal(saved.locality,'Lincoln');assert.equal(saved.revision,beforeSave.revision+1);
+  for(const key of Object.keys(original))if(!['clientName','clientDocument','phone','locality','revision','updatedAt','updatedBy'].includes(key))assert.deepEqual(saved[key],original[key],key+' unchanged by UI');assert.deepEqual(await payments(),originalPayments);
+  await b.navigate('/admin/ventas-anteriores');await b.until(`!!document.querySelector('[aria-label="Ver cuotas de María Sintética Pérez"]')`,'reopened saved name');await b.evaluate(`document.querySelector('[aria-label="Ver cuotas de María Sintética Pérez"]').click()`);await b.until("!!document.querySelector('[data-testid=historical-saved-client]')",'reopened detail');assert(String(await b.evaluate("document.querySelector('[data-testid=historical-saved-client]').textContent")).includes('4445678901'));
+  for(const width of [1280,390]){await b.command('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<500});await b.evaluate("document.querySelector('[data-testid=historical-saved-client]').scrollIntoView({block:'start'})");await b.overflow('saved client '+width);await b.screenshot('historical-saved-client-'+width+'.png');}
+  assert.equal((await db.doc('independent_note_intakes/intake').get()).get('personal.city'),'Lincoln');assert.deepEqual(b.externalFirebase,[]);
+  console.log('SAVED_CLIENT_BROWSER_SELECTION_CANCEL_CONFIRM_REOPEN_FINANCIAL_PRESERVATION_DESKTOP_MOBILE=PASS');
+
+ }finally{await b?.close();bridge?.close();next.kill('SIGTERM');if(next.exitCode===null&&next.signalCode===null)await new Promise(r=>next.once('close',r));closeSync(log);await admin.app().delete();}
+}
+main().catch(e=>{console.error(e);process.exitCode=1;});

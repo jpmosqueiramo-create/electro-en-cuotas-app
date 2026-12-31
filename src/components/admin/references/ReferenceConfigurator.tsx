@@ -2,7 +2,8 @@
 
 import {supplierKey,type CatalogSupplier} from '@/lib/catalogSupplier';
 import {loopCategories,loopCategoryLabels,type LoopCategory} from "@/lib/loopServiceTariffs";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { catalogCategoryLabel, catalogTypeOptions } from "@/lib/catalogProductType";
 import { ImagePlus, ShieldCheck } from "lucide-react";
 import type { CatalogReferenceDraft } from "@/lib/catalogReferenceEditor";
 import { CATALOGO_REFERENCIA_FACTORES_DEFAULT, calcularPlanReferenciaCatalogo } from "@/lib/catalogReference";
@@ -37,11 +38,19 @@ export function ReferenceConfigurator({ draft, minimums={}, supplierDirectory=[]
   onAddFiles: (files: File[]) => void;
   onRemoveFile: (index: number) => void;
 }) {
+  // No modificar el valor guardado al abrir el editor ni autocompletar mientras se escribe.
+  const [typingType, setTypingType] = useState(false);
   const supplier=supplierDirectory.find(s=>supplierKey(s.name)===supplierKey(draft.proveedor));
   return <>
           <Section number="01" title="Identificación"><div className="space-y-4"><Field label="Nombre de la referencia"><input className={input} required value={draft.nombre} onChange={e => change({ nombre: e.target.value })} /></Field>
-            {context === "CATALOG" && <><div className="grid gap-4 sm:grid-cols-2"><Field label="Marca"><input className={input} maxLength={80} value={draft.marca ?? ""} onChange={e=>change({marca:e.target.value})} placeholder="Ej.: Kanji" /></Field><Field label="Tipo de producto"><input className={input} maxLength={100} value={draft.tipoProducto ?? ""} onChange={e=>change({tipoProducto:e.target.value})} placeholder="Ej.: Lavarropas" list="catalog-product-types" /></Field></div>
-            <datalist id="catalog-product-types">{['Lavarropas','Heladeras','Secarropas','Cocinas','Microondas','Televisores','Colchones','Otros'].map(value=><option key={value} value={value}/>)}</datalist>
+            {context === "CATALOG" && <><div className="grid gap-4 sm:grid-cols-2"><Field label="Marca"><input className={input} maxLength={80} value={draft.marca ?? ""} onChange={e=>change({marca:e.target.value})} placeholder="Ej.: Kanji" /></Field><Field label="Tipo de producto">
+              <input className={input} maxLength={100} list="catalog-product-types" placeholder="Ej.: Aspiradoras"
+                value={typingType ? draft.tipoProducto ?? "" : catalogCategoryLabel(draft.tipoProducto)}
+                onChange={event => { setTypingType(true); change({ tipoProducto: event.target.value }); }}
+                onBlur={() => setTypingType(false)}
+              />
+            </Field></div>
+            <datalist id="catalog-product-types">{catalogTypeOptions.map(value=><option key={value} value={value}/>)}</datalist>
             <p className="text-xs text-text-secondary">Marca y tipo son opcionales y permiten organizar el catálogo. El tipo de producto es independiente de la categoría de servicios A/B/C/D.</p></>}
             <div className="grid gap-4 sm:grid-cols-2"><Field label="SKU interno"><input className={input} value={draft.skuInterno} onChange={e => change({ skuInterno: e.target.value })} /></Field><Field label="Código de barras / EAN"><input className={input} value={draft.codigoBarras} onChange={e => change({ codigoBarras: e.target.value })} /></Field></div><p className="text-xs text-text-secondary">Códigos opcionales de uso interno. No forman parte de la vista pública.</p></div></Section>
           <Section number="02" title="Información interna"><p className="mb-4 flex items-center gap-2 text-xs font-bold tracking-wider text-brand-secondary"><ShieldCheck size={16} aria-hidden="true" />SOLO ADMINISTRACIÓN</p>
@@ -50,18 +59,18 @@ export function ReferenceConfigurator({ draft, minimums={}, supplierDirectory=[]
             <div className="mt-4"><Field label="Categoría de servicios y logística"><select className={input} value={draft.categoriaLogistica ?? ""} onChange={e=>change({categoriaLogistica:(e.target.value || null) as LoopCategory|null})}><option value="">Sin asignar</option>{loopCategories.map(c=><option key={c} value={c}>{c} · {loopCategoryLabels[c]}</option>)}</select></Field><p className="mt-2 text-sm text-text-secondary">Determina el desglose del mandato. No modifica factores ni cuotas.</p></div>
             {legacyCode && <p data-testid="legacy-code" className="mt-4 rounded-xl bg-background-main p-3 text-sm text-text-secondary">Código legacy: <span className="font-mono">{legacyCode}</span><span className="mt-1 block text-xs">Pendiente de clasificación. No se asigna automáticamente a SKU o EAN.</span></p>}
           </Section>
-          <Section number="03" title="Planes" id="catalog-plans"><div className="mb-4 space-y-3"><div><p className="text-sm font-semibold">{context === "BUDGET" ? "Planes ofrecidos · 1 a 18 cuotas" : "Planes estimados · 1 a 18 cuotas"}</p><p className="mt-1 text-xs text-text-secondary">{context === "BUDGET" ? "Las opciones nuevas incluyen los 18 planes. Podés quitar los que no quieras ofrecer y ajustar sus factores internos." : "Elegí los planes habilitados. Los factores son internos; las cuotas son una estimación para catálogo."}</p></div><div className="flex flex-wrap gap-2">{context === "BUDGET" && <>
+          <Section number="03" title="Planes" id="catalog-plans"><div className="mb-4 space-y-3"><div><p className="text-sm font-semibold">{context === "BUDGET" ? "Planes ofrecidos · 1 a 18 cuotas" : "A sola firma · vendedor afiliado"}</p><p className="mt-1 text-xs text-text-secondary">{context === "BUDGET" ? "Las opciones nuevas incluyen los 18 planes. Podés quitar los que no quieras ofrecer y ajustar sus factores internos." : "Los plazos de 2 a 18 cuotas son privados. En 12 cuotas se aplica el factor 3."}</p></div><div className="flex flex-wrap gap-2">{context === "BUDGET" && <>
               <button type="button" className={secondary} onClick={() => change({ planesActivos: Object.fromEntries(Array.from({ length: 18 }, (_, i) => [i + 1, true])) })}>Seleccionar todos los planes</button>
               <button type="button" className={secondary} onClick={() => change({ planesActivos: Object.fromEntries(Array.from({ length: 18 }, (_, i) => [i + 1, false])) })}>Quitar todos los planes</button>
             </>}<button type="button" className={secondary} onClick={() => change({ factoresPlanes: { ...CATALOGO_REFERENCIA_FACTORES_DEFAULT } })}>Restaurar factores de referencia</button></div>
             {context === "BUDGET" && <p role="status" className="text-sm font-semibold text-brand-primary">{Object.values(draft.planesActivos).filter(Boolean).length} de 18 planes seleccionados</p>}</div>
-            <div className="space-y-2">{Array.from({ length: 18 }, (_, i) => i + 1).map(n => {
+            <div className="space-y-2">{Array.from({ length: 18 }, (_, i) => i + 1).filter(n => context === "BUDGET" || n > 1).map(n => {
               const active = draft.planesActivos[n] === true;
               let estimated: number | null = null;
               try { estimated = calcularPlanReferenciaCatalogo({ costoProveedor: Number(draft.costoProveedor), cuotas: n, factor: draft.factoresPlanes[n] }).cuotaExhibidaCatalogo; } catch { /* Se informa dato pendiente, sin inventar importes. */ }
               return <div key={n} data-plan-row={n} className={`grid min-w-0 grid-cols-[minmax(90px,1fr)_90px_minmax(85px,1fr)] items-center gap-2 rounded-xl border p-2 sm:gap-3 sm:p-3 ${active ? "border-brand-primary/30 bg-background-main" : "border-border-color"}`}>
                 <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold"><input aria-label={`Habilitar ${n} cuotas`} type="checkbox" className="size-5 shrink-0 accent-brand-primary" checked={active} onChange={e => change({ planesActivos: { ...draft.planesActivos, [n]: e.target.checked } })} /><span>{n} {n === 1 ? "cuota" : "cuotas"}</span></label>
-                <label className="min-w-0 text-xs text-text-secondary">Factor<input aria-label={`Factor ${n} cuotas`} aria-describedby={minimums[n] ? `minimum-factor-${n}` : undefined} className={`${input} mt-1 px-2 text-sm`} type="number" step="0.01" min="0.01" value={Number.isFinite(draft.factoresPlanes[n]) ? draft.factoresPlanes[n] : ""} onChange={e => change({ factoresPlanes: { ...draft.factoresPlanes, [n]: e.target.value === "" ? NaN : Number(e.target.value) } })} /></label>
+                <label className="min-w-0 text-xs text-text-secondary">Factor<input readOnly={context==="CATALOG" && n===12} aria-label={`Factor ${n} cuotas`} aria-describedby={minimums[n] ? `minimum-factor-${n}` : undefined} className={`${input} mt-1 px-2 text-sm`} type="number" step="0.01" min="0.01" value={Number.isFinite(draft.factoresPlanes[n]) ? draft.factoresPlanes[n] : ""} onChange={e => change({ factoresPlanes: { ...draft.factoresPlanes, [n]: e.target.value === "" ? NaN : Number(e.target.value) } })} /></label>
                 <div data-estimate={n} className="min-w-0 text-right"><span className="block text-[11px] text-text-secondary">{active ? "Cuota estimada" : context === "BUDGET" ? "Sin seleccionar" : "No habilitado"}</span><span className={`break-words text-sm font-bold ${active ? "text-brand-primary" : "text-text-secondary"}`}>{active ? estimated === null ? "Revisá los datos" : money(estimated) : "—"}</span></div>
                 {minimums[n] && <p id={`minimum-factor-${n}`} className="col-span-3 text-sm font-semibold text-amber-900">Ajustá el factor de {n} cuotas hasta que la cuota estimada alcance el mínimo de {money(minimums[n])}.</p>}
               </div>;

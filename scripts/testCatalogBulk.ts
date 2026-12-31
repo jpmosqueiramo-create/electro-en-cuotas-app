@@ -8,7 +8,9 @@ assert.equal(parseBulk('sku\tnombre\tcosto\tproveedor\tcuotas\tfactor_12\nA\tNom
 assert.equal(prepareBulkRow(parseBulk('sku;nombre;costo;proveedor;cuotas;factor_12\nA;Nombre;400.000,50;Proveedor;12;3')[0]).patch.costoProveedor,400000.5);
 for(const text of ['', 'sku;costo;costo\nA;1;2','sku;costo;extra\nA;1;x','sku;costo\nA','sku;costo\n"A;1'])assert.throws(()=>parseBulk(text));
 for(const value of ['=1+1','-2','1e5','$400000','0','NaN'])assert.throws(()=>prepareBulkRow({...row,cells:{...row.cells,costo:value}}));
-assert.throws(()=>prepareBulkRow({...row,cells:{...row.cells,factor_12:''}}));
+assert.equal(prepareBulkRow({...row,cells:{...row.cells,factor_12:''}}).patch.factoresPlanes[12],3);
+assert.throws(()=>prepareBulkRow({...row,cells:{...row.cells,factor_12:'4'}}));
+assert.throws(()=>prepareBulkRow({...row,cells:{...row.cells,factor_8:''}}));
 assert.throws(()=>prepareBulkRow({...row,cells:{...row.cells,cuotas:'12|12'}}));
 const original={...prepared.patch,stock:[{id:'unit',fechaIngreso:'2026-01-01'}],imagenUrls:['/photo.jpg'],descripcion:'Preservar',custom:'untouched'};
 const patch=prepareBulkRow(parseBulk('id;costo\nexisting;450000')[0],original).patch;

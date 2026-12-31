@@ -46,13 +46,13 @@ async function runRulesTests() {
   catch { uSeller = await authAdmin.createUser({ email: sellerEmail, password: pass, emailVerified: true }); }
 
   async function getIdTokenForUser(email: string): Promise<string> {
-    const res = await fetch("http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=fake", {
+    const res = await fetch(`http://${process.env.FIREBASE_AUTH_EMULATOR_HOST}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=fake`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email, password: pass, returnSecureToken: true })
     });
     const data = await res.json();
-    if (!data.idToken) console.log("AUTH ERROR for", email, data);
+    if (!res.ok || typeof data.idToken !== "string") throw new Error("Falló el inicio de sesión de prueba");
     return data.idToken;
   }
 
@@ -65,7 +65,7 @@ async function runRulesTests() {
     const headers: Record<string, string> = { "Content-Type": "application/json" };
     if (idToken) headers["Authorization"] = `Bearer ${idToken}`;
 
-    const res = await fetch(`http://127.0.0.1:8080/v1/projects/${targetProjectId}/databases/(default)/documents${path}`, {
+    const res = await fetch(`http://${process.env.FIRESTORE_EMULATOR_HOST}/v1/projects/${targetProjectId}/databases/(default)/documents${path}`, {
       method,
       headers,
       body: body ? JSON.stringify(body) : undefined
@@ -95,6 +95,29 @@ async function runRulesTests() {
   // ==========================================================
   // BLOQUE 1: REGLAS CANÓNICAS PREVIAS (CHECKS 1 A 10)
   // ==========================================================
+  const roles = [
+    { name: "anónimo", token: undefined },
+    { name: "cliente titular", token: idTokenClientA },
+    { name: "cliente ajeno", token: await getIdTokenForUser(clientBEmail) },
+    { name: "vendedor afiliado", token: idTokenSeller },
+    { name: "administrador", token: idTokenAdmin },
+  ];
+  const privateDocuments = [
+    { path: `solicitudes/${solIdA}`, allowed: ["cliente titular", "administrador"] },
+    { path: "solicitudes_cuenta/private-fixture", allowed: ["administrador"] },
+    { path: "presupuestos_v2/private-fixture", allowed: ["administrador"] },
+    { path: "presupuestos_v2/private-fixture/contracts/mandato", allowed: [] },
+    { path: "contractSnapshotsV2/private-fixture", allowed: [] },
+  ];
+  for (const { path, allowed } of privateDocuments) {
+    if (path !== `solicitudes/${solIdA}`) await dbAdmin.doc(path).set({ synthetic: true });
+    for (const { name, token } of roles) {
+      const response = await firestoreRestCall("GET", `/${path}`, undefined, token);
+      const expected = allowed.includes(name) ? 200 : 403;
+      assert(response.status === expected, `${path.split("/")[0]} (${path.split("/")[2] ?? "documento"}), ${name}: HTTP ${expected}`);
+    }
+  }
+
   const resAnonVendedores = await firestoreRestCall("GET", "/vendedores");
   assert(resAnonVendedores.status === 403, "Lectura anónima a /vendedores denegada con HTTP 403");
 
@@ -111,7 +134,6 @@ async function runRulesTests() {
   assert(resClientAReadB.status === 403, "Cliente A leyendo solicitud de Cliente B denegado con HTTP 403");
 
   const resClientAReadSelf = await firestoreRestCall("GET", `/solicitudes/${solIdA}`, undefined, idTokenClientA);
-  console.log("DEBUG Check 6 status:", resClientAReadSelf.status, "text:", await resClientAReadSelf.text());
   assert(resClientAReadSelf.status === 200, "Cliente A leyendo su propia solicitud permitido con HTTP 200");
 
   const resClientAUpdateForbidden = await firestoreRestCall("PATCH", `/solicitudes/${solIdA}?updateMask.fieldPaths=estado`, {

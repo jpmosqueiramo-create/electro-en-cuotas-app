@@ -3,8 +3,10 @@ import { verifyAdminAuth } from "./adminAuth";
 import { admin } from "./firebaseAdmin";
 import { assertCatalogReferenceId, CatalogPublicationError } from "./catalogPublicationContent";
 import {
-  previewCatalogReferencePublication, publishCatalogReference, unpublishCatalogReference,
+  unpublishCatalogReference,
 } from "./catalogPublicationService";
+
+import { storePublication } from "./storePublication";
 
 export type CatalogPublicationContext = { params: Promise<{ id: string }> };
 
@@ -21,9 +23,9 @@ export async function handleCatalogPublication(
     const { id } = await context.params;
     assertCatalogReferenceId(id);
     if (action === "preview") {
-      const initialTerms = req.method === "POST" ? await req.json().catch(() => null) : undefined;
-      const preview = await previewCatalogReferencePublication(admin.firestore(), id, initialTerms);
-      return NextResponse.json(preview, { status: preview.validation.valid ? 200 : 400, headers });
+      if(req.method!=="GET")throw new CatalogPublicationError(400,"INVALID_PUBLICATION_COMMAND");
+      const preview=await storePublication(admin.firestore(),id);
+      return NextResponse.json(preview,{status:"validation" in preview && preview.validation?.valid ? 200 : 400,headers});
     }
     if (action === "unpublish") {
       return NextResponse.json(await unpublishCatalogReference(admin.firestore(), id), { headers });
@@ -36,12 +38,12 @@ export async function handleCatalogPublication(
     }
     // El ID viene de ruta; el cliente sólo puede aportar el fingerprint revisado.
     if (!body || typeof body !== "object" || Array.isArray(body) ||
-        Object.keys(body).some(key => key !== "expectedFingerprint" && key !== "initialTerms") || !("expectedFingerprint" in body) ||
+        Object.keys(body).some(key => key !== "expectedFingerprint") || !("expectedFingerprint" in body) ||
         typeof body.expectedFingerprint !== "string") {
       throw new CatalogPublicationError(400, "INVALID_PUBLICATION_COMMAND");
     }
-    return NextResponse.json(await publishCatalogReference(
-      admin.firestore(), id, body.expectedFingerprint, "initialTerms" in body ? body.initialTerms : undefined,
+    return NextResponse.json(await storePublication(
+      admin.firestore(), id, body.expectedFingerprint,
     ), { headers });
   } catch (error) {
     if (error instanceof CatalogPublicationError) {

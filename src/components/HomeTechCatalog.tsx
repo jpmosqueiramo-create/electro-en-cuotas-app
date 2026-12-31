@@ -1,39 +1,35 @@
 "use client";
 
-import CatalogWhatsAppShare from "@/components/CatalogWhatsAppShare";
 import Header from "@/components/Header";
 import PublicConsultationForm from "@/components/PublicConsultationForm";
-import {CatalogOffer} from "./CatalogOffer";
 import Footer from "@/components/Footer";
 import InstagramSection from "@/components/InstagramSection";
-
 
 import { useEffect, useState, useRef } from "react";
 import { createPublicSolicitudSender } from "@/lib/publicSolicitudClient";
 import { db } from "@/lib/firebase";
 import { collection, addDoc, serverTimestamp } from "firebase/firestore";
 import Link from "next/link";
-import { watchPublicCatalog } from "@/lib/watchPublicCatalog";
-import { fetchPublicCatalog } from "@/lib/publicCatalogClient";
-import type { PublicOfferReference as CatalogReferencePublic } from "@/lib/catalogOfferProjection";
 import Image from "next/image";
-import { ChevronDown } from "lucide-react";
 
-const HOME_CATALOG_BATCH_SIZE = 8;
+const bannerSteps = [
+  ["Contanos qué buscás", "Te asesoramos por WhatsApp o desde la web."],
+  ["Nos encargamos de todo", "Buscamos lo que más te conviene y compramos por vos. ¿Ya compraste? Recibimos tu pedido en nuestro local."],
+  ["Coordinamos el envío", "Retiramos tu pedido y acordamos la entrega con vos."],
+  ["Recibí en tu casa", "Te lo entregamos y te acompañamos si necesitás asistencia técnica."],
+];
 
 export default function HomeTechCatalog() {
   useEffect(() => {
+    if (["#catalogo", "#catalogo-productos", "#productos"].includes(window.location.hash)) {
+      window.location.replace("/productos" + window.location.search + "#productos");
+      return;
+    }
     if (window.location.hash !== "#modelo#modelo") return;
 
     window.history.replaceState(window.history.state, "", "#modelo");
     document.getElementById("modelo")?.scrollIntoView();
   }, []);
-
-  const [homeCatalogVisible, setHomeCatalogVisible] = useState(false);
-  const [productos, setProductos] = useState<CatalogReferencePublic[]>([]);
-  const [visibleProductCount, setVisibleProductCount] = useState(HOME_CATALOG_BATCH_SIZE);
-  const [loading, setLoading] = useState(true);
-  const [catalogError, setCatalogError] = useState("");
 
   // Quick Form State
   const [qfNombre, setQfNombre] = useState("");
@@ -52,27 +48,6 @@ export default function HomeTechCatalog() {
   const [locTel, setLocTel] = useState("");
   const [locInteres, setLocInteres] = useState("Ambos (Financiación y Envíos)");
   const [locSubmitting, setLocSubmitting] = useState(false);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    fetch('/api/catalogo-visibilidad', {cache:'no-store',signal:controller.signal}).then(async response => {
-      if (!response.ok) throw Error('No se pudo consultar el catálogo.');
-      const body = await response.json(); if (typeof body.homeVisible !== 'boolean') throw Error('Respuesta de catálogo inválida.');
-      if (!body.homeVisible || controller.signal.aborted) return;
-      setHomeCatalogVisible(true);
-      let sequence = 0;
-      const refresh = async () => {
-        const version = ++sequence;
-        const items = await fetchPublicCatalog(controller.signal);
-        if (!controller.signal.aborted && version === sequence) { setProductos(items); setCatalogError(""); }
-      };
-      watchPublicCatalog(()=>{ void refresh().catch(()=>{}); },controller.signal);
-      await refresh();
-    }).catch(error => {
-      if (!controller.signal.aborted) setCatalogError(error instanceof Error ? error.message : "No pudimos cargar las referencias.");
-    }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
-    return () => controller.abort();
-  }, []);
 
   const handleQuickFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -119,25 +94,39 @@ export default function HomeTechCatalog() {
     <div>
       <Header />
       <main id="contenido" className="public-site public-landing">
+        <div className="public-home-banner">
+          <Image
+            className="public-home-banner-image"
+            src="/banner-portada-cuenta-hogar.jpg"
+            alt={bannerSteps.map(([title, description]) => title + ". " + description).join(" ")}
+            width={2720}
+            height={1530}
+            sizes="100vw"
+            preload
+          />
+          <details className="public-home-banner-text">
+            <summary>Leer los cuatro pasos</summary>
+            <ol>
+              {bannerSteps.map(([title, description]) => (
+                <li key={title}><strong>{title}</strong><p>{description}</p></li>
+              ))}
+            </ol>
+          </details>
+        </div>
         <section className="public-hero public-warm">
-          <div className="public-container public-split">
-            <div className="public-stack">
-              <p className="public-kicker">CUENTA HOGAR · Un aliado para las familias</p>
-              <h1>Tu hogar cuenta con nosotros.</h1>
-              <p className="public-copy">Soluciones integrales para las personas y familias del interior que necesitan gestionar sus compras, recibir sus pedidos y resolver gestiones en Capital Federal.</p>
-              <p className="public-copy">Te acercamos alternativas, coordinamos tus compras y organizamos el traslado hasta tu domicilio, dentro de nuestra zona de cobertura.</p>
-              <div className="public-actions">
-                <a className="public-button" href="https://wa.me/5491125659686?text=Hola%2C%20estuve%20viendo%20la%20web%20de%20Cuenta%20Hogar%20y%20quiero%20recibir%20una%20propuesta.%0A%0ANecesito%20comprar%20un%20producto%20y%20quisiera%20conocer%20las%20alternativas%2C%20c%C3%B3mo%20gestionan%20la%20compra%20y%20la%20entrega%20en%20mi%20localidad.%0A%0A%F0%9F%93%8D%20Mi%20localidad%20es%3A%0A%F0%9F%9B%92%20Producto%20que%20busco%3A%0A%0A%C2%BFMe%20pueden%20orientar%3F" target="_blank" rel="noopener noreferrer">Solicitá una compra</a>
-                <Link className="public-button public-button-outline" href="/envios">Conocé Envíos Low Cost</Link>
-              </div>
-              <p className="public-note">Consulta sin compromiso por WhatsApp.</p>
+          <div className="public-container public-stack public-hero-intro">
+            <p className="public-kicker">CUENTA HOGAR · Un aliado para las familias</p>
+            <h1>Tu hogar cuenta con nosotros.</h1>
+            <p className="public-copy">Soluciones integrales para las personas y familias del interior que necesitan gestionar sus compras, recibir sus pedidos y resolver gestiones en Capital Federal.</p>
+            <p className="public-copy">Te acercamos alternativas, coordinamos tus compras y organizamos el traslado hasta tu domicilio, dentro de nuestra zona de cobertura.</p>
+            <div className="public-actions">
+              <a className="public-button" href="https://wa.me/5491125659686?text=Hola%2C%20estuve%20viendo%20la%20web%20de%20Cuenta%20Hogar%20y%20quiero%20recibir%20una%20propuesta.%0A%0ANecesito%20comprar%20un%20producto%20y%20quisiera%20conocer%20las%20alternativas%2C%20c%C3%B3mo%20gestionan%20la%20compra%20y%20la%20entrega%20en%20mi%20localidad.%0A%0A%F0%9F%93%8D%20Mi%20localidad%20es%3A%0A%F0%9F%9B%92%20Producto%20que%20busco%3A%0A%0A%C2%BFMe%20pueden%20orientar%3F" target="_blank" rel="noopener noreferrer">Solicitá una compra</a>
+              <Link className="public-button public-button-outline" href="/envios">Conocé Envíos Low Cost</Link>
             </div>
-            <div className="public-stack">
-              <Image className="public-photo" src="/entrega-ford-transit.jpg" alt="Vehículo de Cuenta Hogar en una entrega a domicilio" width={1024} height={576} sizes="(max-width: 767px) 100vw, 50vw" preload />
-              <div className="public-benefits">
-                <p className="font-semibold">Búsqueda de alternativas · Compra por mandato · Entrega en tu domicilio</p>
-                <p className="public-note">Entrega dentro de las localidades de cobertura. Desde el 25 de noviembre ampliamos la capacidad para productos grandes y sumamos Envíos Low Cost.</p>
-              </div>
+            <p className="public-note">Consulta sin compromiso por WhatsApp.</p>
+            <div className="public-benefits">
+              <p className="font-semibold">Búsqueda de alternativas · Compra por mandato · Entrega en tu domicilio</p>
+              <p className="public-note">Entrega dentro de las localidades de cobertura. Desde el 25 de noviembre ampliamos la capacidad para productos grandes y sumamos Envíos Low Cost.</p>
             </div>
           </div>
         </section>
@@ -215,61 +204,6 @@ export default function HomeTechCatalog() {
             <Link className="public-link" href="/servicio-de-compra">Ver el servicio de compra</Link>
           </div>
         </section>
-
-        {(homeCatalogVisible || catalogError) && (
-          <section id="catalogo" className="public-section">
-            <div className="public-container public-stack">
-              <h2>¿Qué necesitás para tu hogar?</h2>
-              <p className="public-copy">Explorá productos de referencia cuya compra podemos gestionar para vos, o consultanos por cualquier otro producto que necesites.</p>
-              {catalogError ? <p role="alert">{catalogError}</p> : loading ? (
-                <p role="status">Cargando catálogo…</p>
-              ) : productos.length ? (
-                <div id="catalogo-productos" className="catalog-product-grid">
-                  {productos.slice(0, visibleProductCount).map(prod => {
-                    return (
-                      <article key={prod.referenciaId} data-public-reference={prod.referenciaId} className="public-product">
-                        <Image src={prod.imagenUrls[0] || "/logo-cuenta-hogar-oficial.png"} alt={prod.nombre}
-                          width={320} height={190} unoptimized
-                          onError={event => {
-                            if (!event.currentTarget.src.endsWith("/logo-cuenta-hogar-oficial.png")) {
-                              event.currentTarget.src = "/logo-cuenta-hogar-oficial.png";
-                            }
-                          }} />
-                        <h3><Link href={`/servicio-de-compra/${encodeURIComponent(prod.referenciaId)}`}>{prod.nombre}</Link></h3>
-                        <CatalogOffer name={prod.nombre} id={prod.referenciaId} publishedPlans={prod.planesPublicados} {...prod.offer}/>
-                        <CatalogWhatsAppShare productId={prod.referenciaId} name={prod.nombre} />
-                        {prod.descripcion && (
-                          <details className="public-details">
-                            <summary>Características</summary>
-                            <p>{prod.descripcion}</p>
-                          </details>
-                        )}
-                      </article>
-                    );
-                  })}
-                </div>
-              ) : <h3 role="status">Catálogo en actualización</h3>}
-              {!loading && !catalogError && productos.length > 0 && (
-                <p className="sr-only" role="status">
-                  Mostrando {Math.min(visibleProductCount, productos.length)} de {productos.length} productos.
-                </p>
-              )}
-              {visibleProductCount < productos.length && (
-                <button
-                  type="button"
-                  className="public-button public-catalog-more"
-                  aria-controls="catalogo-productos"
-                  onClick={() => setVisibleProductCount(count => count + HOME_CATALOG_BATCH_SIZE)}
-                >
-                  Ver más <ChevronDown size={18} aria-hidden="true" />
-                </button>
-              )}
-              <p className="public-note">* Los importes son orientativos y están sujetos a cotización y condiciones contractuales. El plan contempla el reintegro del capital utilizado para la compra y los servicios asociados que correspondan.</p>
-              <Link className="public-link justify-self-start" href="/servicio-de-compra#productos">Ver y filtrar todos los productos</Link>
-              <a className="public-link justify-self-start" href="#contacto">Consultar por otro producto</a>
-            </div>
-          </section>
-        )}
 
         <section className="public-section public-warm" id="contacto">
           <div className="public-container public-split">

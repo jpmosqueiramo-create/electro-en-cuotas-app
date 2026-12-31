@@ -1,20 +1,12 @@
-import { isAdminEmail } from "@/lib/adminIdentity";
+import { verifyAdminAuth } from "@/lib/adminAuth";
 import { NextRequest, NextResponse } from "next/server";
 import { admin } from "@/lib/firebaseAdmin";
 
 export async function POST(req: NextRequest) {
   try {
-    const authHeader = req.headers.get("authorization");
-    if (!authHeader || !authHeader.startsWith("Bearer ")) {
-      return NextResponse.json({ error: "No autorizado - Token ausente" }, { status: 401 });
-    }
-    const token = authHeader.split("Bearer ")[1];
-    const decodedToken = await admin.auth().verifyIdToken(token);
-    const userEmail = (decodedToken.email || "").toLowerCase().trim();
-
-    if (!isAdminEmail(userEmail)) {
-      return NextResponse.json({ error: "Acceso denegado: Se requieren permisos del Administrador Único" }, { status: 403 });
-    }
+    const auth = await verifyAdminAuth(req);
+    if (!auth.authorized) return auth.errorResponse!;
+    const userEmail = auth.email!;
 
     const body = await req.json();
     const { 

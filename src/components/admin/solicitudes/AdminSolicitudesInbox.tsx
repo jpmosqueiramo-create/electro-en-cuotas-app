@@ -49,7 +49,7 @@ export function AdminSolicitudesInbox({ initialFilters }: { initialFilters: Admi
   const states = Array.from(new Set(result?.items.filter(i=>!i.workflow?.length).map(item => item.estadoOriginal) ?? [])).sort((a, b) => (a ?? "").localeCompare(b ?? ""));
   return (
     <div className="mx-auto max-w-7xl space-y-6 p-4 sm:p-8" data-testid="solicitudes-inbox">
-      <PageHeader title="Solicitudes" subtitle="Del presupuesto aceptado a la entrega: consultá el estado actual y continuá cada solicitud." />
+      <PageHeader title="Solicitudes" subtitle="Consultá el estado actual y continuá cada solicitud." actions={<Link href="/admin/solicitudes/directa" className="admin-control inline-flex min-h-11 items-center rounded-xl border border-border-color px-4 font-semibold">Solicitud directa</Link>} />
       <section aria-label="Buscar y filtrar solicitudes" className="space-y-4 rounded-2xl border border-border-color bg-surface p-4 sm:p-5">
         <div className="grid grid-cols-2 gap-3 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
           <label className="col-span-2 min-w-0 space-y-1.5 text-sm font-semibold md:col-span-1">Buscar operación

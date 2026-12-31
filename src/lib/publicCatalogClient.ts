@@ -1,5 +1,6 @@
 import type { PublicOfferReference as CatalogReferencePublic } from "./catalogOfferProjection";
-import { parsePublicCatalogReference, isPublicReferenceId } from "./publicCatalogContract";
+import { storefront } from "./catalogChannels";
+import { isPublicReferenceId } from "./publicCatalogContract";
 
 async function requestPublicCatalog(url: string, signal?: AbortSignal): Promise<Response> {
   try { return await fetch(url, { cache: "no-store", signal }); }
@@ -16,7 +17,7 @@ export async function fetchPublicCatalog(signal?: AbortSignal): Promise<CatalogR
   if (!body || typeof body !== "object" || !("items" in body) || !Array.isArray(body.items)) throw new Error("Respuesta de catálogo inválida.");
   return body.items.map((raw: unknown) => {
     const id = raw && typeof raw === "object" && "referenciaId" in raw ? raw.referenciaId : null;
-    const dto = typeof id === "string" ? parsePublicCatalogReference(id, raw,true) : null;
+    const dto = typeof id === "string" ? storefront(id, raw) : null;
     if (!dto) throw new Error("Respuesta de catálogo inválida.");
     return dto;
   });
@@ -26,7 +27,7 @@ export async function fetchPublicCatalogReference(id: string, signal?: AbortSign
   const response = await requestPublicCatalog(`/api/catalogo/${encodeURIComponent(id)}`, signal);
   if (response.status === 404 || response.status === 400) return null;
   if (!response.ok) throw new Error("No pudimos cargar la referencia. Reintentá la consulta.");
-  const dto = parsePublicCatalogReference(id, await response.json(),true);
+  const dto = storefront(id, await response.json());
   if (!dto) throw new Error("Respuesta de referencia inválida.");
   return dto;
 }

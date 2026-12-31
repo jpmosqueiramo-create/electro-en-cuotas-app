@@ -11,7 +11,10 @@ const products=[
 ];
 const before=structuredClone(products),rows=catalogListRows(products),options={search:'',brand:'',kind:'',sort:'name' as const,descending:false};
 const ids=(patch:Partial<Parameters<typeof filterSortCatalog>[1]>)=>filterSortCatalog(rows,{...options,...patch}).map(r=>r.product.id);
-assert.deepEqual(ids({}),['c','a','b','d']);assert.deepEqual(ids({sort:'cost'}),['b','c','a','d']);assert.deepEqual(ids({sort:'cost',descending:true}),['a','c','b','d']);assert.deepEqual(ids({sort:'installment12'}),['a','b','c','d']);assert.deepEqual(ids({sort:'installment12',descending:true}),['b','a','c','d']);
+assert.deepEqual(ids({}),['c','a','b','d']);assert.deepEqual(ids({sort:'cost'}),['b','c','a','d']);assert.deepEqual(ids({sort:'cost',descending:true}),['a','c','b','d']);// A saved legacy factor never overrides the fixed 12-payment rule in the current catalog.
+assert.deepEqual(rows.map(row=>row.installment12),[100000,25000,null,null]);
+assert.deepEqual(ids({sort:'installment12'}),['b','a','c','d']);
+assert.deepEqual(ids({sort:'installment12',descending:true}),['a','b','c','d']);
 assert.deepEqual(ids({brand:JSON.stringify('kanji'),kind:JSON.stringify('LAVARROPAS')}),['a','d']);assert.deepEqual(ids({brand:'missing'}),['c']);assert.deepEqual(ids({search:'ALPHA kanji'}),['a']);assert.deepEqual(catalogFilterOptions(rows,'brand'),['Kanji','wanke']);assert.deepEqual(products,before);assert.equal(rows[2].installment12,null);
 assert.deepEqual(catalogFilterOptions(rows,'supplier'),['Proveedor Dos','Proveedor Uno']);
 assert.deepEqual(ids({supplier:JSON.stringify('PROVEEDOR UNO')}),['a','d']);

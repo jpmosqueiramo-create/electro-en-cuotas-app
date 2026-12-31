@@ -24,21 +24,20 @@ export async function testPublicCatalogBrowser(){
   try{
     for(const [name,width,height] of [["desktop",1280,800],["mobile",390,844]] as const){
       await browser.command("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:width===390});
-      await navigate("/");await browser.until("document.querySelectorAll('[data-public-reference]').length===8","eight initial home references");
-      if(name==="desktop"){
-        const rowPositions=await browser.evaluate<number[]>("[...document.querySelectorAll('#catalogo-productos > article')].map(card=>card.offsetTop)");
-        assert.equal(new Set(rowPositions.slice(0,4)).size,1);
-        assert.equal(new Set(rowPositions.slice(4)).size,1);
-        assert.notEqual(rowPositions[0],rowPositions[4]);
-      }
-      await browser.clickText("Ver más");
-      await browser.until("document.querySelectorAll('#catalogo-productos > article').length===10","remaining home references");
-      assert.equal(await browser.evaluate("!document.querySelector('button[aria-controls=catalogo-productos]')"),true);
+      await navigate("/");
+      await browser.until("!!document.querySelector('.public-home-banner-image')", "original banner");
+      assert.equal(await browser.evaluate("document.querySelector('main h1').textContent"), "Tu hogar cuenta con nosotros.");
+      assert.equal(await browser.evaluate("document.querySelectorAll('.public-home-banner-text li').length"), 4);
+      assert.equal(await browser.evaluate("document.querySelector('#catalogo, [data-public-reference], form[role=search]')===null"), true);
+      assert.equal(await browser.evaluate("!!document.querySelector('a[href=\"/productos\"]')"), true);
+      await browser.overflow(`home ${name}`);await shot(`home-${name}`);
+      await navigate("/servicio-de-compra");
+      await browser.until("!!document.querySelector('#contacto form')","service request");
+      assert.equal(await browser.evaluate("document.querySelector('#productos, [data-public-reference]')===null"),true);
+      await navigate("/productos");await browser.until("document.querySelectorAll('[data-public-reference]').length===10","public catalog");
       const card=`document.querySelector('[data-public-reference="${ids[0]}"]')`,no12=`document.querySelector('[data-public-reference="${ids[1]}"]')`;
       assert.ok(await browser.evaluate(`${card}.textContent.includes('145.000')`));assert.ok(!(await browser.evaluate(`${no12}.textContent.includes('12 cuotas')`)));
       assert.equal(await browser.evaluate(`${no12}.querySelector('a[href^="/solicitar"]').getAttribute('href')`),`/solicitar?id=${ids[1]}`);
-      await browser.evaluate(`${card}.scrollIntoView({block:'center'})`);await browser.overflow(`home ${name}`);await shot(`home-${name}`);
-      await navigate("/servicio-de-compra");await browser.until("document.querySelectorAll('[data-public-reference]').length===10","public catalog");
       await browser.evaluate(`${no12}.scrollIntoView({block:'center'})`);await shot(`sin-plan-12-${name}`);
       await browser.change('input[placeholder^="Buscar por"]',"Sin doce");await browser.until("document.querySelectorAll('[data-public-reference]').length===1","search name");
       await browser.change('input[placeholder^="Buscar por"]',"planes publicados");await browser.until("document.querySelectorAll('[data-public-reference]').length===10","search description");
@@ -48,6 +47,7 @@ export async function testPublicCatalogBrowser(){
       if(name==="mobile") assert.ok(await browser.evaluate("document.querySelectorAll('[data-public-reference]')[0].offsetTop===document.querySelectorAll('[data-public-reference]')[1].offsetTop"));
       await browser.evaluate(`${card}.scrollIntoView({block:'center'})`);await browser.overflow(`catalog ${name}`);await shot(`catalogo-${name}`);
       await navigate('/servicio-de-compra/'+ids[0]);
+      await browser.until("location.pathname==='/productos/"+ids[0]+"'","legacy product redirect");
       await browser.click("details.catalog-conditions > summary");
       await browser.until("document.body.innerText.includes('CFTEA') && document.body.innerText.includes('Servicios incluidos') && !!document.querySelector('a[href=\"/terms\"]')","legacy product disclosures");
       await navigate(`/solicitar?id=${ids[0]}&cuotas=3`);await browser.until("!!document.querySelector('select[aria-label=\"Plan publicado\"]')","request plan");assert.equal(await selectedPlan(),"3");assert.ok(await browser.evaluate("document.body.textContent.includes('42.190')"));await browser.overflow(`solicitar ${name}`);await shot(`solicitar-${name}`);
@@ -67,9 +67,9 @@ export async function testPublicCatalogBrowser(){
       await browser.evaluate("(async()=>{localStorage.clear();await window.__FIREBASE_AUTH__.signOut();return true;})()");
     }
     // Estados de error y vacío por separado; no hay fallback privado.
-    await browser.command("Network.setBlockedURLs",{urls:["*api/catalogo*"]});await navigate("/servicio-de-compra");await browser.until("!!document.querySelector('[role=alert]')","catalog error");await browser.evaluate("document.querySelector('[role=alert]').scrollIntoView({block:'center'})");await shot("catalogo-error");await browser.command("Network.setBlockedURLs",{urls:[]});
+    await browser.command("Network.setBlockedURLs",{urls:["*api/catalogo*"]});await navigate("/productos");await browser.until("!!document.querySelector('[role=alert]')","catalog error");await browser.evaluate("document.querySelector('[role=alert]').scrollIntoView({block:'center'})");await shot("catalogo-error");await browser.command("Network.setBlockedURLs",{urls:[]});
     for(const id of ids){await db.collection("catalogo_publico").doc(id).delete();publicWrites++;}
-    await navigate("/");await browser.until("document.body.textContent.includes('Catálogo en actualización')","empty catalog");assert.equal(await browser.evaluate("document.querySelectorAll('[data-public-reference]').length"),0);await browser.evaluate("[...document.querySelectorAll('h3')].find(h=>h.textContent.includes('Catálogo en actualización')).scrollIntoView({block:'center'})");await shot("catalogo-vacio");
+    await navigate("/productos");await browser.until("document.body.textContent.includes('¿No encontrás lo que buscás?')","empty catalog");assert.equal(await browser.evaluate("document.querySelectorAll('[data-public-reference]').length"),0);await browser.evaluate("document.querySelector('.catalog-results').scrollIntoView({block:'center'})");await shot("catalogo-vacio");
     await network.verify();assert.deepEqual(browser.externalFirebase,[]);assert.equal(browser.storageWrites,0);
     console.log(`C4_BROWSER_TESTS = PASS; AFFILIATE_CATALOG_LOAD_ISOLATED = YES; EMULATOR_PUBLIC_CATALOG_WRITES = ${publicWrites}; EMULATOR_PRODUCTS_WRITES = 0; EMULATOR_OTHER_WRITES = 0; UPLOADS = 0`);
   }finally{network.close();await browser.close();}

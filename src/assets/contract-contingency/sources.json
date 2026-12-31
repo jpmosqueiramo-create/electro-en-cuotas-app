@@ -21,5 +21,14 @@
       "name": "05_Pagare_Loop_ARS_Vencimiento_Unico.pdf",
       "sha256": "97eb506e767cce81797db86bcdce8992ef1a5c72866ae6892cfd9735e581c415"
     }
+  ],
+  "derivedModels": [
+    {
+      "name": "Modelo-Pagare-ARS-Sin-Referencia-Contrato.pdf",
+      "source": "Modelo-Pagare-ARS-Vencimiento-Unico.pdf",
+      "sourceSha256": "25a4330d13846dd50dbdcf442a03404608254cf49cf409daa725e65484519414",
+      "sha256": "6ac56497a990f84f724c4b7bdf4d129abe77581fa97f822bcbbd11cff91a8f77",
+      "change": "Modelo adicional solicitado por el usuario: se elimina el párrafo referido al contrato, Anexo II y aceptación de propuesta; se conservan beneficiario, promesa de pago, campos y advertencia de uso. No sustituye los modelos actuales."
+    }
   ]
 }

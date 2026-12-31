@@ -40,11 +40,17 @@ assert.equal(existing.factoresPlanes[12],3.1); assert.equal(existing.planesActiv
 assert.equal(existing.factoresPlanes[24],undefined); assert.equal(existing.codigoBarras,"EAN");
 existing.imagenUrls.push("two"); assert.deepEqual(raw, rawBefore);
 // Unrouted budget-host harness: the same controlled fields need no Firebase provider.
-const markup = renderToStaticMarkup(createElement(ReferenceConfigurator, {
+const renderEditor = (context:"CATALOG"|"BUDGET") => renderToStaticMarkup(createElement(ReferenceConfigurator, {
+  context,
   draft: reset, onChange: patch => { reduce(reset, { type: "patch", patch }); },
   externalUrl: "", files: [], onExternalUrlChange: () => {}, onAddUrl: () => {},
   onAddFiles: () => {}, onRemoveFile: () => {},
 }));
+const catalogEditor = renderEditor("CATALOG");
+assert.equal((catalogEditor.match(/data-plan-row=/g) ?? []).length, 17);
+assert.ok(!catalogEditor.includes('aria-label="Habilitar 1 cuotas"'));
+assert.ok(catalogEditor.includes('aria-label="Habilitar 12 cuotas"'));
+const markup = renderEditor("BUDGET");
 assert.equal((markup.match(/data-editor-section=/g) ?? []).length, 5);
 assert.equal((markup.match(/data-plan-row=/g) ?? []).length, 18);
 assert.ok(markup.includes("SOLO ADMINISTRACIÓN"));

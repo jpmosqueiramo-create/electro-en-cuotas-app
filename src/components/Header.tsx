@@ -12,8 +12,11 @@ export default function Header() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const pathname = usePathname();
 
+  const isProductsPage = pathname === "/productos" || pathname.startsWith("/productos/");
+  const isCurrent = (target: string) => target === "/productos" ? isProductsPage : pathname === target;
+
   const getLinkStyle = (targetPath: string) => {
-    const isActive = pathname === targetPath || (targetPath === "/" && pathname === "/");
+    const isActive = isCurrent(targetPath);
     if (isActive) {
       return "text-xs font-bold text-[#FFD21A] bg-[#1A1D26] border border-[#FFD21A]/30 rounded-xl px-3.5 py-2 flex items-center gap-1.5 transition-all";
     }
@@ -21,7 +24,7 @@ export default function Header() {
   };
 
   const getMobileLinkStyle = (targetPath: string) => {
-    const isActive = pathname === targetPath;
+    const isActive = isCurrent(targetPath);
     if (isActive) {
       return "text-sm font-bold text-[#FFD21A] bg-[#1A1D26] px-4 py-3 rounded-xl border border-[#FFD21A]/30 flex items-center gap-2";
     }
@@ -38,7 +41,7 @@ export default function Header() {
           <div className="p-1.5 bg-[#090A0D] border border-[#FFD21A]/40 rounded-xl shadow-md">
             <CuentaHogarLogo className="h-12 sm:h-14" />
           </div>
-          <div className="hidden sm:block text-left">
+          <div className={pathname === "/" ? "hidden sm:block text-left" : "hidden sm:block lg:hidden text-left"}>
             <span className="block text-[10px] font-mono font-bold tracking-widest text-[#FFD21A] uppercase">
               GESTIÓN DE COMPRAS · LOGÍSTICA
             </span>
@@ -49,16 +52,17 @@ export default function Header() {
         </Link>
 
         {/* MENÚ DE NAVEGACIÓN DESKTOP */}
-        <nav className="hidden lg:flex items-center gap-2 text-xs font-bold uppercase tracking-wider">
+        <nav className={`hidden lg:flex items-center gap-1 text-xs font-bold uppercase ${pathname === "/" ? "lg:max-xl:[&>a]:px-1.5" : ""}`}>
           <HomeSectionLink section="modelo" className={getLinkStyle("/#modelo")}>Cómo Funciona</HomeSectionLink>
           <HomeSectionLink section="soluciones" className={`${getLinkStyle("/#soluciones")} hidden xl:flex`}>Nuestras soluciones</HomeSectionLink>
+          <Link href="/productos" className={getLinkStyle("/productos")}>Productos</Link>
           <Link href="/servicio-de-compra" className={getLinkStyle("/servicio-de-compra")}>Servicio de compra</Link>
           <Link href="/envios" className={getLinkStyle("/envios")}>Envíos Low Cost</Link>
           <Link href="/nosotros" className={getLinkStyle("/nosotros")}>Nosotros</Link>
         </nav>
 
         {/* ACCIONES DEL HEADER */}
-        <div className="flex items-center gap-2.5">
+        <div className={`flex items-center gap-2.5 ${pathname === "/" ? "" : "sm:shrink-0"}`}>
           <Link 
             href="/login-afiliado" 
             className="hidden sm:inline-flex items-center gap-1.5 text-xs font-bold text-[#E5E7EB] hover:text-[#FFD21A] border border-[#2D323E] hover:border-[#FFD21A]/50 px-3.5 py-2 rounded-xl transition-all"
@@ -67,13 +71,14 @@ export default function Header() {
             <span>Afiliados</span>
           </Link>
 
-          <HomeSectionLink
-            section="contacto"
+          <Link
+            href={isProductsPage ? "/productos#productos" : pathname === "/servicio-de-compra" ? "#contacto" : "/#contacto"}
+            onClick={() => setMobileMenuOpen(false)}
             className="inline-flex items-center gap-1.5 bg-[#FFD21A] hover:bg-[#FFE052] text-[#111318] text-xs font-extrabold uppercase tracking-wider px-3.5 sm:px-5 py-2.5 rounded-xl transition-all shadow-md shadow-[#FFD21A]/20 transform active:scale-95"
           >
-            <span>Solicitar Compra</span>
+            <span>{isProductsPage ? "Ver catálogo" : "Solicitar Compra"}</span>
             <ArrowRight className="w-4 h-4" />
-          </HomeSectionLink>
+          </Link>
 
           {/* MOBILE HAMBURGER BUTTON */}
           <button 
@@ -96,6 +101,9 @@ export default function Header() {
           <HomeSectionLink section="soluciones" onClick={() => setMobileMenuOpen(false)} className={getMobileLinkStyle("/#soluciones")}>
             Nuestras soluciones
           </HomeSectionLink>
+          <Link href="/productos" onClick={() => setMobileMenuOpen(false)} className={getMobileLinkStyle("/productos")}>
+            Productos
+          </Link>
           <Link href="/servicio-de-compra" onClick={() => setMobileMenuOpen(false)} className={getMobileLinkStyle("/servicio-de-compra")}>
             Servicio de compra
           </Link>
