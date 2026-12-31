@@ -14,6 +14,8 @@ import { watchPublicCatalog } from "@/lib/watchPublicCatalog";
 import { fetchPublicCatalog } from "@/lib/publicCatalogClient";
 import type { PublicOfferReference as CatalogReferencePublic } from "@/lib/catalogOfferProjection";
 
+const catalogBanner = "/banner-productos-cuenta-hogar.webp";
+
 export default function PublicCatalog() {
   const [productos, setProductos] = useState<CatalogReferencePublic[]>([]);
   const [galleryImages, setGalleryImages] = useState<Record<string, string>>({});
@@ -71,6 +73,23 @@ export default function PublicCatalog() {
   return (
     <main id="contenido" className="public-site">
 
+      <div className="store-banner">
+        <div className="store-banner-copy">
+          <Image
+            src={catalogBanner}
+            width={2172}
+            height={724}
+            alt="Equipá tu casa con Cuenta Hogar. Contás con nosotros."
+            fetchPriority="high"
+            unoptimized
+          />
+          <a className="store-banner-link" href="#productos">
+            <span className="sr-only">Ver productos</span>
+          </a>
+        </div>
+        <div className="store-banner-products" aria-hidden="true" />
+      </div>
+
       <section className="store-intro">
         <div className="public-container">
           <div><h1>Catálogo de productos</h1>
@@ -80,7 +99,7 @@ export default function PublicCatalog() {
       </section>
 
       {!catalogVisible && (
-        <p className="public-container py-12" role={catalogError ? "alert" : "status"}>
+        <p id="productos" className="public-container py-12" role={catalogError ? "alert" : "status"}>
           {catalogError || (loading ? "Cargando catálogo…" : "El catálogo no está disponible en este momento.")}
         </p>
       )}

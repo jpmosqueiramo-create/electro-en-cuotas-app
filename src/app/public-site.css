@@ -316,6 +316,33 @@
 }
 
 /* Catálogo minorista */
+.store-banner { background: #ffbf00; }
+.store-banner-copy { position: relative; overflow: hidden; }
+.store-banner-copy img { display: block; width: 100%; height: auto; }
+.store-banner-products { display: none; }
+.store-banner-link {
+  position: absolute;
+  inset-inline-start: 3.3%;
+  top: 85.6%;
+  width: 23.7%;
+  height: 12%;
+  min-height: 44px;
+  transform: translateY(-50%);
+  border-radius: .45rem;
+}
+.store-banner-link:focus-visible { outline: 3px solid white; outline-offset: -4px; }
+
+@media (max-width: 700px) {
+  /* Stack the two halves of the approved artwork so its text stays legible. */
+  .store-banner-copy img { width: 230%; max-width: none; }
+  .store-banner-link { inset-inline-start: 7.6%; width: 54.5%; }
+  .store-banner-products {
+    display: block;
+    aspect-ratio: 1.7;
+    background: url("/banner-productos-cuenta-hogar.webp") right center / 176% 100% no-repeat;
+  }
+}
+
 .store-intro { padding: clamp(1.25rem, 3.5vw, 3rem) 0; background: #fff4c0; }
 .store-intro .public-container { display: flex; gap: 1.25rem; align-items: center; justify-content: space-between; flex-wrap: wrap; }
 .public-site .store-intro h1 { font-size: clamp(1.9rem, 4vw, 3.25rem); letter-spacing: -.045em; }
