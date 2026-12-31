@@ -4,8 +4,8 @@ import PublicCatalog from "@/components/PublicCatalog";
 import { catalogPreview } from "@/lib/publicSiteMetadata";
 
 export const metadata: Metadata = {
-  title: { absolute: "Servicio de Compra | Cuenta Hogar" },
-  description: "Comprar en Capital, más simple desde el interior. Buscamos alternativas, gestionamos la compra mediante mandato, coordinamos la recepción y el traslado, y te ofrecemos un plan de cuotas.",
+  title: { absolute: "Catálogo de productos | Cuenta Hogar" },
+  description: "Consultá productos para tu hogar, precios de contado, transferencia y tres cuotas con Visa por Getnet. Gestión de compra por mandato.",
   keywords: [
     "Servicio de Compra Cuenta Hogar",
     "comprar en capital desde el interior",

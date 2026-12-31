@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { FieldValue, type Firestore, type Transaction } from "firebase-admin/firestore";
 import type { AffiliateSolicitudInput } from "./affiliateSolicitudServer";
 import { parsePublicSolicitud, type PublicSolicitudInput } from "./publicSolicitud";
-import { parsePublicCatalogReference } from "./publicCatalogContract";
+import { affiliateReference, storefront } from "./catalogChannels";
 
 /** One canonical operation. Replays never overwrite administrative state or captured prices. */
 export async function persistPublicSolicitud(db: Firestore, id: string, raw: unknown,
@@ -21,7 +21,9 @@ export async function persistAuthorizedSolicitud(db:Firestore,id:string,input:Pu
     if(existing.exists){if(existing.data()?.publicSubmissionHash!==hash)throw Error('REQUEST_CONFLICT');return true;}
     if(input.productoId){
       const doc=await tx.get(db.collection('catalogo_publico').doc(input.productoId));
-      const dto=doc.exists?parsePublicCatalogReference(doc.id,doc.data(),!ownerUid):null;
+      const dto=ownerUid
+        ? affiliateReference(doc.id,doc.data(),(await tx.get(db.collection("productos").doc(input.productoId))).data())
+        : storefront(doc.id,doc.data());
       const plan=dto?.planesPublicados.find(p=>String(p.cuotas)===input.planElegido);
       if(!dto||dto.nombre!==input.productoNombre||(input.planElegido?plan?.cuotaEstimada!==input.montoCuota:input.tipo!=='consulta_v2'||input.montoCuota!==undefined))throw Error('CATALOG_SELECTION_CHANGED');
     }

@@ -3,7 +3,7 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { useAuth } from "@/components/AuthProvider";
 
-import { catalogPlanTerms, type CatalogBulkPlanChange } from "@/lib/catalogBulkPlans";
+import { catalogPlanTerms as allTerms, type CatalogBulkPlanChange } from "@/lib/catalogBulkPlans";
 import { createCatalogReferenceDraft } from "@/lib/catalogReferenceEditor";
 import { Field } from "../references/ReferenceConfigurator";
 import { CatalogDialog } from "./CatalogDialog";
@@ -14,6 +14,8 @@ const buttonStyle = "min-h-11 rounded-xl border border-border-color px-3 text-sm
 
 
 type PlanFilter = "all" | "enabled" | "disabled";
+const catalogPlanTerms = allTerms.filter(n => n > 1);
+
 type PlanAction = "keep" | "enable" | "disable";
 
 export function CatalogBulkPlanEditor({ products, selectAll, onRefresh, onClose }: {
@@ -44,6 +46,7 @@ export function CatalogBulkPlanEditor({ products, selectAll, onRefresh, onClose 
   const rawFactor = factorText.trim();
   const factor = rawFactor ? Number(rawFactor.replace(",", ".")) : undefined;
   const factorValid = factor === undefined || (
+    (!terms.includes(12) || factor === 3) &&
     /^\d+(?:[.,]\d+)?$/.test(rawFactor) && Number.isFinite(factor) && factor > 0
   );
   const canSave = targets.length > 0 && terms.length > 0 && factorValid && (action !== "keep" || factor !== undefined);
@@ -64,7 +67,7 @@ export function CatalogBulkPlanEditor({ products, selectAll, onRefresh, onClose 
     setMessage("");
     let processed = 0;
     let updated = 0;
-    let pendingOffers = 0;
+
     try {
       if (!user) throw Error("Volvé a iniciar sesión.");
       for (const {product} of targets) {
@@ -75,12 +78,12 @@ export function CatalogBulkPlanEditor({ products, selectAll, onRefresh, onClose 
         const result = await response.json();
         if (!response.ok) throw Error(product.nombre+' · '+(result.error ?? 'No se pudo guardar.'));
         if (result.updated) updated++;
-        if (result.offerPending) pendingOffers++;
+
         processed++;
         setMessage(`${processed} de ${targets.length} productos procesados.`);
       }
       setSelected(new Set());
-      setMessage(`${updated} productos actualizados. ${processed - updated} ya tenían esos valores.${pendingOffers ? ` ${pendingOffers} con actualización de oferta pública pendiente.` : ""}`);
+      setMessage(`${updated} productos actualizados. ${processed - updated} ya tenían esos valores.`);
     } catch (failure) {
       setSelected(new Set(targets.slice(processed).map(({ product }) => product.id)));
       const detail = failure instanceof Error ? failure.message : "Reintentá la operación.";
@@ -94,7 +97,7 @@ export function CatalogBulkPlanEditor({ products, selectAll, onRefresh, onClose 
 
   return <CatalogDialog title="Editar planes y factores en lote" onClose={onClose} closeDisabled={saving} wide>
     <form onSubmit={save} className="space-y-4">
-      <p className="text-sm text-text-secondary">Los cambios se guardan en las fichas. Los planes se actualizan en el catálogo cuando la oferta los admite.</p>
+      <p className="text-sm text-text-secondary">Los cambios se guardan en las fichas. Solo afectan a las cuotas del vendedor afiliado. En 12 cuotas se aplica el factor 3.</p>
       <fieldset disabled={saving} className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Plazo para filtrar productos">
@@ -176,7 +179,7 @@ export function CatalogBulkPlanEditor({ products, selectAll, onRefresh, onClose 
               value={factorText} aria-invalid={!factorValid} onChange={event => setFactorText(event.target.value)} />
           </Field>
         </div>
-        {!factorValid && <p className="text-sm text-red-700">Ingresá un factor numérico mayor a cero.</p>}
+        {!factorValid && <p className="text-sm text-red-700">Ingresá un factor positivo. Si seleccionás 12 cuotas, el factor debe ser 3.</p>}
       </fieldset>
       {message && <p role="status" className="text-sm text-brand-primary">{message}</p>}
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}

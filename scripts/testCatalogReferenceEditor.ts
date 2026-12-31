@@ -53,7 +53,12 @@ for (const stock of [[], 0]) {
   assert.deepEqual(sensitiveCatalogPaths(JSON.parse(JSON.stringify(prepared.dto))), []);
   const markup = renderToStaticMarkup(createElement(CatalogReferencePreview, { reference: prepared.dto }));
   for (const secret of ['SKU-PRIVADO','0779000000000','PROVEEDOR PRIVADO','LEGACY-INTERNO','costoProveedor','factoresPlanes','stock']) assert.ok(!markup.includes(secret));
-  assert.ok(markup.includes('145.000'));
+  // A legacy DTO must never show its private installment in the web preview.
+  assert.ok(!markup.includes('145.000'));
+  assert.ok(markup.includes('Precios pendientes'));
+  const retail = {single:12100000,transfer:12100000,net:10000000,transferNet:10000000,visaPayment:4500000,visaCfteaBps:3300};
+  const preview = renderToStaticMarkup(createElement(CatalogReferencePreview, { reference: {...prepared.dto,storePrices:retail} }));
+  assert.ok(preview.includes('121.000') && preview.includes('45.000') && !preview.includes('145.000'));
 }
 const model = adaptarReferenciaCatalogoLegacy('zero-stock', saved);
 assert.equal(validarReferenciaParaPublicacion(model).valid, true);

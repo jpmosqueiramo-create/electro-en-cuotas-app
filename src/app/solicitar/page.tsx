@@ -8,11 +8,10 @@ import { useState, useEffect, useRef, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { ChevronRight, ArrowLeft } from "lucide-react";
 import { fetchPublicCatalogReference } from "@/lib/publicCatalogClient";
-import { selectPublishedPlan, publicCatalogSelection } from "@/lib/publicCatalogContract";
+import {StoreOffer} from "@/components/StoreOffer";
 import { createPublicSolicitudSender } from "@/lib/publicSolicitudClient";
 import type { PublicOfferReference as CatalogReferencePublic } from "@/lib/catalogOfferProjection";
 
-const formatMoney=(value:number)=>value.toLocaleString("es-AR",{style:"currency",currency:"ARS"});
 function SolicitarForm() {
   const searchParams = useSearchParams();
   const productoId = searchParams.get("id");
@@ -29,8 +28,6 @@ function SolicitarForm() {
   const [localidad, setLocalidad] = useState("");
   const [necesidad, setNecesidad] = useState("");
 
-  const cuotasParam = searchParams.get("cuotas");
-  const [planElegido, setPlanElegido] = useState("");
   const [referenceState, setReferenceState] = useState("loading");
   const [referenceError, setReferenceError] = useState("");
 
@@ -38,38 +35,38 @@ function SolicitarForm() {
     const controller = new AbortController();
     void Promise.resolve().then(() => {
     if (controller.signal.aborted) return;
-    setProductoData(null); setPlanElegido(""); setReferenceError("");
+    setProductoData(null); setReferenceError("");
     if (!productoId) { setReferenceState("empty"); return; }
     setReferenceState("loading");
     return fetchPublicCatalogReference(productoId, controller.signal).then(reference => {
       if (controller.signal.aborted) return;
-      if(reference?.offer) reference={...reference,planesPublicados:reference.offer.plans.map(p=>({cuotas:p.count,cuotaEstimada:p.payment/100}))};
+
       setProductoData(reference); setReferenceState(reference ? "ready" : "not_found");
       setActiveSolImage(reference?.imagenUrls[0] ?? "");
-      if (reference) setPlanElegido(selectPublishedPlan(reference, cuotasParam));
+
     }).catch(error => { if (!controller.signal.aborted) { setReferenceState("error"); setReferenceError(error.message); } });
     });
     return () => controller.abort();
-  }, [productoId, cuotasParam]);
+  }, [productoId]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (productoId && (!productoData || referenceState !== "ready" || (planElegido && !productoData.planesPublicados.some(plan => String(plan.cuotas) === planElegido)))) return alert("Elegí un plan publicado disponible.");
+    if (productoId && (!productoData || referenceState !== "ready")) return alert("Revisá el producto seleccionado.");
     if(submitting)return;
     setSubmitting(true);setSubmitError("");
     try {
       sender.current ??= createPublicSolicitudSender('catalog');
-      const selection=productoData&&planElegido?publicCatalogSelection(productoData,planElegido):null;
+
       await sender.current({tipo:'consulta_v2',productoNombre:productoData?.nombre||necesidad,...(productoData?{productoId:productoData.referenciaId}:{}),
-        ...(selection||{}),nombreCompleto,whatsapp,localidad});
-      const mensaje=`Hola, registré una consulta de gestión de compra. Soy ${nombreCompleto} de ${localidad}. Necesito: ${productoData?.nombre||necesidad}. ${selection?`Plan preferido: ${planElegido} cuotas; cuota estimada: ${selection.montoCuota}. La preferencia no constituye aceptación contractual.`:''}`;
+        nombreCompleto,whatsapp,localidad});
+      const mensaje=`Hola, registré una consulta de gestión de compra. Soy ${nombreCompleto} de ${localidad}. Necesito: ${productoData?.nombre||necesidad}.`;
       window.location.href=`https://wa.me/5491125659686?text=${encodeURIComponent(mensaje)}`;
     }catch(error){setSubmitError(error instanceof Error?error.message:'No pudimos confirmar el registro. Reintentá.');}
     finally{setSubmitting(false);}
   };
 
   const catalogLink = productoId ? "/servicio-de-compra#productos" : "/";
-  const selectedPlan = productoData?.planesPublicados.find(plan => String(plan.cuotas) === planElegido);
+
   const canSubmit = !submitting && (!productoId || referenceState === "ready");
 
   return (
@@ -98,7 +95,7 @@ function SolicitarForm() {
           ? "public-form items-start lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:gap-7"
           : "public-form max-w-2xl"}>
           {productoId && (
-            <section aria-label="Producto y plan" className="min-w-0 rounded-2xl border border-[var(--public-line)] bg-white p-4 sm:p-6">
+            <section aria-label="Producto y precio" className="min-w-0 rounded-2xl border border-[var(--public-line)] bg-white p-4 sm:p-6">
               {referenceState === "loading" && <p role="status">Cargando referencia…</p>}
               {referenceState === "error" && <p role="alert">{referenceError}</p>}
               {referenceState === "not_found" && <p role="alert">Esta referencia ya no está disponible.</p>}
@@ -139,32 +136,8 @@ function SolicitarForm() {
                       ))}
                     </div>
                   )}
-                  {productoData.offer && <div className="public-note"><p>Contado de referencia {formatMoney(productoData.offer.cash/100)} · Vigente hasta {productoData.offer.until} inclusive.</p>
-                    {productoData.offer.plans.filter(p=>String(p.count)===planElegido).map(p=><p key={p.count}>Total {formatMoney(p.total/100)} · CFTEA {p.cftea.toLocaleString("es-AR",{maximumFractionDigits:2})} %</p>)}</div>}
-                  {productoData.planesPublicados.length > 0 && (
-                    <div className="space-y-4 border-t border-[var(--public-line)] pt-4">
-                      <label>
-                        Plan estimado (opcional)
-                        <select aria-label="Plan publicado" value={planElegido} onChange={event => setPlanElegido(event.target.value)}>
-                          <option value="">Sin preferencia por ahora</option>
-                          {productoData.planesPublicados.map(plan => (
-                            <option key={plan.cuotas} value={String(plan.cuotas)}>
-                              {plan.cuotas} {plan.cuotas === 1 ? "cuota estimada" : "cuotas estimadas"}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      {selectedPlan && (
-                        <div aria-live="polite" className="rounded-xl bg-[var(--public-warm)] px-4 py-3">
-                          <p className="public-note">Valor mensual estimado</p>
-                          <p className="text-xl font-bold tabular-nums">
-                            {selectedPlan.cuotaEstimada.toLocaleString("es-AR", { style: "currency", currency: "ARS" })}
-                            <span className="ml-2 text-sm font-normal text-[var(--public-muted)]">/ mes</span>
-                          </p>
-                        </div>
-                      )}
-                    </div>
-                  )}
+                  {productoData.storePrices && <StoreOffer id={productoData.referenciaId} name={productoData.nombre} prices={productoData.storePrices} preview/>}
+
                 </div>
               )}
             </section>

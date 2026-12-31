@@ -1,7 +1,9 @@
-import type { CatalogReferencePublic } from "@/lib/catalogReference";
+import {StoreOffer} from "@/components/StoreOffer";
+import type {PublicOfferReference} from "@/lib/catalogOfferProjection";
+
 
 /** Límite de datos: sólo DTO público C1; sin documento productos ni callbacks privados. */
-export function CatalogReferencePreview({ reference }: { reference: CatalogReferencePublic }) {
+export function CatalogReferencePreview({ reference }: { reference: PublicOfferReference }) {
   return <article data-testid="public-preview" className="min-w-0 space-y-5">
     <div className="grid grid-cols-2 gap-3">
       {reference.imagenUrls.map((url, i) => <div key={`${url}-${i}`} className="aspect-square overflow-hidden rounded-xl border border-border-color bg-background-main p-3">
@@ -11,15 +13,7 @@ export function CatalogReferencePreview({ reference }: { reference: CatalogRefer
     </div>
     <div><p className="text-sm text-text-secondary">Referencia de compra</p><h3 className="mt-1 font-heading text-xl font-bold text-brand-primary">{reference.nombre}</h3>
       <p className="mt-3 whitespace-pre-wrap break-words text-text-secondary">{reference.descripcion}</p></div>
-    <div><h4 className="font-heading font-semibold">Planes estimados</h4><p className="mt-1 text-sm text-text-secondary">Estimación para catálogo</p>
-      <ul className="mt-3 divide-y divide-border-color rounded-xl border border-border-color">
-        {reference.planesPublicados.map(plan => <li key={plan.cuotas} data-public-plan={plan.cuotas} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
-          <span>{plan.cuotas} {plan.cuotas === 1 ? "cuota estimada" : "cuotas estimadas"}</span><strong className="font-heading text-brand-primary">{money(plan.cuotaEstimada)}</strong>
-        </li>)}
-      </ul>
-    </div>
-    <p className="text-sm text-text-secondary">Sujeto a disponibilidad y cotización al momento de solicitar la gestión.</p>
-    <p className="rounded-xl bg-background-main p-3 text-sm font-semibold text-brand-primary">Solicitar gestión de compra</p>
+    <StoreOffer id={reference.referenciaId} name={reference.nombre} prices={reference.storePrices} preview/>
   </article>;
 }
 

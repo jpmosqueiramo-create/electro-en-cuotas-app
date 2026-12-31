@@ -9,7 +9,7 @@ export function catalogListRows<T extends CatalogListProduct>(products:readonly 
  return products.map(product=>{
   const draft=createCatalogReferenceDraft(product),cost=Number(draft.costoProveedor);
   let installment12:number|null=null;
-  if(draft.planesActivos[12])try{installment12=calcularPlanReferenciaCatalogo({costoProveedor:cost,cuotas:12,factor:draft.factoresPlanes[12]}).cuotaExhibidaCatalogo;}catch{/* Invalid plans stay without an estimate. */}
+  if(draft.planesActivos[12])try{installment12=calcularPlanReferenciaCatalogo({costoProveedor:cost,cuotas:12,factor:3}).cuotaExhibidaCatalogo;}catch{/* Invalid plans stay without an estimate. */}
   return {product,name:draft.nombre,brand:draft.marca??'',kind:draft.tipoProducto??'',supplier:draft.proveedor.trim(),cost:Number.isFinite(cost)&&cost>0?cost:null,installment12};
  });
 }

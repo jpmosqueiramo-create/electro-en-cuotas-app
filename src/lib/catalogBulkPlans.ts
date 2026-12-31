@@ -36,11 +36,12 @@ export function buildCatalogBulkPlanPatch(
     const active = current.planesActivos[term] === true;
     const nextActive = enabled ?? active;
     const storeEnabled = enabled !== undefined && enabled !== active;
-    const storeFactor = factor !== undefined && factors[term] !== factor;
+    const selectedFactor = term === 12 ? 3 : factor;
+    const storeFactor = selectedFactor !== undefined && factors[term] !== selectedFactor;
     if (!storeEnabled && !storeFactor) continue;
 
     if (nextActive) {
-      const nextFactor = factor ?? current.factoresPlanes[term] ?? CATALOGO_REFERENCIA_FACTORES_DEFAULT[term];
+      const nextFactor = selectedFactor ?? current.factoresPlanes[term] ?? CATALOGO_REFERENCIA_FACTORES_DEFAULT[term];
       try {
         const plan = calcularPlanReferenciaCatalogo({
           costoProveedor: current.costoProveedor,
@@ -57,7 +58,7 @@ export function buildCatalogBulkPlanPatch(
       patch.planesActivos = plans;
     }
     if (storeFactor) {
-      factors[term] = factor;
+      factors[term] = selectedFactor;
       patch.factoresPlanes = factors;
     }
   }

@@ -5,19 +5,20 @@ import CatalogWhatsAppShare from "@/components/CatalogWhatsAppShare";
 import { catalogProductType } from "@/lib/catalogProductType";
 import { catalogBrand, catalogQuery, catalogSortOptions, filterPublicCatalog, sortedCatalogValues } from "@/lib/publicCatalogFilters";
 import { usePublicCatalogQuery } from "./usePublicCatalogQuery";
-import {CatalogOffer} from "./CatalogOffer";
+import {StoreOffer} from "./StoreOffer";
 import { useEffect, useState, useRef } from "react";
 import { createPublicSolicitudSender } from "@/lib/publicSolicitudClient";
 import { db } from "@/lib/firebase";
 import { collection, addDoc, serverTimestamp } from "firebase/firestore";
 import Link from "next/link";
+import Image from "next/image";
 import { watchPublicCatalog } from "@/lib/watchPublicCatalog";
 import { fetchPublicCatalog } from "@/lib/publicCatalogClient";
 import type { PublicOfferReference as CatalogReferencePublic } from "@/lib/catalogOfferProjection";
 import Header from "@/components/Header";
 import PublicConsultationForm from "@/components/PublicConsultationForm";
 import Footer from "@/components/Footer";
-import Image from "next/image";
+
 import InstagramSection from "@/components/InstagramSection";
 import {
   Search,
@@ -71,9 +72,9 @@ export default function PublicCatalog() {
     },
     {
       src: "/entrega2.jpg",
-      alt: "Familia disfrutando de su compra con plan de cuotas",
+      alt: "Familia recibiendo su pedido",
       titulo: "La tranquilidad de equipar tu hogar",
-      descripcion: "Buscamos alternativas, compramos en CABA, trasladamos y abonás en cuotas."
+      descripcion: "Coordinamos la compra en CABA y la entrega en tu localidad."
     },
     {
       src: "/entrega3.jpg",
@@ -183,40 +184,19 @@ export default function PublicCatalog() {
       <Header />
       <main id="contenido" className="public-site">
 
-      {/* 1. HERO PRINCIPAL - SERVICIO DE COMPRA */}
-      <section className="public-hero public-warm">
-          <div className="public-container public-split">
-            <div className="public-stack">
-              <p className="public-kicker">Servicio de compra</p>
-              <h1>Gestionamos tu compra en Capital desde tu localidad.</h1>
-              <p className="public-copy">Contanos qué estás buscando. Buscamos alternativas y te presentamos una propuesta con las condiciones de la operación. Si decidís avanzar, gestionamos la compra por mandato y coordinamos la recepción y la entrega.</p>
-              <div className="public-actions">
-                {catalogVisible && <a className="public-button" href="#productos">Ver catálogo</a>}
-                <a className={catalogVisible ? "public-link" : "public-button"} href="#contacto">Quiero recibir una propuesta</a>
-                <a className="public-link" href="#como-funciona">Conocé cómo funciona</a>
-              </div>
-              <p className="public-note">Desde el 25 de noviembre ampliamos la capacidad para trasladar heladeras, sommiers, muebles y otros productos de gran volumen.</p>
-            </div>
-            <Image className="public-photo" src="/centro-operaciones-cuenta-hogar.jpg" alt="Centro de operaciones de Cuenta Hogar" width={1024} height={768} sizes="(max-width: 767px) 100vw, 50vw" preload />
-          </div>
-        </section>
+      <section className="store-intro">
+        <div className="public-container">
+          <div><h1>Catálogo de productos</h1>
+          <p>Un pago, transferencia o 3 cuotas con Visa a través de Getnet.</p></div>
+          <a className="public-link" href="#contacto">Consultar por otro producto</a>
+        </div>
+      </section>
 
       {/* 2. CATÁLOGO / OPCIONES DE COMPRA */}
       {catalogVisible && <section id="productos" data-testid="service-public-catalog" className="public-section">
         <div className="public-container space-y-8">
 
-          <div className="text-center space-y-3 max-w-2xl mx-auto">
-            <span className="inline-block bg-[var(--public-warm)] border border-[var(--public-line)] text-[var(--public-ink)] text-[.875rem] font-bold px-3.5 py-1.5 rounded-md">
-              CATÁLOGO
-            </span>
-            <h2 className="text-3xl sm:text-4xl font-heading font-semibold text-[var(--public-ink)]">
-              Opciones de Compra Orientativas
-            </h2>
-            <p className="text-[var(--public-muted)] text-sm font-sans">
-              Explorá los modelos y consultá sus condiciones de contratación. También podés solicitar cualquier otro equipo que no figure en la lista.
-            </p>
-          </div>
-
+          <h2 className="sr-only">Buscá por producto, categoría o marca</h2>
           {!!availableHighlights.length && (
             <div className="catalog-highlight-filters" role="group" aria-label="Selecciones del catálogo">
               <button type="button" aria-pressed={!selectedHighlight} onClick={() => changeFilter("seleccion", "")}>Todos los productos</button>
@@ -297,7 +277,7 @@ export default function PublicCatalog() {
 
                             <div>
                               <div className="relative aspect-3/2 bg-[var(--public-warm)] overflow-hidden flex items-center justify-center p-4">
-                                <img
+                                <Image width={400} height={300} unoptimized
                                   src={galleryImages[prod.referenciaId] || prod.imagenUrls[0] || "/logo-cuenta-hogar-oficial.png"}
                                   alt={prod.nombre}
                                   className="w-full h-full object-contain duration-500"
@@ -305,14 +285,14 @@ export default function PublicCatalog() {
                                 />
                               </div>
 
-                              {prod.imagenUrls.length > 1 && <div className="flex flex-wrap gap-2 px-4 pt-3">{prod.imagenUrls.map((url, index) => <button type="button" key={index} aria-label={`Imagen ${index + 1} de ${prod.nombre}`} onClick={() => setGalleryImages(value => ({ ...value, [prod.referenciaId]: url }))} className="min-h-11 min-w-11 rounded border border-[var(--public-line)] p-1"><img src={url} alt="" className="h-9 w-9 object-contain" /></button>)}</div>}
+                              {prod.imagenUrls.length > 1 && <div className="flex flex-wrap gap-2 px-4 pt-3">{prod.imagenUrls.map((url, index) => <button type="button" key={index} aria-label={`Imagen ${index + 1} de ${prod.nombre}`} onClick={() => setGalleryImages(value => ({ ...value, [prod.referenciaId]: url }))} className="min-h-11 min-w-11 rounded border border-[var(--public-line)] p-1"><Image width={36} height={36} unoptimized src={url} alt="" className="h-9 w-9 object-contain" /></button>)}</div>}
                               <div className="p-2 sm:p-3 space-y-2">
                                 <h3 className="text-base font-bold text-[var(--public-ink)] leading-snug">
                                   <Link href={`/servicio-de-compra/${encodeURIComponent(prod.referenciaId)}${query ? "?" + query : ""}`}>{prod.nombre}</Link>
                                 </h3>
 
 
-                                <CatalogOffer name={prod.nombre} id={prod.referenciaId} publishedPlans={prod.planesPublicados} {...prod.offer}/>
+                                <StoreOffer name={prod.nombre} id={prod.referenciaId} prices={prod.storePrices}/>
                                 <CatalogWhatsAppShare productId={prod.referenciaId} name={prod.nombre} />
                                 {prod.descripcion && (
                                   <details className="public-details"><summary>Características</summary><p>{prod.descripcion}</p></details>
@@ -365,7 +345,7 @@ export default function PublicCatalog() {
               {
                 num: "03",
                 titulo: "Te presentamos una propuesta",
-                desc: "Te enviamos las condiciones de la gestión y el importe de las cuotas fijas de esa operación."
+                desc: "Te enviamos las condiciones de la gestión y los importes según el medio de pago elegido."
               },
               {
                 num: "04",
@@ -456,7 +436,7 @@ export default function PublicCatalog() {
                 </h3>
 
                 <p className="text-[.875rem] sm:text-sm text-[var(--public-ink)] font-sans leading-relaxed pt-1 border-t border-[var(--public-line)]">
-                  Te presentamos las condiciones y el plan de cuotas fijas de la operación antes de formalizar la gestión.
+                  Te presentamos las condiciones y los medios de pago disponibles antes de formalizar la gestión.
                 </p>
               </div>
             </div>
@@ -542,7 +522,7 @@ export default function PublicCatalog() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
 
             <div className="lg:col-span-7 relative rounded-md overflow-hidden border border-[var(--public-line)] bg-[var(--public-warm)] group h-[380px]">
-              <img
+              <Image width={760} height={380} unoptimized
                 src={entregas[activeEntregaIdx].src}
                 alt={entregas[activeEntregaIdx].alt}
                 className="w-full h-full object-cover duration-700"
@@ -631,19 +611,15 @@ export default function PublicCatalog() {
             {[
               {
                 q: "¿Pedir una propuesta me obliga a avanzar?",
-                a: "No. Primero conocés la propuesta y las condiciones del plan de cuotas. Si decidís avanzar, recién entonces formalizamos la gestión mediante mandato."
+                a: "No. Primero conocés los precios y las condiciones de pago. Si decidís avanzar, recién entonces formalizamos la gestión mediante mandato."
               },
               {
-                q: "¿Cuándo empiezo a pagar las cuotas?",
-                a: "La primera cuota se abona cuando recibís el producto. En operaciones de mayor valor podemos solicitar previamente una seña, que se toma a cuenta del valor total del servicio."
+                q: "¿Cómo pido el link de Getnet?",
+                a: "Elegí el producto y tocá Pedir link por WhatsApp. Confirmamos disponibilidad, importe y entrega antes de enviarte el enlace de pago para esa compra."
               },
               {
-                q: "¿Las cuotas son fijas?",
-                a: "Sí. Antes de avanzar te presentamos las condiciones de la operación y el plan de cuotas fijas para que puedas evaluarlo."
-              },
-              {
-                q: "¿Cómo puedo pagar las cuotas?",
-                a: "Podés abonarlas mediante transferencia o efectivo."
+                q: "¿Dónde ingreso los datos de mi tarjeta?",
+                a: "Solo en la página de pago de Getnet. Verificá que el total y las tres cuotas con Visa coincidan con lo acordado. Nunca envíes datos de tarjeta por WhatsApp."
               },
               {
                 q: "¿Qué pasa si el producto que elegí se queda sin stock?",

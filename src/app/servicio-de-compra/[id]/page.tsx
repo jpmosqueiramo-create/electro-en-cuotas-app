@@ -4,7 +4,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import {notFound} from 'next/navigation';
 import CatalogWhatsAppShare from '@/components/CatalogWhatsAppShare';
-import {CatalogOffer} from '@/components/CatalogOffer';
+import {StoreOffer} from '@/components/StoreOffer';
 import {admin} from '@/lib/firebaseAdmin';
 import {readPublicCatalogReference} from '@/lib/publicCatalogReader';
 import {catalogQuery} from '@/lib/publicCatalogFilters';
@@ -24,13 +24,13 @@ export default async function ProductOfferPage({params,searchParams}:{params:Pro
    const value=filters[key];
    return typeof value==='string'?value:null;
  }});
- const product=await readPublicCatalogReference(admin.firestore(),id,true);
+ const product=await readPublicCatalogReference(admin.firestore(),id);
  if(!product)notFound();
  return <main className="public-site"><article className="mx-auto max-w-2xl space-y-4 p-6">
  <CatalogDetailUpdates/><Link href={`/servicio-de-compra${query?"?"+query:""}#productos`}>Volver al catálogo</Link>
  <h1 className="text-2xl font-bold">{product.nombre}</h1>
  <Image unoptimized src={product.imagenUrls[0]} width={640} height={360} alt={product.nombre} className="max-h-72 w-full object-contain"/>
- <p>{product.descripcion}</p><CatalogOffer detail name={product.nombre} id={id} publishedPlans={product.planesPublicados} {...product.offer}/>
+ <p>{product.descripcion}</p><StoreOffer name={product.nombre} id={id} prices={product.storePrices}/>
  <CatalogWhatsAppShare productId={id} name={product.nombre} />
  </article></main>;
 }

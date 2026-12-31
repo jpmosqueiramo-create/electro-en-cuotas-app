@@ -3,7 +3,7 @@
 import CatalogWhatsAppShare from "@/components/CatalogWhatsAppShare";
 import Header from "@/components/Header";
 import PublicConsultationForm from "@/components/PublicConsultationForm";
-import {CatalogOffer} from "./CatalogOffer";
+import {StoreOffer} from "./StoreOffer";
 import Footer from "@/components/Footer";
 import InstagramSection from "@/components/InstagramSection";
 
@@ -119,29 +119,72 @@ export default function HomeTechCatalog() {
     <div>
       <Header />
       <main id="contenido" className="public-site public-landing">
-        <section className="public-hero public-warm">
-          <div className="public-container public-split">
-            <div className="public-stack">
-              <p className="public-kicker">CUENTA HOGAR · Un aliado para las familias</p>
-              <h1>Tu hogar cuenta con nosotros.</h1>
-              <p className="public-copy">Soluciones integrales para las personas y familias del interior que necesitan gestionar sus compras, recibir sus pedidos y resolver gestiones en Capital Federal.</p>
-              <p className="public-copy">Te acercamos alternativas, coordinamos tus compras y organizamos el traslado hasta tu domicilio, dentro de nuestra zona de cobertura.</p>
-              <div className="public-actions">
-                <a className="public-button" href="https://wa.me/5491125659686?text=Hola%2C%20estuve%20viendo%20la%20web%20de%20Cuenta%20Hogar%20y%20quiero%20recibir%20una%20propuesta.%0A%0ANecesito%20comprar%20un%20producto%20y%20quisiera%20conocer%20las%20alternativas%2C%20c%C3%B3mo%20gestionan%20la%20compra%20y%20la%20entrega%20en%20mi%20localidad.%0A%0A%F0%9F%93%8D%20Mi%20localidad%20es%3A%0A%F0%9F%9B%92%20Producto%20que%20busco%3A%0A%0A%C2%BFMe%20pueden%20orientar%3F" target="_blank" rel="noopener noreferrer">Solicitá una compra</a>
-                <Link className="public-button public-button-outline" href="/envios">Conocé Envíos Low Cost</Link>
-              </div>
-              <p className="public-note">Consulta sin compromiso por WhatsApp.</p>
+        <section className="store-intro">
+          <div className="public-container">
+            <div>
+              <h1>Todo para tu hogar</h1>
+              <p>Elegí el producto y consultá la entrega en tu localidad.</p>
             </div>
-            <div className="public-stack">
-              <Image className="public-photo" src="/entrega-ford-transit.jpg" alt="Vehículo de Cuenta Hogar en una entrega a domicilio" width={1024} height={576} sizes="(max-width: 767px) 100vw, 50vw" preload />
-              <div className="public-benefits">
-                <p className="font-semibold">Búsqueda de alternativas · Compra por mandato · Entrega en tu domicilio</p>
-                <p className="public-note">Entrega dentro de las localidades de cobertura. Desde el 25 de noviembre ampliamos la capacidad para productos grandes y sumamos Envíos Low Cost.</p>
-              </div>
-            </div>
+            {homeCatalogVisible && <form action="/servicio-de-compra#productos" role="search">
+              <input name="q" type="search" aria-label="Buscar en el catálogo" placeholder="Producto, marca o modelo" maxLength={120}/>
+              <button type="submit">Buscar</button>
+            </form>}
           </div>
         </section>
-
+        {(homeCatalogVisible || catalogError) && (
+          <section id="catalogo" className="public-section">
+            <div className="public-container public-stack">
+              <h2>Productos para tu hogar</h2>
+              <p className="public-copy">Consultá los precios de un pago, transferencia y 3 cuotas con Visa a través de Getnet.</p>
+              {catalogError ? <p role="alert">{catalogError}</p> : loading ? (
+                <p role="status">Cargando catálogo…</p>
+              ) : productos.length ? (
+                <div id="catalogo-productos" className="catalog-product-grid">
+                  {productos.slice(0, visibleProductCount).map(prod => {
+                    return (
+                      <article key={prod.referenciaId} data-public-reference={prod.referenciaId} className="public-product">
+                        <Image src={prod.imagenUrls[0] || "/logo-cuenta-hogar-oficial.png"} alt={prod.nombre}
+                          width={320} height={190} unoptimized
+                          onError={event => {
+                            if (!event.currentTarget.src.endsWith("/logo-cuenta-hogar-oficial.png")) {
+                              event.currentTarget.src = "/logo-cuenta-hogar-oficial.png";
+                            }
+                          }} />
+                        <h3><Link href={`/servicio-de-compra/${encodeURIComponent(prod.referenciaId)}`}>{prod.nombre}</Link></h3>
+                        <StoreOffer name={prod.nombre} id={prod.referenciaId} prices={prod.storePrices}/>
+                        <CatalogWhatsAppShare productId={prod.referenciaId} name={prod.nombre} />
+                        {prod.descripcion && (
+                          <details className="public-details">
+                            <summary>Características</summary>
+                            <p>{prod.descripcion}</p>
+                          </details>
+                        )}
+                      </article>
+                    );
+                  })}
+                </div>
+              ) : <h3 role="status">Catálogo en actualización</h3>}
+              {!loading && !catalogError && productos.length > 0 && (
+                <p className="sr-only" role="status">
+                  Mostrando {Math.min(visibleProductCount, productos.length)} de {productos.length} productos.
+                </p>
+              )}
+              {visibleProductCount < productos.length && (
+                <button
+                  type="button"
+                  className="public-button public-catalog-more"
+                  aria-controls="catalogo-productos"
+                  onClick={() => setVisibleProductCount(count => count + HOME_CATALOG_BATCH_SIZE)}
+                >
+                  Ver más <ChevronDown size={18} aria-hidden="true" />
+                </button>
+              )}
+              <p className="public-note">Gestión de compra por mandato, sujeta a disponibilidad y confirmación de entrega.</p>
+              <Link className="public-link justify-self-start" href="/servicio-de-compra#productos">Ver y filtrar todos los productos</Link>
+              <a className="public-link justify-self-start" href="#contacto">Consultar por otro producto</a>
+            </div>
+          </section>
+        )}
         <section className="public-section" id="soluciones" aria-labelledby="soluciones-titulo">
           <div className="public-container">
             <div className="public-stack">
@@ -204,7 +247,7 @@ export default function HomeTechCatalog() {
                 ["Autorizás la compra", "Nos das tu autorización expresa antes de la adquisición."],
                 ["Gestionamos la adquisición", "Compramos en tu nombre y por tu cuenta."],
                 ["Recibimos y trasladamos el producto", "Coordinamos la entrega dentro de la zona cubierta."],
-                ["Abonás según lo acordado", "En operaciones en cuotas, abonás la primera en la entrega y las siguientes según el cronograma."],
+                ["Abonás según lo acordado", "Para pagar con Visa, pedí el link de Getnet por WhatsApp y revisá el total antes de confirmar."],
               ].map(([title, description], index) => (
                 <li className="public-row" key={title}>
                   <span aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>
@@ -216,60 +259,7 @@ export default function HomeTechCatalog() {
           </div>
         </section>
 
-        {(homeCatalogVisible || catalogError) && (
-          <section id="catalogo" className="public-section">
-            <div className="public-container public-stack">
-              <h2>¿Qué necesitás para tu hogar?</h2>
-              <p className="public-copy">Explorá productos de referencia cuya compra podemos gestionar para vos, o consultanos por cualquier otro producto que necesites.</p>
-              {catalogError ? <p role="alert">{catalogError}</p> : loading ? (
-                <p role="status">Cargando catálogo…</p>
-              ) : productos.length ? (
-                <div id="catalogo-productos" className="catalog-product-grid">
-                  {productos.slice(0, visibleProductCount).map(prod => {
-                    return (
-                      <article key={prod.referenciaId} data-public-reference={prod.referenciaId} className="public-product">
-                        <Image src={prod.imagenUrls[0] || "/logo-cuenta-hogar-oficial.png"} alt={prod.nombre}
-                          width={320} height={190} unoptimized
-                          onError={event => {
-                            if (!event.currentTarget.src.endsWith("/logo-cuenta-hogar-oficial.png")) {
-                              event.currentTarget.src = "/logo-cuenta-hogar-oficial.png";
-                            }
-                          }} />
-                        <h3><Link href={`/servicio-de-compra/${encodeURIComponent(prod.referenciaId)}`}>{prod.nombre}</Link></h3>
-                        <CatalogOffer name={prod.nombre} id={prod.referenciaId} publishedPlans={prod.planesPublicados} {...prod.offer}/>
-                        <CatalogWhatsAppShare productId={prod.referenciaId} name={prod.nombre} />
-                        {prod.descripcion && (
-                          <details className="public-details">
-                            <summary>Características</summary>
-                            <p>{prod.descripcion}</p>
-                          </details>
-                        )}
-                      </article>
-                    );
-                  })}
-                </div>
-              ) : <h3 role="status">Catálogo en actualización</h3>}
-              {!loading && !catalogError && productos.length > 0 && (
-                <p className="sr-only" role="status">
-                  Mostrando {Math.min(visibleProductCount, productos.length)} de {productos.length} productos.
-                </p>
-              )}
-              {visibleProductCount < productos.length && (
-                <button
-                  type="button"
-                  className="public-button public-catalog-more"
-                  aria-controls="catalogo-productos"
-                  onClick={() => setVisibleProductCount(count => count + HOME_CATALOG_BATCH_SIZE)}
-                >
-                  Ver más <ChevronDown size={18} aria-hidden="true" />
-                </button>
-              )}
-              <p className="public-note">* Los importes son orientativos y están sujetos a cotización y condiciones contractuales. El plan contempla el reintegro del capital utilizado para la compra y los servicios asociados que correspondan.</p>
-              <Link className="public-link justify-self-start" href="/servicio-de-compra#productos">Ver y filtrar todos los productos</Link>
-              <a className="public-link justify-self-start" href="#contacto">Consultar por otro producto</a>
-            </div>
-          </section>
-        )}
+
 
         <section className="public-section public-warm" id="contacto">
           <div className="public-container public-split">
