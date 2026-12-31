@@ -71,6 +71,19 @@ export default function PublicCatalog() {
   return (
     <main id="contenido" className="public-site">
 
+      {(loading || catalogVisible) && (
+        <a href="#productos" className="block focus-visible:-outline-offset-4">
+          <Image
+            src="/banner-productos-cuenta-hogar.png"
+            alt="Equipá tu casa con Cuenta Hogar. Contás con nosotros. Ver productos"
+            width={2172}
+            height={724}
+            className="block h-auto w-full"
+            preload
+          />
+        </a>
+      )}
+
       <section className="store-intro">
         <div className="public-container">
           <div><h1>Catálogo de productos</h1>
