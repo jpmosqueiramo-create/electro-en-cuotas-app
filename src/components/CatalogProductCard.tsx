@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import { useState } from "react";
 import { ChevronDown, Star, Tag } from "lucide-react";
 import type { PublicOfferReference } from "@/lib/catalogOfferProjection";
 import CatalogWhatsAppShare from "./CatalogWhatsAppShare";
@@ -18,7 +19,12 @@ const fallback = "/logo-cuenta-hogar-oficial.png";
 export default function CatalogProductCard({ product, query, highlight, image, onImage }: Props) {
   const { referenciaId: id, nombre, imagenUrls, descripcion, storePrices } = product;
   const href = `/productos/${encodeURIComponent(id)}${query ? "?" + query : ""}`;
-  const selected = image || imagenUrls[0] || fallback;
+  const [failed, setFailed] = useState<string[]>([]);
+  const available = imagenUrls.filter(url => url && !failed.includes(url));
+  const selected = image && available.includes(image) ? image : available[0] || fallback;
+  const discard = (url: string) => {
+    if (url !== fallback) setFailed(previous => previous.includes(url) ? previous : [...previous, url]);
+  };
 
   return (
     <article className="catalog-card" data-public-reference={id}>
@@ -29,18 +35,14 @@ export default function CatalogProductCard({ product, query, highlight, image, o
           <CatalogWhatsAppShare productId={id} name={nombre} className="catalog-card-share" />
         </div>
         <Link href={href} prefetch={false} className="catalog-card-image" tabIndex={-1} aria-hidden="true">
-          <Image width={400} height={300} unoptimized src={selected} alt={nombre}
-            onError={event => {
-              if (!event.currentTarget.src.endsWith(fallback)) event.currentTarget.src = fallback;
-            }}
-          />
+          <Image width={400} height={300} unoptimized src={selected} alt={nombre} onError={() => discard(selected)} />
         </Link>
-        {imagenUrls.length > 1 && (
+        {available.length > 1 && (
           <div className="catalog-card-thumbs">
-            {imagenUrls.map((url, index) => (
+            {available.map((url, index) => (
               <button key={index} type="button" aria-label={`Imagen ${index + 1} de ${nombre}`}
                 aria-pressed={url === selected} onClick={() => onImage(url)}>
-                <Image width={36} height={36} unoptimized src={url} alt="" />
+                <Image width={36} height={36} unoptimized src={url} alt="" onError={() => discard(url)} />
               </button>
             ))}
           </div>
