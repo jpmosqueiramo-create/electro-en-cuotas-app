@@ -7,6 +7,7 @@ import { useAuth } from "@/components/AuthProvider";
 import { compareDestinations, normalizeLocality, type DeliveryZone } from "@/lib/deliveryZones";
 import { correoCPA, postalSearchKey, provinciasCorreo, type PostalMatch } from "@/lib/correoArgentino";
 import PostalLookup from "./PostalLookup";
+import { referenciaCaba } from "./barriosCaba";
 
 const field = "min-h-12 w-full rounded-xl border border-border-color bg-background-main px-3 text-base font-normal";
 const button = "admin-control inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold disabled:opacity-50";
@@ -14,6 +15,7 @@ const button = "admin-control inline-flex min-h-11 items-center justify-center g
 export default function DeliveryZonesPage() {
   const { user } = useAuth();
   const [zones, setZones] = useState<DeliveryZone[]>([]);
+  const [filter, setFilter] = useState("");
   const [provincia, setProvincia] = useState("");
   const [selected, setSelected] = useState<PostalMatch | null>(null);
   const [localidad, setLocalidad] = useState("");
@@ -68,7 +70,7 @@ export default function DeliveryZonesPage() {
         : await request("POST", { localidad, codigoPostal });
       setZones(current => [...current.filter(item =>
         item.codigoPostal !== zona.codigoPostal || item.localidad !== zona.localidad), zona].sort(compareDestinations));
-      if (!zone) { setLocalidad(""); setCodigoPostal(""); setSelected(null); }
+      if (!zone) { setLocalidad(""); setCodigoPostal(""); setSelected(null); setFilter(""); }
       const result = !zone ? "se agregó en pausa" : zona.activa ? "se activó" : "se pausó";
       setMessage(zona.localidad + " (CP " + zona.codigoPostal + ") " + result + ".");
     } catch (reason) {
@@ -93,6 +95,11 @@ export default function DeliveryZonesPage() {
 
   const busy = loading || saving;
   const query = normalizeLocality(localidad);
+  const rows = zones.map(zone => ({ zone, reference: referenciaCaba(zone) }));
+  const showNeighborhoods = rows.some(row => row.reference);
+  const search = postalSearchKey(filter);
+  const visible = rows.filter(({ zone, reference }) => !search || zone.codigoPostal.includes(search)
+    || postalSearchKey(zone.localidad).includes(search) || postalSearchKey(reference?.barrios ?? "").includes(search));
   return (
     <div className="mx-auto max-w-7xl space-y-6 p-4 sm:p-8">
       <AdminNav title="Zonas de entrega" subtitle="Solo las localidades activas admiten consultas de productos. Podés activar cada una por separado, aunque compartan código postal." />
@@ -148,28 +155,53 @@ export default function DeliveryZonesPage() {
             <RefreshCw aria-hidden size={16} /> Actualizar
           </button>
         </div>
+        {zones.length > 0 && <div className="mb-4 space-y-3">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-4">
+            <input type="search" name="filtrarZonas" className={field + " sm:max-w-sm"}
+              aria-label="Filtrar zonas por localidad, CP o barrio" placeholder="Buscar localidad, CP o barrio"
+              value={filter} onChange={event => setFilter(event.target.value)} />
+            <span className="text-sm text-text-secondary" role="status">{visible.length} de {zones.length} zonas</span>
+          </div>
+          {showNeighborhoods && <p className="text-sm text-text-secondary">
+            En Capital Federal, los barrios son orientativos. <strong>Al activar una fila, habilitás el CP completo.</strong>{" "}
+            «Datos parciales» indica que quedaron tramos de calles sin ubicar.
+          </p>}
+        </div>}
         {loading ? <p role="status">Cargando zonas…</p> : zones.length === 0
           ? !error && <p className="text-text-secondary">Todavía no hay localidades cargadas.</p>
-          : <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="text-text-secondary"><tr>
-                <th className="py-3">Localidad</th><th>CP</th><th>Estado</th><th className="text-right">Acción</th>
+          : visible.length === 0 ? <p className="text-text-secondary">No hay zonas que coincidan con la búsqueda.</p>
+          : <table className="block w-full text-left text-sm md:table">
+              <thead className="sr-only text-text-secondary md:not-sr-only"><tr>
+                <th className="py-3 pr-4">Localidad</th><th className="pr-4">CP</th>
+                {showNeighborhoods && <th className="pr-4">Barrios de referencia</th>}
+                <th>Estado</th><th className="text-right">Acción</th>
               </tr></thead>
-              <tbody>{zones.map(zone => (
-                <tr key={zone.codigoPostal + zone.localidad} className="border-t border-border-color">
-                  <th scope="row" className="max-w-md py-3 pr-2 font-semibold [overflow-wrap:anywhere]">{zone.localidad}</th>
-                  <td className="pr-2 tabular-nums">{zone.codigoPostal}</td>
-                  <td><span className={zone.activa ? "font-semibold text-emerald-800" : "text-text-secondary"}>{zone.activa ? "Activa" : "Pausada"}</span></td>
-                  <td className="py-2 pl-2 text-right">
+              <tbody className="block md:table-row-group">{visible.map(({ zone, reference }) => (
+                <tr key={zone.codigoPostal + zone.localidad} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 border-t border-border-color py-3 md:table-row">
+                  <th scope="row" className="max-w-xs font-semibold [overflow-wrap:anywhere] md:py-3 md:pr-4">{zone.localidad}</th>
+                  <td className="col-start-1 row-start-2 font-semibold tabular-nums md:pr-4">
+                    <span className="md:hidden">CP </span>{zone.codigoPostal}
+                  </td>
+                  {showNeighborhoods && <td className={reference
+                    ? "col-span-2 row-start-3 max-w-md leading-relaxed md:py-3 md:pr-4"
+                    : "hidden md:table-cell"}>
+                    {reference && <>
+                      <span className="font-semibold text-text-secondary md:hidden">Barrios de referencia · </span>
+                      {reference.barrios || "Sin datos para este CP"}
+                      {reference.parcial && <span className="ml-1 inline-block rounded-md bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-900">Datos parciales</span>}
+                    </>}
+                  </td>}
+                  <td className="col-start-2 row-start-1 text-right md:text-left"><span className={zone.activa ? "font-semibold text-emerald-800" : "text-text-secondary"}>{zone.activa ? "Activa" : "Pausada"}</span></td>
+                  <td className="col-start-2 row-start-2 text-right md:py-2 md:pl-2">
                     <button type="button" disabled={busy} onClick={() => void save(zone)}
+                      aria-label={(zone.activa ? "Pausar " : "Activar ") + zone.localidad + ", CP " + zone.codigoPostal}
                       className={button + (zone.activa ? " border border-border-color" : " bg-brand-primary text-white")}>
                       {zone.activa ? "Pausar" : "Activar"}
                     </button>
                   </td>
                 </tr>
               ))}</tbody>
-            </table>
-          </div>}
+            </table>}
       </section>
     </div>
   );

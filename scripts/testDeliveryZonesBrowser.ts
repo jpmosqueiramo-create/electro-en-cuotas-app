@@ -50,6 +50,9 @@ async function main() {
     await browser.clickText("Agregar en pausa");
     await has("se agregó en pausa");
   };
+  // El emulador puede contener otras zonas. Solo accionar sobre las filas de esta prueba.
+  const toggle = (action: "Activar" | "Pausar", zone: typeof first) =>
+    browser.click('button[aria-label="' + action + " " + zone.localidad + ", CP " + zone.codigoPostal + '"]');
   try {
     uid = (await admin.auth().createUser({ email: ADMIN_EMAIL, password, emailVerified: true })).uid;
     await browser.command("Network.setBlockedURLs", { urls: blockedURLs });
@@ -124,22 +127,56 @@ async function main() {
     await browser.change(cp, first.codigoPostal);
     await browser.clickText("Agregar en pausa");
     await has("ya está cargada");
-    await browser.clickText("Activar");
+    await toggle("Activar", first);
     await has("se activó");
     await browser.navigate("/admin/zonas-entrega");
     await has("Villa Ficticia");
-    await browser.clickText("Pausar");
+    await toggle("Pausar", first);
     await has("se pausó");
-    await browser.clickText("Activar");
+    await toggle("Activar", first);
     await has("se activó");
     await add(second);
-    await browser.clickText("Activar");
+    await toggle("Activar", second);
     await has("Puerto de Prueba (CP 0237) se activó");
     await add(single);
-    await browser.clickText("Activar");
+    await toggle("Activar", single);
     await has("Ciudad Modelo (CP 0238) se activó");
     await browser.evaluate("window.scrollTo(0,0)");
     await browser.screenshot("zonas-admin.png");
+    // Simular una sola lectura con zonas de referencia sin tocar la cobertura del emulador.
+    await browser.evaluate(`(() => {
+      const original = window.fetch;
+      window.fetch = async (url, options) => {
+        if (url !== '/api/admin/zonas-entrega' || options?.method !== 'GET') return original(url, options);
+        window.fetch = original;
+        return Response.json({zonas:[
+          {localidad:'Capital Federal',codigoPostal:'1431',activa:false},
+          {localidad:'Ciudad Autónoma de Buenos Aires',codigoPostal:'1023',activa:true},
+          {localidad:'CABA',codigoPostal:'0000',activa:false},
+          {localidad:'Otra localidad',codigoPostal:'1431',activa:true},
+        ]});
+      };
+    })()`);
+    await browser.clickText("Actualizar");
+    await has("4 de 4 zonas");
+    await has("Barrios de referencia");
+    await has("Sin datos para este CP");
+    const filter = "input[name=filtrarZonas]";
+    await browser.change(filter, "1431");
+    await has("2 de 4 zonas");
+    assert.equal(await browser.evaluate("document.querySelectorAll('tbody tr')[1].innerText.includes('Urquiza')"), false);
+    await browser.change(filter, "villa ortuzar");
+    await has("1 de 4 zonas");
+    await has("Villa Urquiza, Parque Chas, Saavedra, Villa Ortúzar");
+    await browser.command("Emulation.setDeviceMetricsOverride", { width: 320, height: 800, deviceScaleFactor: 1, mobile: true });
+    await browser.overflow("barrios de Capital Federal");
+    assert.equal(await browser.evaluate("document.querySelector('tbody').innerText.includes('Datos parciales')"), true);
+    await browser.change(filter, "Recoleta");
+    await has("CP 1023");
+    assert.equal(await browser.evaluate("document.querySelector('tbody').innerText.includes('Datos parciales')"), false);
+    await browser.change(filter, "sin coincidencias");
+    await has("No hay zonas que coincidan");
+    console.log("Barrios de CABA, CP compartido, filtro, datos parciales y vista móvil OK");
     await browser.evaluate("window.__FIREBASE_SIGN_OUT__().then(()=>true)");
     console.log("Admin panel OK");
 

@@ -10,6 +10,14 @@ El código de cuatro dígitos es orientativo. Puede variar dentro de una ciudad.
 
 La ruta de lectura `GET /api/admin/zonas-entrega/buscar` verifica los permisos con `verifyAdminAuth` y usa el selector público de localidades del formulario del Correo. Solo envía la provincia al Correo. Cada instancia conserva en memoria por una hora los nombres, partidos y códigos de las provincias consultadas. Devuelve hasta diez coincidencias al panel. Si cambia el formato del buscador o no responde, permite reintentar. No importa ni activa registros en Firestore.
 
+## Barrios de referencia de Capital Federal
+
+En **Localidades** podés buscar por CP, localidad o barrio, incluso sin tildes. En Capital Federal el panel muestra los barrios estimados junto al CP. En celular aparecen debajo del código. **Activar habilita el par localidad y CP completo**. Filtrar por barrio solo acota la tabla.
+
+Las referencias de los 193 CP están en `src/app/admin/zonas-entrega/barriosCaba.ts`. Provienen del cruce de [tramos postales históricos](https://github.com/OpenDataCordoba/codigo-postal-argentino) con el [callejero](https://data.buenosaires.gob.ar/dataset/calles/resource/juqdkmgo-301-resource) y los [barrios de la Ciudad](https://data.buenosaires.gob.ar/en/dataset/barrios/resource/1c3d185b-fdc9-474b-b41b-9bd960a3806e). La lista es orientativa y puede omitir calles. Los 13 CP con tramos sin ubicar llevan la marca «Datos parciales». Para confirmar un domicilio usá el buscador de CPA del Correo.
+
+Solo se muestran referencias para filas guardadas como Capital Federal, CABA o Ciudad (Autónoma) de Buenos Aires. Un CP nuevo sin referencia muestra «Sin datos para este CP». Las referencias no se guardan en Firestore ni se envían al cambiar el estado o consultar un producto.
+
 ## Cómo funciona
 
 - Las consultas de pago al contado y de precio en `/productos` y en la ficha llevan a `/solicitar` con la referencia del producto. El cliente puede navegar, comparar y compartir fichas sin verificar un destino.
