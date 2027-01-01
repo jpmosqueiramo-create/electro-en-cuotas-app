@@ -1,13 +1,15 @@
 import './helpers/requireSafeEmulatorEnvironment';
+import { deliveryFixture } from './helpers/deliveryFixture';
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { parsePublicSolicitud } from '../src/lib/publicSolicitud';
+import { createHash, randomUUID } from 'node:crypto';
 import { admin } from '../src/lib/firebaseAdmin';
 import { persistPublicSolicitud } from '../src/lib/publicSolicitudService';
 import { POST } from '../src/app/api/public/solicitudes/route';
 import { publicFixture } from './helpers/catalogC4Fixtures';
 async function run(){
  const db=admin.firestore();const prefix=`requests-${process.pid}`;
- const a={tipo:'contacto_rapido' as const,nombreCompleto:prefix,whatsapp:'000000',localidad:'Ciudad ficticia',productoNombre:'Producto sintético'};
+ const a={tipo:'contacto_rapido' as const,nombreCompleto:prefix,whatsapp:'000000',...await deliveryFixture(db),productoNombre:'Producto sintético'};
  const id=randomUUID();const results=await Promise.all(Array.from({length:5},()=>persistPublicSolicitud(db,id,a)));
  assert.ok(results.every(r=>r.id===`web_${id}`));assert.equal(results.filter(r=>!r.replay).length,1);
  assert.equal((await db.collection('solicitudes_cuenta').where('nombreCompleto','==',prefix).get()).size,1);
@@ -17,9 +19,15 @@ async function run(){
  await assert.rejects(persistPublicSolicitud(db,id,{...a,localidad:'Otro'}),/REQUEST_CONFLICT/);
  const notificationId=randomUUID();const pending=await persistPublicSolicitud(db,notificationId,a,async()=>{throw Error('secondary failed');});assert.equal(pending.persisted,true);assert.equal(pending.notificationPending,true);
  await persistPublicSolicitud(db,notificationId,a);assert.ok((await db.collection('alertas_admin').doc(`web_${notificationId}`).get()).exists);
- const dto=publicFixture(`${prefix}-catalog`,'Referencia sintética');await db.collection('catalogo_publico').doc(dto.referenciaId).set(dto);
+ const dto=publicFixture(`${prefix}-catalog`,'Referencia sintética');await db.collection('catalogo_publico').doc(dto.referenciaId).set({...dto,estimatedPlanCounts:dto.planesPublicados.map(plan=>plan.cuotas)});
  const plan=dto.planesPublicados[0];const b={...a,tipo:'apertura_cuenta' as const,numeroDni:'00000000',cuil:'20-00000000-0',fechaNacimiento:'1990-01-01',direccion:'Calle ficticia',codigoPostal:'0000',ocupacion:'Prueba',email:'prueba@example.invalid',antiguedadLaboral:'2020-01-01',productoId:dto.referenciaId,productoNombre:dto.nombre,planElegido:String(plan.cuotas),montoCuota:plan.cuotaEstimada};
- const bid=randomUUID();await persistPublicSolicitud(db,bid,b);await db.collection('catalogo_publico').doc(dto.referenciaId).update({planesPublicados:[]});await persistPublicSolicitud(db,bid,b);
+ // Los planes históricos siguen en los comprobantes, pero ya no se ofrecen en la tienda pública.
+ await assert.rejects(persistPublicSolicitud(db,randomUUID(),b),/CATALOG_SELECTION_CHANGED/);
+ const bid=randomUUID();
+ const publicSubmissionHash=createHash('sha256').update(JSON.stringify(parsePublicSolicitud(b))).digest('hex');
+ await db.collection('solicitudes_cuenta').doc('web_'+bid).create({...b,publicSubmissionHash});
+ await db.collection('catalogo_publico').doc(dto.referenciaId).update({planesPublicados:[]});
+ assert.equal((await persistPublicSolicitud(db,bid,b)).replay,true);
  const saved=(await db.collection('solicitudes_cuenta').doc(`web_${bid}`).get()).data()!;assert.equal(saved.montoCuota,plan.cuotaEstimada);assert.equal(saved.planElegido,String(plan.cuotas));assert.equal(saved.localidad,'Ciudad ficticia');assert.equal(saved.direccion,'Calle ficticia');
  await assert.rejects(persistPublicSolicitud(db,randomUUID(),b),/CATALOG_SELECTION_CHANGED/);
  const request=(payload:unknown)=>new Request('http://localhost/api/public/solicitudes',{method:'POST',headers:{origin:'https://www.cuentahogar.com.ar'},body:JSON.stringify({submissionId:randomUUID(),payload})});

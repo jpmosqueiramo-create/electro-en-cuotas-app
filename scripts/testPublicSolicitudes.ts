@@ -4,9 +4,13 @@ import { assessPublicSolicitud } from '../src/lib/publicSolicitudRecaptchaServer
 import { createPublicSolicitudSender } from '../src/lib/publicSolicitudClient';
 import { mapSolicitudCuentaToAdminReadModel, mapSolicitudToAdminReadModel } from '../src/lib/adminSolicitudesReadModel';
 async function run(){
- const payload={tipo:'contacto_rapido' as const,nombreCompleto:'Ficticio',whatsapp:'000',localidad:'Ciudad',productoNombre:'Producto'};
+ const payload={tipo:'contacto_rapido' as const,nombreCompleto:'Ficticio',whatsapp:'000',localidad:'Ciudad',codigoPostal:'0000',productoNombre:'Producto'};
  assert.equal(parsePublicSolicitud(payload).tipo,'contacto_rapido');
  assert.throws(()=>parsePublicSolicitud({...payload,tipo:['contacto_rapido']}));
+ for (const codigoPostal of [undefined, 1234, "000", "00000", "12x4", " 0000"]) {
+   assert.throws(() => parsePublicSolicitud({ ...payload, codigoPostal }));
+   assert.throws(() => parsePublicSolicitud({ ...payload, tipo: "consulta_v2", codigoPostal }));
+ }
  for(const extra of [{costoProveedor:1},{sourceCollection:'solicitudes'},{estado:'APROBADO'},{montoCuota:10}])assert.throws(()=>parsePublicSolicitud({...payload,...extra}));
  for(const key of ['nombreCompleto','whatsapp','localidad','productoNombre'])assert.throws(()=>parsePublicSolicitud({...payload,[key]:''}));
  const legacy=mapSolicitudToAdminReadModel('old',{datosPersonales:{localidad:'Ciudad vieja',direccion:'Calle vieja'},estado:'REQUIERE_INFO'});

@@ -1,10 +1,11 @@
-import { CalendarDays, ClipboardList, FileText, Files, Wallet, Truck, Users, Package, ChartNoAxesCombined, Settings, FlaskConical } from "lucide-react";
+import { MapPin, CalendarDays, ClipboardList, FileText, Files, Wallet, Truck, Users, Package, ChartNoAxesCombined, Settings, FlaskConical } from "lucide-react";
 
 export const ADMIN_DESTINATIONS = [
   { id: "today", label: "Inicio", href: "/admin", icon: CalendarDays },
   { id: "budgets", label: "Presupuestos", href: "/admin/presupuestos", icon: FileText },
   { id: "requests", label: "Solicitudes", href: "/admin/solicitudes", icon: ClipboardList },
   { id: "catalog", label: "Catálogo", href: "/admin/productos", icon: Package },
+  { id: "delivery-zones", label: "Zonas de entrega", href: "/admin/zonas-entrega", icon: MapPin },
   { id: "collections", label: "Cobranzas", href: "/admin/cobranzas", icon: Wallet },
   { id: "historical-sales", label: "Ventas anteriores", href: "/admin/ventas-anteriores", icon: FileText },
   { id: "sellers", label: "Vendedores afiliados", href: "/admin/comisiones", icon: Users },

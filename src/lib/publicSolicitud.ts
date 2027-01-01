@@ -1,3 +1,4 @@
+import { isPostalCode } from "./deliveryZones";
 import { isPublicReferenceId } from "./publicCatalogContract";
 
 export const PUBLIC_SOLICITUD_RECAPTCHA_ACTION = "public_solicitud_submit";
@@ -25,7 +26,8 @@ export function parsePublicSolicitud(value: unknown): PublicSolicitudInput {
     output[key]=v.trim();
   }
   if(['nombreCompleto','whatsapp','localidad','productoNombre'].some(k=>!output[k]))throw Error("INVALID_REQUEST");
-  if(raw.tipo==='consulta_v2' && Object.keys(raw).some(k=>!['tipo','nombreCompleto','whatsapp','localidad','productoNombre','productoId','planElegido','montoCuota'].includes(k))) throw Error('INVALID_REQUEST');
+  if ((raw.tipo !== 'apertura_cuenta' || output.productoId) && !isPostalCode(raw.codigoPostal)) throw Error('INVALID_REQUEST');
+  if(raw.tipo==='consulta_v2' && Object.keys(raw).some(k=>!['tipo','nombreCompleto','whatsapp','localidad','codigoPostal','productoNombre','productoId','planElegido','montoCuota'].includes(k))) throw Error('INVALID_REQUEST');
   if(raw.tipo==='apertura_cuenta') {
     if(['numeroDni','cuil','fechaNacimiento','direccion','codigoPostal','ocupacion','email','antiguedadLaboral'].some(k=>!output[k]) || !/^\d{2}-\d{8}-\d$/.test(String(output.cuil)) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(output.email))) throw Error("INVALID_REQUEST");
   }

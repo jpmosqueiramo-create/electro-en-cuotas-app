@@ -1,5 +1,6 @@
 import Link from "next/link";
-import {ars,getnetRequest,type StorePrices} from "@/lib/storePrices";
+import { DeliveryWhatsAppButton } from "./DeliveryCheck";
+import {ars,type StorePrices} from "@/lib/storePrices";
 
 export function StoreOffer({id,name,prices:p,preview=false}:{id:string;name:string;prices?:StorePrices;preview?:boolean}) {
   const contact="/solicitar?id="+encodeURIComponent(id);
@@ -22,8 +23,10 @@ export function StoreOffer({id,name,prices:p,preview=false}:{id:string;name:stri
       <small>Total {ars(p.visaPayment*3)} · CFTEA {(p.visaCfteaBps/100).toLocaleString("es-AR",{maximumFractionDigits:2})} %</small>
     </div>
     {!preview && <>
-      <a className="public-button store-request" target="_blank" rel="noopener noreferrer"
-        href={getnetRequest(id,name,p)}>Pedir link por WhatsApp</a>
+      <DeliveryWhatsAppButton className="public-button store-request"
+        getnet={{ id, name, visaPayment: p.visaPayment, visaCfteaBps: p.visaCfteaBps }}>
+        Pedir link por WhatsApp
+      </DeliveryWhatsAppButton>
       <Link className="public-link store-contact" href={contact}>Consultar pago al contado</Link>
     </>}
   </section>;

@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
-import { createPublicSolicitudSender } from "@/lib/publicSolicitudClient";
+import { useEffect, useState } from "react";
 import { db } from "@/lib/firebase";
 import { collection, addDoc, serverTimestamp } from "firebase/firestore";
 import Link from "next/link";
@@ -34,16 +33,6 @@ export default function PurchaseService() {
     return () => window.removeEventListener("hashchange", openLegacyCatalog);
   }, []);
 
-  // Quick Form State (#contacto)
-  const [qfNombre, setQfNombre] = useState("");
-  const [qfWhatsapp, setQfWhatsapp] = useState("");
-  const [qfLocalidad, setQfLocalidad] = useState("");
-  const [qfNecesidad, setQfNecesidad] = useState("");
-  const [qfSubmitting, setQfSubmitting] = useState(false);
-
-  const [qfError,setQfError]=useState("");
-  const qfSender=useRef<ReturnType<typeof createPublicSolicitudSender>|null>(null);
-
   // Modal Solicitud de Nueva Localidad
   const [modalLocalidadOpen, setModalLocalidadOpen] = useState(false);
   const [locNombre, setLocNombre] = useState("");
@@ -51,22 +40,6 @@ export default function PurchaseService() {
   const [locTel, setLocTel] = useState("");
   const locInteres = "Servicio de Compra";
   const [locSubmitting, setLocSubmitting] = useState(false);
-
-  const handleQuickFormSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (qfSubmitting) return;
-    setQfSubmitting(true);
-
-    setQfError("");
-    try {
-      qfSender.current ??= createPublicSolicitudSender('service-quick');
-      await qfSender.current({tipo:'consulta_v2',nombreCompleto:qfNombre,
-        whatsapp:qfWhatsapp,localidad:qfLocalidad,productoNombre:qfNecesidad});
-      const mensaje=`Hola, quiero consultar por el Servicio de Compra de Cuenta Hogar. Soy ${qfNombre} de ${qfLocalidad}. Necesito: ${qfNecesidad}. Mi WhatsApp es ${qfWhatsapp}.`;
-      window.location.href=`https://wa.me/5491125659686?text=${encodeURIComponent(mensaje)}`;
-    } catch(error){setQfError(error instanceof Error?error.message:'No pudimos confirmar el registro. Reintentá.');}
-    finally{setQfSubmitting(false);}
-  };
 
   const handleSolicitarLocalidad = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -343,15 +316,7 @@ export default function PurchaseService() {
             <h2>Contanos qué estás buscando.</h2>
             <p className="public-copy">Te orientamos sin compromiso. Completá estos datos para consultar por WhatsApp sobre la compra que querés gestionar.</p>
           </div>
-          <PublicConsultationForm
-              name={{ value: qfNombre, onChange: setQfNombre }}
-              phone={{ value: qfWhatsapp, onChange: setQfWhatsapp }}
-              locality={{ value: qfLocalidad, onChange: setQfLocalidad }}
-              product={{ value: qfNecesidad, onChange: setQfNecesidad }}
-              submitting={qfSubmitting}
-              error={qfError}
-              onSubmit={handleQuickFormSubmit}
-            />
+          <PublicConsultationForm channel="service-quick" />
         </div>
       </section>
 

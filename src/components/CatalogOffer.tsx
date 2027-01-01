@@ -1,3 +1,4 @@
+import { DeliveryWhatsAppButton } from './DeliveryCheck';
 import Link from 'next/link';
 import {MandateServices} from './MandateServices';
 
@@ -6,6 +7,8 @@ const money=(cents:number)=>(cents/100).toLocaleString('es-AR',{style:'currency'
 export function CatalogOffer({name,id,cash,plans=[],publishedPlans=[],cashEnabled=true,net,cashExtra,territory,availability,from,until,detail=false,preview=false}:{name:string;id?:string;cash?:number;cashEnabled?:boolean;plans?:DisplayPlan[];publishedPlans?:readonly {cuotas:number;cuotaEstimada:number}[];net?:number;cashExtra?:string;territory?:string;availability?:string;from?:string;until?:string;detail?:boolean;preview?:boolean}){
  const showCash = preview && cash !== undefined;
  const hasPlans = plans.length > 0;
+ const buttonClass = hasPlans ? 'public-button public-product-button' : 'public-button public-button-dark';
+ const action = hasPlans ? 'Solicitar compra' : 'Consultar condiciones';
  if(!showCash && !hasPlans && publishedPlans.length){
   const plan=publishedPlans.find(row=>row.cuotas===12)??(publishedPlans.length===1?publishedPlans[0]:undefined);
   return <section aria-label={'Condiciones de '+name}>
@@ -47,6 +50,12 @@ export function CatalogOffer({name,id,cash,plans=[],publishedPlans=[],cashEnable
    </div>
  </details>
  {cash!==undefined&&id&&<p className="catalog-legal-link">PARA MÁS INFORMACIÓN O LIMITACIONES APLICABLES CONSULTE EN <Link className="public-link" href={'/productos/'+encodeURIComponent(id)+'#condiciones'}>www.cuentahogar.com.ar</Link></p>}
- {!preview&&<p><a className={hasPlans?'public-button public-product-button':'public-button public-button-dark'} href={id?'/solicitar?id='+encodeURIComponent(id)+(plans.length===1?'&cuotas='+plans[0].count:''):'https://wa.me/5491125659686?text='+encodeURIComponent((hasPlans?'Quiero solicitar la compra por mandato de ':'Hola, quiero consultar las condiciones de ')+name+'.')}>{hasPlans?'Solicitar compra':'Consultar condiciones'}</a></p>}
+ {!preview && <p>{id
+   ? <a className={buttonClass} href={'/solicitar?id='+encodeURIComponent(id)+(plans.length===1?'&cuotas='+plans[0].count:'')}>{action}</a>
+   : <DeliveryWhatsAppButton className={buttonClass}
+       message={(hasPlans?'Quiero solicitar la compra por mandato de ':'Hola, quiero consultar las condiciones de ')+name+'.'}>
+       {action}
+     </DeliveryWhatsAppButton>}
+ </p>}
  </section>;
 }

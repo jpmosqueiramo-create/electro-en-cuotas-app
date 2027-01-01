@@ -1,4 +1,5 @@
 import './helpers/requireSafeEmulatorEnvironment';
+import { deliveryFixture } from './helpers/deliveryFixture';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { NextRequest } from 'next/server';
@@ -20,7 +21,7 @@ import * as documentRoute from '../src/app/api/admin/presupuestos-v2/[budgetId]/
 import * as route from '../src/app/api/admin/presupuestos-v2/[budgetId]/versions/[version]/credit-review/route';
 export const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aL1EAAAAASUVORK5CYII=','base64');
 export async function createCreditCase(id='credit-'+randomUUID(),dni='12345678'){
- const db=admin.firestore(),input={tipo:'consulta_v2',productoNombre:'Referencia ficticia',nombreCompleto:'Cliente sintético',whatsapp:'5491100000000',localidad:'Lincoln'},source=await persistPublicSolicitud(db,randomUUID(),input,async()=>{});
+ const db=admin.firestore(),input={tipo:'consulta_v2',productoNombre:'Referencia ficticia',nombreCompleto:'Cliente sintético',whatsapp:'5491100000000',...await deliveryFixture(db)},source=await persistPublicSolicitud(db,randomUUID(),input,async()=>{});
  const {b}=fixture(id);b.sourceCollection='solicitudes_cuenta';b.solicitudId=source.id;const r=contractRefs(db,id,1);await r.family.create({lastVersion:1});await r.budget.create(b);
  await acceptBudgetV2(db,{budgetId:id,version:1,acceptedOptionId:'option-1',preferredPlanCuotas:12,commandId:'accept'},'synthetic-admin');
  let d=(await contractCommand(db,id,1,{action:'OPEN_OR_CREATE',commandId:'open'},'synthetic-admin')).draft;
@@ -43,12 +44,13 @@ async function assertPreparationBlocked(id:string){
 }
 export async function tests(){
  const db=admin.firestore();delete process.env.PUBLIC_SOLICITUDES_RATE_LIMIT_ENABLED;
- const minimal={tipo:'consulta_v2',nombreCompleto:'Consulta sintética',whatsapp:'5491100000000',localidad:'Lincoln',productoNombre:'Producto ficticio'};
+ const minimal={tipo:'consulta_v2',nombreCompleto:'Consulta sintética',whatsapp:'5491100000000',...await deliveryFixture(db),productoNombre:'Producto ficticio'};
  assert.equal(parsePublicSolicitud(minimal).numeroDni,undefined);for(const extra of ['numeroDni','cuil','fechaNacimiento','direccion','ocupacion','email'])assert.throws(()=>parsePublicSolicitud({...minimal,[extra]:'no requerido'}));
  for(const key of ['nombreCompleto','whatsapp','localidad','productoNombre'])assert.throws(()=>parsePublicSolicitud({...minimal,[key]:''}));
  const sid=randomUUID();const sent=await Promise.all([persistPublicSolicitud(db,sid,minimal),persistPublicSolicitud(db,sid,minimal)]);assert.equal(sent.filter(s=>!s.replay).length,1);const alert=(await db.collection('alertas_admin').doc('web_'+sid).get()).data()!;assert.equal(alert.tipo,'CONSULTA_PUBLICA_V2');assert.equal(resolveAlertAction(alert)?.href,'/admin/solicitudes/solicitudes_cuenta/web_'+sid);assert.equal(resolveAlertAction({...alert,sourceCollection:'solicitudes'}),null);
- const dto=publicFixture('credit-public-'+randomUUID(),'Referencia de consulta'),plan=dto.planesPublicados[0];await db.collection('catalogo_publico').doc(dto.referenciaId).create(dto);
- const catalog={...minimal,productoNombre:dto.nombre,productoId:dto.referenciaId,planElegido:String(plan.cuotas),montoCuota:plan.cuotaEstimada};const cid=randomUUID();await persistPublicSolicitud(db,cid,catalog,async()=>{});assert.equal((await db.collection('solicitudes_cuenta').doc('web_'+cid).get()).data()!.montoCuota,plan.cuotaEstimada);
+ const dto=publicFixture('credit-public-'+randomUUID(),'Referencia de consulta'),plan=dto.planesPublicados[0];await db.collection('catalogo_publico').doc(dto.referenciaId).create({...dto,estimatedPlanCounts:[plan.cuotas]});
+ const catalog={...minimal,productoNombre:dto.nombre,productoId:dto.referenciaId,planElegido:String(plan.cuotas),montoCuota:plan.cuotaEstimada};const cid=randomUUID();await assert.rejects(persistPublicSolicitud(db,cid,catalog,async()=>{}),/CATALOG_SELECTION_CHANGED/);
+ assert.equal((await db.collection('solicitudes_cuenta').doc('web_'+cid).get()).exists,false);
  const pendingId='credit-pending-'+randomUUID(),pendingFixture=fixture(pendingId),pendingRefs=contractRefs(db,pendingId,1);await pendingRefs.budget.create(pendingFixture.b);await acceptBudgetV2(db,{budgetId:pendingId,version:1,acceptedOptionId:'option-1',preferredPlanCuotas:12,commandId:'accept'},'synthetic-admin');assert.equal((await readCreditReview(db,pendingId,1)).state,'PENDING_DATA');await assert.rejects(()=>reviewCommand(pendingId,'VERIFY_IDENTITY',{evidence:'Faltan datos'}),/formulario/);await assert.rejects(()=>reviewCommand(pendingId,'DECIDE',{state:'APPROVED',resolution:'No debe aprobar',notes:'Faltan documentos'}),/documentación/);assert.equal((await pendingRefs.draft.get()).exists,false);await contractCommand(db,pendingId,1,{action:'OPEN_OR_CREATE',commandId:randomUUID()},'synthetic-admin');await assertPreparationBlocked(pendingId);
  const noPlan=await persistPublicSolicitud(db,randomUUID(),{...minimal,productoNombre:dto.nombre,productoId:dto.referenciaId},async()=>{});const captured=(await db.collection('solicitudes_cuenta').doc(noPlan.id).get()).data()!;assert.equal(captured.productoId,dto.referenciaId);assert.equal(captured.planElegido,undefined);assert.equal(captured.montoCuota,undefined);
  const first=await createCreditCase();const before=JSON.stringify({b:(await first.r.budget.get()).data(),a:(await first.r.acceptance.get()).data()}),btime=(await first.r.budget.get()).updateTime!.toMillis();

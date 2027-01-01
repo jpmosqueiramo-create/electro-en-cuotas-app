@@ -1,3 +1,4 @@
+import { requireActiveDelivery } from "./deliveryZonesServer";
 import { reserveContactSlot, cleanupExpiredContactLimits } from "./publicSolicitudRateLimit";
 import { createHash } from "node:crypto";
 import { FieldValue, type Firestore, type Transaction } from "firebase-admin/firestore";
@@ -18,7 +19,13 @@ export async function persistAuthorizedSolicitud(db:Firestore,id:string,input:Pu
   const replay=await db.runTransaction(async tx=>{
     const trusted=attribution?await attribution(tx):{};
     const existing=await tx.get(ref);
-    if(existing.exists){if(existing.data()?.publicSubmissionHash!==hash)throw Error('REQUEST_CONFLICT');return true;}
+    if (existing.exists && existing.data()?.publicSubmissionHash !== hash) throw Error('REQUEST_CONFLICT');
+    // La misma transacción protege la consulta frente a una pausa concurrente.
+    // Un reintento tampoco debe autorizar la apertura de WhatsApp en una zona pausada.
+    if (input.tipo !== 'solicitud_afiliado' && (input.tipo !== 'apertura_cuenta' || input.productoId)) {
+      await requireActiveDelivery(db, { localidad: input.localidad, codigoPostal: input.codigoPostal ?? '' }, tx);
+    }
+    if (existing.exists) return true;
     if(input.productoId){
       const doc=await tx.get(db.collection('catalogo_publico').doc(input.productoId));
       const dto=ownerUid
