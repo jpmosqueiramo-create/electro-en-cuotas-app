@@ -66,7 +66,60 @@ async function main() {
     await browser.evaluate(`window.__FIREBASE_SIGN_IN__('${ADMIN_EMAIL}','${password}').then(()=>true)`);
     await browser.navigate("/admin/zonas-entrega");
     await browser.until("document.querySelector('input[name=localidad]') && !document.querySelector('form button').disabled", "admin panel");
-    await add(first);
+    // Resultados locales controlados. La API y los permisos se verifican en la suite de emuladores.
+    await browser.evaluate(`(() => {
+      const original = window.fetch;
+      let fail = true;
+      window.fetch = async (url, options) => {
+        if (!String(url).startsWith('/api/admin/zonas-entrega/buscar?')) return original(url, options);
+        if (fail) { fail = false; return new Response("", {status:503}); }
+        return Response.json({coincidencias:[
+          { localidad: "Villa Ficticia", partido: "Zona Norte", codigoPostal: "0239" },
+          { localidad: "Villa Ficticia", partido: "Zona Sur", codigoPostal: "0237" },
+        ], hayMas:false});
+      };
+    })()`);
+    const province = (id: string) => browser.evaluate(`(() => {
+      const select=document.querySelector("select[name=provincia]");
+      select.value=${JSON.stringify(id)};
+      select.dispatchEvent(new Event("change",{bubbles:true}));
+    })()`);
+    const postalValue = () => browser.evaluate("document.querySelector('input[name=codigoPostal]').value");
+    await province("B");
+    await browser.change("input[name=localidad]", "Villa Fic");
+    await has("No pudimos consultar Correo Argentino");
+    await browser.clickText("Reintentar");
+    await has("Zona Norte");
+    await has("Zona Sur");
+    assert.equal(await postalValue(), "");
+    await browser.command("Emulation.setDeviceMetricsOverride", { width: 360, height: 800, deviceScaleFactor: 1, mobile: true });
+    await browser.overflow("postal lookup");
+    await browser.evaluate("document.querySelector('form').scrollIntoView()");
+    await browser.screenshot("zonas-correo.png");
+    const chooseCP = () => browser.evaluate(`[...document.querySelectorAll("button")].find(b=>b.innerText.includes("Usar CP 0237")).click()`);
+    await chooseCP();
+    assert.equal(await postalValue(), first.codigoPostal);
+    assert.equal(await browser.evaluate("document.querySelector('input[name=localidad]').value"), first.localidad);
+    await province("C");
+    assert.equal(await postalValue(), "");
+    await has("el CP depende de la calle");
+    await browser.evaluate(`(() => {
+      const data=new DataTransfer(); data.setData("text/plain","C0239ABC");
+      document.querySelector("input[name=codigoPostal]").dispatchEvent(new ClipboardEvent("paste",{clipboardData:data,bubbles:true,cancelable:true}));
+    })()`);
+    assert.equal(await postalValue(), "0239");
+    await browser.change(cp, "");
+    await province("B");
+    await has("Zona Sur");
+    await chooseCP();
+    await browser.change("input[name=localidad]", "Villa");
+    assert.equal(await postalValue(), "");
+    await has("Zona Sur");
+    await chooseCP();
+    await browser.command("Emulation.setDeviceMetricsOverride", { width: 1200, height: 900, deviceScaleFactor: 1, mobile: false });
+    await browser.clickText("Agregar en pausa");
+    await has("se agregó en pausa");
+    console.log("Mobile postal lookup, retry, selection, province change, pasted CPA and paused creation OK");
     await browser.change("input[name=localidad]", "  VILLA   ficticia ");
     await browser.change(cp, first.codigoPostal);
     await browser.clickText("Agregar en pausa");

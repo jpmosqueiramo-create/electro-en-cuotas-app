@@ -1,10 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { MapPin, Plus, RefreshCw } from "lucide-react";
+import { ExternalLink, MapPin, Plus, RefreshCw } from "lucide-react";
 import { AdminNav } from "@/components/AdminNav";
 import { useAuth } from "@/components/AuthProvider";
 import { compareDestinations, normalizeLocality, type DeliveryZone } from "@/lib/deliveryZones";
+import { correoCPA, postalSearchKey, provinciasCorreo, type PostalMatch } from "@/lib/correoArgentino";
+import PostalLookup from "./PostalLookup";
 
 const field = "min-h-12 w-full rounded-xl border border-border-color bg-background-main px-3 text-base font-normal";
 const button = "admin-control inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold disabled:opacity-50";
@@ -12,6 +14,8 @@ const button = "admin-control inline-flex min-h-11 items-center justify-center g
 export default function DeliveryZonesPage() {
   const { user } = useAuth();
   const [zones, setZones] = useState<DeliveryZone[]>([]);
+  const [provincia, setProvincia] = useState("");
+  const [selected, setSelected] = useState<PostalMatch | null>(null);
   const [localidad, setLocalidad] = useState("");
   const [codigoPostal, setCodigoPostal] = useState("");
   const [loading, setLoading] = useState(true);
@@ -64,7 +68,7 @@ export default function DeliveryZonesPage() {
         : await request("POST", { localidad, codigoPostal });
       setZones(current => [...current.filter(item =>
         item.codigoPostal !== zona.codigoPostal || item.localidad !== zona.localidad), zona].sort(compareDestinations));
-      if (!zone) { setLocalidad(""); setCodigoPostal(""); }
+      if (!zone) { setLocalidad(""); setCodigoPostal(""); setSelected(null); }
       const result = !zone ? "se agregó en pausa" : zona.activa ? "se activó" : "se pausó";
       setMessage(zona.localidad + " (CP " + zona.codigoPostal + ") " + result + ".");
     } catch (reason) {
@@ -73,7 +77,22 @@ export default function DeliveryZonesPage() {
     } finally { setSaving(false); }
   }
 
+  function clearSuggestion() {
+    if (selected) setCodigoPostal("");
+    setSelected(null);
+  }
+
+  function choose(match: PostalMatch) {
+    // Conservá la grafía que ingresó el administrador si escribió el nombre completo.
+    const sameName = postalSearchKey(localidad) === postalSearchKey(match.localidad);
+    setLocalidad(sameName ? normalizeLocality(localidad) : match.localidad);
+    setCodigoPostal(match.codigoPostal);
+    setSelected(match);
+    setError("");
+  }
+
   const busy = loading || saving;
+  const query = normalizeLocality(localidad);
   return (
     <div className="mx-auto max-w-7xl space-y-6 p-4 sm:p-8">
       <AdminNav title="Zonas de entrega" subtitle="Solo las localidades activas admiten consultas de productos. Podés activar cada una por separado, aunque compartan código postal." />
@@ -81,19 +100,44 @@ export default function DeliveryZonesPage() {
         <h2 className="flex items-center gap-2 font-heading text-lg font-bold text-brand-primary">
           <MapPin aria-hidden className="size-5 text-brand-secondary" /> Agregar localidad
         </h2>
-        <form onSubmit={event => { event.preventDefault(); void save(); }} className="grid items-end gap-4 md:grid-cols-[1fr_12rem_auto]">
+        <form onSubmit={event => { event.preventDefault(); void save(); }} className="grid items-end gap-4 sm:grid-cols-2 xl:grid-cols-[1fr_1.2fr_10rem_auto]">
+          <label className="grid min-w-0 gap-2 text-sm font-semibold">Provincia para buscar
+            <select name="provincia" className={field + " min-w-0 w-full"} value={provincia}
+              disabled={saving} onChange={event => { clearSuggestion(); setProvincia(event.target.value); }}>
+              <option value="">Elegí una provincia</option>
+              {Object.entries(provinciasCorreo).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+            </select>
+          </label>
           <label className="grid gap-2 text-sm font-semibold">Localidad
             <input className={field} name="localidad" required maxLength={150} value={localidad}
-              disabled={saving} onChange={event => setLocalidad(event.target.value)} />
+              autoComplete="off" disabled={saving} onChange={event => { clearSuggestion(); setLocalidad(event.target.value); }} />
           </label>
           <label className="grid gap-2 text-sm font-semibold">Código postal
             <input className={field} name="codigoPostal" type="text" inputMode="numeric" pattern="[0-9]{4}"
-              required maxLength={4} value={codigoPostal} disabled={saving} onChange={event => setCodigoPostal(event.target.value)} />
+              required maxLength={4} value={codigoPostal} disabled={saving}
+              onChange={event => { setSelected(null); setCodigoPostal(event.target.value); }}
+              onPaste={event => {
+                const cpa = /^[A-Z](\d{4})[A-Z]{3}$/i.exec(event.clipboardData.getData("text").trim());
+                if (cpa) { event.preventDefault(); setSelected(null); setCodigoPostal(cpa[1]); }
+              }} />
           </label>
           <button className={button + " min-h-12 bg-brand-primary text-white"} disabled={busy}>
             <Plus aria-hidden size={18} /> Agregar en pausa
           </button>
         </form>
+        <div className="space-y-2 text-sm text-text-secondary">
+          {selected ? <p role="status" className="font-semibold text-brand-primary">
+            CP {selected.codigoPostal} · {localidad}{selected.partido && " (" + selected.partido + ")"} · {provinciasCorreo[provincia]}
+          </p> : provincia === "C" ? <p>
+            En la Ciudad de Buenos Aires el CP depende de la calle y la altura. Buscá el domicilio en Correo Argentino y pegá el CPA en el campo Código postal.
+          </p> : !provincia || postalSearchKey(query).length < 3 ? <p>
+            Elegí una provincia y escribí al menos 3 caracteres de la localidad para buscar en Correo Argentino. También podés ingresar el CP a mano.
+          </p> : <PostalLookup key={provincia + query} provincia={provincia} localidad={query} disabled={busy} onChoose={choose} />}
+          <a className="inline-flex min-h-11 items-center gap-1 font-semibold text-brand-primary underline underline-offset-4"
+            href={correoCPA} target="_blank" rel="noopener noreferrer">
+            Consultar por domicilio en Correo Argentino <ExternalLink size={15} aria-hidden />
+          </a>
+        </div>
       </section>
       {message && <p className="font-semibold text-brand-primary" role="status">{message}</p>}
       {error && <p className="font-semibold text-[#B42318]" role="alert">{error}</p>}

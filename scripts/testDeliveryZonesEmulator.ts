@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { admin } from "../src/lib/firebaseAdmin";
 import { ADMIN_EMAIL } from "../src/lib/adminIdentity";
+import { GET as searchPostal } from "../src/app/api/admin/zonas-entrega/buscar/route";
 import * as manage from "../src/app/api/admin/zonas-entrega/route";
 import * as coverage from "../src/app/api/public/zonas-entrega/route";
 import { POST as submit } from "../src/app/api/public/solicitudes/route";
@@ -45,10 +46,62 @@ async function lookup(value: string) {
   return (await response.json()).localidades as string[];
 }
 
+async function testPostalLookup(token: string, outsider: string) {
+  const search = (auth: string, provincia: string, localidad: string) =>
+    searchPostal(new Request("http://localhost/api/admin/zonas-entrega/buscar?" + new URLSearchParams({ provincia, localidad }), {
+      headers: auth ? { Authorization: "Bearer " + auth } : {},
+    }));
+  const original = globalThis.fetch;
+  let requests = 0;
+  globalThis.fetch = async (url, init) => {
+    if (String(url) !== "https://www.correoargentino.com.ar/sites/all/modules/custom/ca_forms/api/wsFacade.php") {
+      return original(url, init);
+    }
+    requests++;
+    const params = new URLSearchParams(String(init?.body));
+    assert.equal(init?.method, "POST");
+    assert.equal(params.get("action"), "localidades");
+    assert.equal(params.get("localidad"), "none");
+    assert.equal(init?.headers, undefined);
+    if (params.get("provincia") === "X" && requests === 2) return new Response("Sin conexión", { status: 503 });
+    if (params.get("provincia") === "X") return new Response("\ufeff[]");
+    assert.equal(params.get("provincia"), "B");
+    return new Response("\ufeff" + JSON.stringify([
+      { nombre: "VILLA MODELO NORTE", partido: "PRUEBA", cp: "0139", latitud: "privado" },
+      { nombre: "VILLA MODELO", partido: "ESTE", cp: "0137" },
+      { nombre: "VILLA MODELO", partido: "OESTE", cp: "0138" },
+      { nombre: "VILLA MODELO", partido: "OESTE", cp: "0138" },
+      { nombre: "VILLA MODELO", partido: "OTRO", cp: "S/D" },
+    ]));
+  };
+  try {
+    assert.equal((await search("", "B", "Villa")).status, 401);
+    assert.equal((await search(outsider, "B", "Villa")).status, 403);
+    for (const [province, query] of [["B", "vi"], ["C", "Villa"], ["__proto__", "Villa"], ["Z1", "Villa"]]) {
+      assert.equal((await search(token, province, query)).status, 400);
+    }
+    assert.equal(requests, 0);
+    const response = await search(token, "B", "  víLLA   Modelo ");
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { coincidencias: [
+      { localidad: "Villa Modelo", partido: "Este", codigoPostal: "0137" },
+      { localidad: "Villa Modelo", partido: "Oeste", codigoPostal: "0138" },
+      { localidad: "Villa Modelo Norte", partido: "Prueba", codigoPostal: "0139" },
+    ], hayMas: false });
+    assert.deepEqual(await (await search(token, "B", "Inexistente")).json(), { coincidencias: [], hayMas: false });
+    assert.equal(requests, 1);
+    assert.equal((await search(token, "X", "Villa")).status, 503);
+    assert.equal((await search(token, "X", "Villa")).status, 503);
+    assert.equal(requests, 3);
+    console.log("Postal lookup OK: admin only, accent folding, homonyms, CP as text, province cache and retry.");
+  } finally { globalThis.fetch = original; }
+}
+
 async function main() {
   assert.equal(ADMIN_EMAIL, "admin-zonas@example.test", "Use the isolated emulator admin identity");
   const token = await login(ADMIN_EMAIL);
   const outsider = await login(run + "@example.test");
+  await testPostalLookup(token, outsider);
   const add = (body: object) => manage.POST(request("POST", body, token));
   const list = async () => (await (await manage.GET(request("GET", undefined, token))).json()).zonas;
   const change = async (destination: typeof first, activa: boolean) => {

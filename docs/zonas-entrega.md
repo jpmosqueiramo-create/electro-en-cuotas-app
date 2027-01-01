@@ -2,6 +2,14 @@
 
 La cobertura comienza vacía. En Administración → Zonas de entrega, cargá la localidad y el CP de cuatro dígitos. La fila aparece pausada. Activá cada localidad en la que quieras recibir consultas. Podés usar el mismo CP para varias localidades. El botón Actualizar vuelve a leer los datos guardados.
 
+## Buscar el CP en el panel
+
+En **Agregar localidad**, elegí una provincia y escribí al menos tres caracteres de la localidad. Revisá el partido y tocá **Usar CP** en el resultado correcto. Podés corregir el nombre o el código antes de guardar. El alta sigue siendo manual y en pausa. La provincia y el partido solo sirven para la búsqueda. No se guardan en la cobertura.
+
+El código de cuatro dígitos es orientativo. Puede variar dentro de una ciudad. Para la Ciudad Autónoma de Buenos Aires o ante dudas, usá [Consultar por domicilio en Correo Argentino](https://www.correoargentino.com.ar/formularios/cpa). Al pegar un CPA completo en Código postal, el campo toma los cuatro números centrales. La carga manual sigue disponible aunque falle el servicio.
+
+La ruta de lectura `GET /api/admin/zonas-entrega/buscar` verifica los permisos con `verifyAdminAuth` y usa el selector público de localidades del formulario del Correo. Solo envía la provincia al Correo. Cada instancia conserva en memoria por una hora los nombres, partidos y códigos de las provincias consultadas. Devuelve hasta diez coincidencias al panel. Si cambia el formato del buscador o no responde, permite reintentar. No importa ni activa registros en Firestore.
+
 ## Cómo funciona
 
 - Las consultas de pago al contado y de precio en `/productos` y en la ficha llevan a `/solicitar` con la referencia del producto. El cliente puede navegar, comparar y compartir fichas sin verificar un destino.
