@@ -1,3 +1,4 @@
+import { DeliveryUnavailable } from "@/lib/deliveryZones";
 import { isPublicSolicitudOriginAllowed } from "@/lib/publicSolicitudOrigin";
 import { ContactLimitExceeded } from "@/lib/publicSolicitudRateLimit";
 import { NextResponse } from "next/server";
@@ -24,6 +25,8 @@ export async function POST(req: Request) {
     }
     return NextResponse.json(result,{headers:{'Cache-Control':'no-store'}});
   }catch(e){
+    if (e instanceof DeliveryUnavailable) return NextResponse.json(
+      { code: "DELIVERY_UNAVAILABLE", error: e.message }, { status: 409, headers: { "Cache-Control": "no-store" } });
     if(e instanceof ContactLimitExceeded)return NextResponse.json({error:"Hay demasiadas solicitudes para este contacto. Podrás reintentar más tarde."},{status:429,headers:{"Retry-After":String(e.retryAfter),"Cache-Control":"no-store"}});
     const code=e instanceof Error?e.message:'';
     const status=code==='INVALID_REQUEST'||e instanceof SyntaxError?400:code==='REQUEST_CONFLICT'||code==='CATALOG_SELECTION_CHANGED'?409:503;

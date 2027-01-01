@@ -9,6 +9,8 @@ import { useSearchParams } from "next/navigation";
 import { ChevronRight, ArrowLeft } from "lucide-react";
 import { fetchPublicCatalogReference } from "@/lib/publicCatalogClient";
 import { selectPublishedPlan, publicCatalogSelection } from "@/lib/publicCatalogContract";
+import { DeliveryCheck, DeliverySummary } from "@/components/DeliveryCheck";
+import { DeliveryUnavailable, type DeliveryDestination } from "@/lib/deliveryZones";
 import { createPublicSolicitudSender } from "@/lib/publicSolicitudClient";
 import type { PublicOfferReference as CatalogReferencePublic } from "@/lib/catalogOfferProjection";
 
@@ -26,7 +28,8 @@ function SolicitarForm() {
   // Nombres de los campos requeridos
   const [nombreCompleto, setNombreCompleto] = useState("");
   const [whatsapp, setWhatsapp] = useState("");
-  const [localidad, setLocalidad] = useState("");
+  const [destination, setDestination] = useState<DeliveryDestination | null>(null);
+  const [rejectedCP, setRejectedCP] = useState("");
   const [necesidad, setNecesidad] = useState("");
 
   const cuotasParam = searchParams.get("cuotas");
@@ -55,22 +58,27 @@ function SolicitarForm() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (productoId && (!productoData || referenceState !== "ready" || (planElegido && !productoData.planesPublicados.some(plan => String(plan.cuotas) === planElegido)))) return alert("Elegí un plan publicado disponible.");
-    if(submitting)return;
+    if(submitting || !destination)return;
     setSubmitting(true);setSubmitError("");
     try {
       sender.current ??= createPublicSolicitudSender('catalog');
       const selection=productoData&&planElegido?publicCatalogSelection(productoData,planElegido):null;
       await sender.current({tipo:'consulta_v2',productoNombre:productoData?.nombre||necesidad,...(productoData?{productoId:productoData.referenciaId}:{}),
-        ...(selection||{}),nombreCompleto,whatsapp,localidad});
-      const mensaje=`Hola, registré una consulta de gestión de compra. Soy ${nombreCompleto} de ${localidad}. Necesito: ${productoData?.nombre||necesidad}. ${selection?`Plan preferido: ${planElegido} cuotas; cuota estimada: ${selection.montoCuota}. La preferencia no constituye aceptación contractual.`:''}`;
+        ...(selection||{}),nombreCompleto,whatsapp,...destination});
+      const mensaje=`Hola, registré una consulta de gestión de compra. Soy ${nombreCompleto} de ${destination.localidad} (CP ${destination.codigoPostal}). Necesito: ${productoData?.nombre||necesidad}. ${selection?`Plan preferido: ${planElegido} cuotas; cuota estimada: ${selection.montoCuota}. La preferencia no constituye aceptación contractual.`:''}`;
       window.location.href=`https://wa.me/5491125659686?text=${encodeURIComponent(mensaje)}`;
-    }catch(error){setSubmitError(error instanceof Error?error.message:'No pudimos confirmar el registro. Reintentá.');}
+    } catch (error) {
+      if (error instanceof DeliveryUnavailable) {
+        setRejectedCP(destination.codigoPostal);
+        setDestination(null);
+      } else setSubmitError(error instanceof Error ? error.message : 'No pudimos confirmar el registro. Reintentá.');
+    }
     finally{setSubmitting(false);}
   };
 
   const catalogLink = productoId ? "/servicio-de-compra#productos" : "/";
   const selectedPlan = productoData?.planesPublicados.find(plan => String(plan.cuotas) === planElegido);
-  const canSubmit = !submitting && (!productoId || referenceState === "ready");
+  const available = !productoId || (referenceState === "ready" && productoData?.referenciaId === productoId);
 
   return (
     <main className="public-site pb-12 sm:pb-20">
@@ -87,14 +95,14 @@ function SolicitarForm() {
       </header>
 
       <div className="public-container py-8 sm:py-12">
-        <div className="mb-6 max-w-3xl sm:mb-9">
+        {destination && <div className="mb-6 max-w-3xl sm:mb-9">
           <h1>Consultar una compra</h1>
           <p className="public-copy mt-3">
             Contanos qué necesitás y te ayudamos a gestionar la compra. La documentación se solicita después de aceptar un presupuesto.
           </p>
-        </div>
+        </div>}
 
-        <form onSubmit={handleSubmit} className={productoId
+        <div className={productoId
           ? "public-form items-start lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:gap-7"
           : "public-form max-w-2xl"}>
           {productoId && (
@@ -170,22 +178,29 @@ function SolicitarForm() {
             </section>
           )}
 
-          <section aria-labelledby="contacto-solicitud" className="min-w-0 rounded-2xl border border-[var(--public-line)] bg-white p-4 sm:p-6">
+          {available && (!destination
+            ? <section className="order-first min-w-0 rounded-2xl border border-[var(--public-line)] bg-white p-4 sm:p-6 lg:order-last">
+                <DeliveryCheck productName={productoData?.nombre} rejectedCP={rejectedCP} onVerified={setDestination} />
+              </section>
+            : <form onSubmit={handleSubmit} aria-labelledby="contacto-solicitud" className="min-w-0 rounded-2xl border border-[var(--public-line)] bg-white p-4 sm:p-6">
             <h2 id="contacto-solicitud" className="mb-5">Tus datos de contacto</h2>
+            <div className="mb-4">
+              <DeliverySummary destination={destination} disabled={submitting}
+                onChange={() => { setDestination(null); setRejectedCP(""); setSubmitError(""); }} />
+            </div>
             <div className="grid gap-4 sm:grid-cols-2">
               {!productoId && <label className="sm:col-span-2">Producto o necesidad<input required maxLength={200} value={necesidad} onChange={event => setNecesidad(event.target.value)} /></label>}
               <label className="sm:col-span-2">Nombre y apellido<input required autoComplete="name" maxLength={150} value={nombreCompleto} onChange={event => setNombreCompleto(event.target.value)} /></label>
-              <label>WhatsApp<input required autoComplete="tel" type="tel" maxLength={50} value={whatsapp} onChange={event => setWhatsapp(event.target.value)} /></label>
-              <label>Localidad<input required autoComplete="address-level2" maxLength={150} value={localidad} onChange={event => setLocalidad(event.target.value)} /></label>
+              <label className="sm:col-span-2">WhatsApp<input required autoComplete="tel" type="tel" maxLength={50} value={whatsapp} onChange={event => setWhatsapp(event.target.value)} /></label>
             </div>
 
             {submitError && <p role="alert" className="mt-4 text-sm">{submitError}</p>}
-            <button disabled={!canSubmit} type="submit" className="public-button public-product-button mt-6 w-full">
+            <button disabled={submitting} type="submit" className="public-button public-product-button mt-6 w-full">
               {submitting ? "Registrando solicitud…" : "Enviar consulta y hablar con un asesor"}
               <ChevronRight size={18} aria-hidden="true" className="shrink-0" />
             </button>
-          </section>
-        </form>
+          </form>)}
+        </div>
       </div>
     </main>
   );

@@ -1,4 +1,5 @@
 import './helpers/requireSafeEmulatorEnvironment';
+import { deliveryFixture } from './helpers/deliveryFixture';
 import assert from 'node:assert/strict';
 import {randomUUID,randomBytes} from 'node:crypto';
 import {admin} from '../src/lib/firebaseAdmin';
@@ -41,7 +42,7 @@ async function main(){
  const adminToken=await p1Token({uid:adminUid}),adminCreate=await fetch(rest+'/solicitudes_cuenta?documentId=admin-'+randomUUID(),{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+adminToken},body:JSON.stringify({fields})});assert.equal(adminCreate.status,200);assert.equal((await fetch(rest+'/solicitudes_cuenta/'+f.id,{headers:{Authorization:'Bearer '+adminToken}})).status,200);
  const enabled=process.env.PUBLIC_SOLICITUDES_RATE_LIMIT_ENABLED,key=process.env.PUBLIC_SOLICITUDES_HMAC_KEY;process.env.PUBLIC_SOLICITUDES_RATE_LIMIT_ENABLED='true';process.env.PUBLIC_SOLICITUDES_HMAC_KEY=randomBytes(32).toString('hex');
  try{
- const phone='54911'+Date.now().toString().slice(-8),payload={tipo:'contacto_rapido',nombreCompleto:'P1 RATE SYNTHETIC',whatsapp:phone,localidad:'Lincoln',productoNombre:'SYNTHETIC'},sid=randomUUID();
+ const phone='54911'+Date.now().toString().slice(-8),payload={tipo:'contacto_rapido',nombreCompleto:'P1 RATE SYNTHETIC',whatsapp:phone,...await deliveryFixture(db),productoNombre:'SYNTHETIC'},sid=randomUUID();
  const pub=(id:string)=>publicPost(new Request('http://internal/api',{method:'POST',headers:{Origin:'https://www.cuentahogar.com.ar'},body:JSON.stringify({submissionId:id,payload})}));
  for(const id of [sid,randomUUID(),randomUUID()])assert.equal((await pub(id)).status,200);assert.equal((await pub(sid)).status,200);const fourth=await pub(randomUUID());assert.equal(fourth.status,429);assert(Number(fourth.headers.get('Retry-After'))>0);
  const p=f.dto.planesPublicados[0],affPayload={nombreCompleto:'Cliente afiliado sintético',numeroDni:'00000000',whatsapp:'54912'+Date.now().toString().slice(-8),direccion:'Domicilio sintético',localidad:'Lincoln',email:f.c1.email.toUpperCase(),productoId:f.dto.referenciaId,productoNombre:f.dto.nombre,planElegido:String(p.cuotas),montoCuota:p.cuotaEstimada},submissionId=randomUUID();

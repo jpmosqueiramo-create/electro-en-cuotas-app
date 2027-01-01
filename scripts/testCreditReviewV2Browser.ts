@@ -1,4 +1,5 @@
 import './helpers/requireSafeEmulatorEnvironment';
+import { deliveryFixture, confirmDeliveryFixture } from './helpers/deliveryFixture';
 import assert from 'node:assert/strict';
 import { mkdirSync,writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
@@ -21,7 +22,7 @@ export async function testCreditReviewBrowser(){
  const newClient=await createCreditCase('credit-browser-new-'+randomUUID());
  await reviewCommand(newClient.id,'VERIFY_IDENTITY',{evidence:'Verificación documental sintética'});await addDocuments(newClient.id);
  const returning=await createCreditCase('credit-browser-returning-'+randomUUID());await reviewCommand(returning.id,'LINK_PROFILE',{originBudgetId:newClient.id,originVersion:1,evidence:'Misma identidad sintética verificada'});
- const dto=publicFixture('credit-browser-public','Referencia pública sintética');await db.collection('catalogo_publico').doc(dto.referenciaId).set(dto);
+ const dto=publicFixture('credit-browser-public','Referencia pública sintética');await db.collection('catalogo_publico').doc(dto.referenciaId).set({...dto,estimatedPlanCounts:dto.planesPublicados.map(plan=>plan.cuotas)});
  try{const u=await admin.auth().getUserByEmail(adminEmail);await admin.auth().updateUser(u.uid,{password:adminPassword,emailVerified:true});}catch{await admin.auth().createUser({email:adminEmail,password:adminPassword,emailVerified:true});}
  const browser=await CatalogBrowser.open(),captureDir='/tmp/cuenta-hogar-credit-review-v2';mkdirSync(captureDir,{recursive:true});
  async function shot(name:string){await browser.evaluate('document.fonts.ready.then(()=>true)');const image=await browser.command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});writeFileSync(captureDir+'/'+name+'.png',Buffer.from(image.data as string,'base64'));}
@@ -33,11 +34,12 @@ export async function testCreditReviewBrowser(){
  try{
  for(const [name,width,height,mobile]of [['desktop',1280,800,false],['mobile',390,844,true]] as const){
  await browser.command('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile});
- await browser.navigate('/solicitar');await browser.until("!!document.querySelector('form input[autocomplete=name]')",'quick form');
- assert.equal(await browser.evaluate("document.querySelectorAll('form input[required]').length"),4);
+ const destination = await deliveryFixture(db, "Ciudad ficticia", "0018");
+ await browser.navigate('/solicitar');await confirmDeliveryFixture(browser, destination.codigoPostal);
+ assert.equal(await browser.evaluate("document.querySelectorAll('form input[required]').length"),3);
  assert.equal(await browser.evaluate("/DNI|CUIL|Fecha de Nacimiento|Antigüedad Laboral/.test(document.querySelector('form').innerText)"),false);assert.equal(await browser.evaluate(`document.querySelector('a[aria-label="Consultar por WhatsApp"]')`),null);await browser.overflow('quick '+name);await shot('consulta-'+name);
- await browser.navigate('/solicitar?id='+dto.referenciaId+'&cuotas='+dto.planesPublicados[0].cuotas);await browser.until(`!!document.querySelector(${JSON.stringify(`select[aria-label="Plan publicado"] option[value="${dto.planesPublicados[0].cuotas}"]`)})`,'catalog plan');
- assert.equal(await browser.evaluate("document.querySelectorAll('form input[required]').length"),3);assert.equal(await browser.evaluate(`document.querySelector('select[aria-label="Plan publicado"]').value`),String(dto.planesPublicados[0].cuotas));assert.equal(await browser.evaluate(`document.querySelector('select[aria-label="Plan publicado"]').required`),false);await browser.overflow('catalog '+name);await shot('consulta-catalogo-'+name);
+ await browser.navigate('/solicitar?id='+dto.referenciaId+'&cuotas='+dto.planesPublicados[0].cuotas);await browser.until(`!!document.querySelector(${JSON.stringify(`select[aria-label="Plan publicado"] option[value="${dto.planesPublicados[0].cuotas}"]`)})`,'catalog plan');await confirmDeliveryFixture(browser, destination.codigoPostal);
+ assert.equal(await browser.evaluate("document.querySelectorAll('form input[required]').length"),2);assert.equal(await browser.evaluate(`document.querySelector('select[aria-label="Plan publicado"]').value`),String(dto.planesPublicados[0].cuotas));assert.equal(await browser.evaluate(`document.querySelector('select[aria-label="Plan publicado"]').required`),false);await browser.overflow('catalog '+name);await shot('consulta-catalogo-'+name);
  await browser.navigate('/login');await browser.until("typeof window.__FIREBASE_SIGN_IN__==='function'",'auth emulator');await browser.evaluate(`window.__FIREBASE_SIGN_IN__(${JSON.stringify(adminEmail)},${JSON.stringify(adminPassword)}).then(()=>true)`);
  await browser.navigate('/admin/operaciones/'+pendingId+'/1');
  await browser.until("document.querySelector('[data-testid=operation-header-actions]')?.innerText.includes('Revisar datos del cliente')",'pending data header');

@@ -1,5 +1,6 @@
 /** Full same-operation journey. Writes only to a fresh local DEMO Emulator. */
 import './helpers/requireSafeEmulatorEnvironment';
+import { deliveryFixture, confirmDeliveryFixture } from './helpers/deliveryFixture';
 import assert from 'node:assert/strict';
 import { randomUUID, randomBytes } from 'node:crypto';
 import { spawn } from 'node:child_process';
@@ -63,10 +64,11 @@ async function view(id:string,section:string,label:string){await browser.navigat
  if(section==='Cuotas y pagos'){await browser.until("!!document.querySelector('[data-testid=fiscal-overview]')",'fiscal section');}
  if(section==='Contrato')await browser.evaluate("document.querySelector('[data-testid=credit-review]')?.scrollIntoView({block:'start'})");await photo(label);}
 async function intake(product:string){
- await browser.navigate('/solicitar');await browser.until("!!document.querySelector('form input[autocomplete=name]')",'quick form');await browser.until("!document.body.innerText.includes('Cargando referencia')",'quick hydrated');
- assert.equal(await browser.evaluate("document.querySelectorAll('form input[required]').length"),4);
+ const destination = await deliveryFixture(db, personal.locality, "0019");
+ await browser.navigate('/solicitar');await confirmDeliveryFixture(browser, destination.codigoPostal);await browser.until("!document.body.innerText.includes('Cargando referencia')",'quick hydrated');
+ assert.equal(await browser.evaluate("document.querySelectorAll('form input[required]').length"),3);
  await browser.command('Network.setBlockedURLs',{urls:['*wa.me/*','*whatsapp.com/*']});
- for(const [label,value] of [['Producto o necesidad',product],['Nombre y apellido',personal.fullName],['WhatsApp',personal.whatsapp],['Localidad',personal.locality]])await browser.evaluate('(()=>{const e=[...document.querySelectorAll("label")].find(l=>l.textContent.includes('+JSON.stringify(label)+'))?.querySelector("input");if(!e)throw Error("Missing quick field");Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(e,'+JSON.stringify(value)+');e.dispatchEvent(new Event("input",{bubbles:true}));})()');
+ for(const [label,value] of [['Producto o necesidad',product],['Nombre y apellido',personal.fullName],['WhatsApp',personal.whatsapp]])await browser.evaluate('(()=>{const e=[...document.querySelectorAll("label")].find(l=>l.textContent.includes('+JSON.stringify(label)+'))?.querySelector("input");if(!e)throw Error("Missing quick field");Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(e,'+JSON.stringify(value)+');e.dispatchEvent(new Event("input",{bubbles:true}));})()');
  await browser.until("[...document.querySelectorAll('form input')].every(e=>e.value.trim())",'quick controlled values');
  await photo(product.includes('Lavarropas')?'01-consulta-desktop':'12-consulta-recurrente');
  await browser.clickText('Enviar consulta y hablar con un asesor');
@@ -74,7 +76,7 @@ async function intake(product:string){
  const deadline=Date.now()+30000;while(requests.size===0&&Date.now()<deadline){await new Promise(r=>setTimeout(r,100));requests=await db.collection('solicitudes_cuenta').where('productoNombre','==',product).get();}assert.equal(requests.size,1,'one canonical request');
  assert.equal((await db.collection('solicitudes').get()).size,0,'no double legacy write');
  const doc=requests.docs[0],before=doc.updateTime!.toMillis();
- await api('/api/public/solicitudes',{submissionId:doc.id.slice(4),payload:{tipo:'consulta_v2',productoNombre:product,nombreCompleto:personal.fullName,whatsapp:personal.whatsapp,localidad:personal.locality}},null);
+ await api('/api/public/solicitudes',{submissionId:doc.id.slice(4),payload:{tipo:'consulta_v2',productoNombre:product,nombreCompleto:personal.fullName,whatsapp:personal.whatsapp,...destination}},null);
  assert.equal((await doc.ref.get()).updateTime!.toMillis(),before);
  return doc.id;
 }

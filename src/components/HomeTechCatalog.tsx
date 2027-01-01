@@ -1,6 +1,7 @@
 "use client";
 
 import CatalogWhatsAppShare from "@/components/CatalogWhatsAppShare";
+import { DeliveryWhatsAppButton } from "./DeliveryCheck";
 import Header from "@/components/Header";
 import PublicConsultationForm from "@/components/PublicConsultationForm";
 import {CatalogOffer} from "./CatalogOffer";
@@ -9,7 +10,6 @@ import InstagramSection from "@/components/InstagramSection";
 
 
 import { useEffect, useState, useRef } from "react";
-import { createPublicSolicitudSender } from "@/lib/publicSolicitudClient";
 import { db } from "@/lib/firebase";
 import { collection, addDoc, serverTimestamp } from "firebase/firestore";
 import Link from "next/link";
@@ -34,16 +34,6 @@ export default function HomeTechCatalog() {
   const [visibleProductCount, setVisibleProductCount] = useState(HOME_CATALOG_BATCH_SIZE);
   const [loading, setLoading] = useState(true);
   const [catalogError, setCatalogError] = useState("");
-
-  // Quick Form State
-  const [qfNombre, setQfNombre] = useState("");
-  const [qfWhatsapp, setQfWhatsapp] = useState("");
-  const [qfLocalidad, setQfLocalidad] = useState("");
-  const [qfNecesidad, setQfNecesidad] = useState("");
-  const [qfSubmitting, setQfSubmitting] = useState(false);
-
-  const [qfError,setQfError]=useState("");
-  const qfSender=useRef<ReturnType<typeof createPublicSolicitudSender>|null>(null);
 
   // Modal Solicitud de Nueva Localidad
   const localityDialog = useRef<HTMLDialogElement>(null);
@@ -73,23 +63,6 @@ export default function HomeTechCatalog() {
     }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, []);
-
-  const handleQuickFormSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (qfSubmitting) return;
-    setQfSubmitting(true);
-
-    setQfError("");
-    try {
-      qfSender.current ??= createPublicSolicitudSender('quick');
-      await qfSender.current({tipo:'consulta_v2',nombreCompleto:qfNombre,
-        whatsapp:qfWhatsapp,localidad:qfLocalidad,productoNombre:qfNecesidad});
-      const mensaje=`Hola, quiero consultar opciones para gestionar una compra. Soy ${qfNombre} de ${qfLocalidad}. Necesito: ${qfNecesidad}. Mi WhatsApp es ${qfWhatsapp}.`;
-      window.location.href=`https://wa.me/5491125659686?text=${encodeURIComponent(mensaje)}`;
-    } catch(error) {
-      setQfError(error instanceof Error?error.message:'No pudimos confirmar el registro. Reintentá.');
-    } finally {setQfSubmitting(false);}
-  };
 
   const handleSolicitarLocalidad = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -127,7 +100,7 @@ export default function HomeTechCatalog() {
               <p className="public-copy">Soluciones integrales para las personas y familias del interior que necesitan gestionar sus compras, recibir sus pedidos y resolver gestiones en Capital Federal.</p>
               <p className="public-copy">Te acercamos alternativas, coordinamos tus compras y organizamos el traslado hasta tu domicilio, dentro de nuestra zona de cobertura.</p>
               <div className="public-actions">
-                <a className="public-button" href="https://wa.me/5491125659686?text=Hola%2C%20estuve%20viendo%20la%20web%20de%20Cuenta%20Hogar%20y%20quiero%20recibir%20una%20propuesta.%0A%0ANecesito%20comprar%20un%20producto%20y%20quisiera%20conocer%20las%20alternativas%2C%20c%C3%B3mo%20gestionan%20la%20compra%20y%20la%20entrega%20en%20mi%20localidad.%0A%0A%F0%9F%93%8D%20Mi%20localidad%20es%3A%0A%F0%9F%9B%92%20Producto%20que%20busco%3A%0A%0A%C2%BFMe%20pueden%20orientar%3F" target="_blank" rel="noopener noreferrer">Solicitá una compra</a>
+                <DeliveryWhatsAppButton className="public-button" message={"Hola, estuve viendo la web de Cuenta Hogar y quiero recibir una propuesta.\n\nNecesito comprar un producto y quisiera conocer las alternativas, cómo gestionan la compra y la entrega en mi localidad.\n\n📍 Mi localidad es:\n🛒 Producto que busco:\n\n¿Me pueden orientar?"}>Solicitá una compra</DeliveryWhatsAppButton>
                 <Link className="public-button public-button-outline" href="/envios">Conocé Envíos Low Cost</Link>
               </div>
               <p className="public-note">Consulta sin compromiso por WhatsApp.</p>
@@ -277,15 +250,7 @@ export default function HomeTechCatalog() {
               <h2>Contanos qué estás buscando.</h2>
               <p className="public-copy">Te orientamos sin compromiso. Podés enviarnos un enlace o describir qué necesitás.</p>
             </div>
-            <PublicConsultationForm
-              name={{ value: qfNombre, onChange: setQfNombre }}
-              phone={{ value: qfWhatsapp, onChange: setQfWhatsapp }}
-              locality={{ value: qfLocalidad, onChange: setQfLocalidad }}
-              product={{ value: qfNecesidad, onChange: setQfNecesidad }}
-              submitting={qfSubmitting}
-              error={qfError}
-              onSubmit={handleQuickFormSubmit}
-            />
+            <PublicConsultationForm channel="quick" />
           </div>
         </section>
 

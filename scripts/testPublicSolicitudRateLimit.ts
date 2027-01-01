@@ -1,4 +1,5 @@
 import './helpers/requireSafeEmulatorEnvironment';
+import { deliveryFixture } from './helpers/deliveryFixture';
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { admin } from '../src/lib/firebaseAdmin';
@@ -10,7 +11,8 @@ import { POST } from '../src/app/api/public/solicitudes/route';
 async function run() {
  const db=admin.firestore(), secret=randomBytes(32).toString('hex');
  const previous={enabled:process.env.PUBLIC_SOLICITUDES_RATE_LIMIT_ENABLED,key:process.env.PUBLIC_SOLICITUDES_HMAC_KEY};
- const input=(phone:string)=>({tipo:'contacto_rapido' as const,nombreCompleto:'DEMO RATE LIMIT',whatsapp:phone,localidad:'Ciudad ficticia',productoNombre:'Necesidad ficticia'});
+ const destination=await deliveryFixture(db);
+ const input=(phone:string)=>({tipo:'contacto_rapido' as const,nombreCompleto:'DEMO RATE LIMIT',whatsapp:phone,...destination,productoNombre:'Necesidad ficticia'});
  const phone=()=>`54${Math.floor(1000000000+Math.random()*9000000000)}`;
  let checks=0;const check=(condition:unknown)=>{assert.ok(condition);checks++;};
  try {

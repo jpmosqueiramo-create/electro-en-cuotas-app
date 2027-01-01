@@ -1,5 +1,6 @@
 "use client";
 
+import { DeliveryWhatsAppButton } from "./DeliveryCheck";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { MessageCircle } from "lucide-react";
@@ -40,9 +41,19 @@ export default function FloatingWhatsApp() {
     return null;
   }
 
-  const message = getContextualMessage(pathname);
+  const isProduct = pathname.startsWith("/servicio-de-compra/");
+  const isPurchase = isProduct || pathname === "/servicio-de-compra";
+  const message = getContextualMessage(isProduct ? "/servicio-de-compra" : pathname) +
+    (isProduct ? "\nProducto: https://www.cuentahogar.com.ar" + pathname : "");
   const waUrl = `https://wa.me/${PHONE_NUMBER}?text=${encodeURIComponent(message)}`;
 
+  const buttonProps = {
+    "aria-label": "Consultar por WhatsApp",
+    onMouseEnter: () => setIsHovered(true),
+    onMouseLeave: () => setIsHovered(false),
+    className: "w-14 h-14 bg-[#25D366] hover:bg-[#20BA5C] text-white rounded-full flex items-center justify-center shadow-2xl hover:scale-105 active:scale-95 transition-all duration-200 focus:outline-none focus:ring-4 focus:ring-[#25D366]/40",
+  };
+  const icon = <MessageCircle className="w-7 h-7 fill-white text-[#25D366]" />;
   return (
     <div className="fixed bottom-6 right-6 z-50 flex items-center gap-3 pointer-events-auto pb-[env(safe-area-inset-bottom)]">
       {/* Tooltip en desktop */}
@@ -55,17 +66,9 @@ export default function FloatingWhatsApp() {
       </div>
 
       {/* Botón flotante verde WhatsApp */}
-      <a
-        href={waUrl}
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label="Consultar por WhatsApp"
-        onMouseEnter={() => setIsHovered(true)}
-        onMouseLeave={() => setIsHovered(false)}
-        className="w-14 h-14 bg-[#25D366] hover:bg-[#20BA5C] text-white rounded-full flex items-center justify-center shadow-2xl hover:scale-105 active:scale-95 transition-all duration-200 focus:outline-none focus:ring-4 focus:ring-[#25D366]/40"
-      >
-        <MessageCircle className="w-7 h-7 fill-white text-[#25D366]" />
-      </a>
+      {isPurchase
+        ? <DeliveryWhatsAppButton {...buttonProps} message={message}>{icon}</DeliveryWhatsAppButton>
+        : <a {...buttonProps} href={waUrl} target="_blank" rel="noopener noreferrer">{icon}</a>}
     </div>
   );
 }

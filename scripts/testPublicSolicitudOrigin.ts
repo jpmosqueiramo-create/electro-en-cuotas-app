@@ -1,4 +1,5 @@
 import './helpers/requireSafeEmulatorEnvironment';
+import { deliveryFixture } from './helpers/deliveryFixture';
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { admin } from '../src/lib/firebaseAdmin';
@@ -12,7 +13,7 @@ async function run() {
   process.env.PUBLIC_SOLICITUDES_HMAC_KEY = key;
   const contact = `000${Date.now()}`, prefix = `origin-${randomUUID()}`;
   const payload = { tipo: 'contacto_rapido', nombreCompleto: prefix, whatsapp: contact,
-    localidad: 'Ciudad ficticia', productoNombre: 'Producto sintético' };
+    ...await deliveryFixture(db), productoNombre: 'Producto sintético' };
   // Deliberately differs from the allowed public origins, as behind a reverse proxy.
   const internalUrl = 'http://0.0.0.0:8080/api/public/solicitudes';
   const id = randomUUID();
