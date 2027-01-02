@@ -3,20 +3,14 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Download, EllipsisVertical, Share, X } from "lucide-react";
 import { CuentaHogarLogo } from "@/components/CuentaHogarLogo";
+import { isStandalone, standaloneMode } from "@/lib/standaloneDisplay";
 
 type InstallPrompt = Event & { prompt: () => Promise<unknown> };
-
-const standaloneMode = "(display-mode: standalone)";
 
 function subscribeToDisplayMode(onChange: () => void) {
   const mode = window.matchMedia(standaloneMode);
   mode.addEventListener("change", onChange);
   return () => mode.removeEventListener("change", onChange);
-}
-
-function isStandalone() {
-  return window.matchMedia(standaloneMode).matches ||
-    (navigator as Navigator & { standalone?: boolean }).standalone === true;
 }
 
 export default function MobileAppInstall() {

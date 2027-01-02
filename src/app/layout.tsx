@@ -3,6 +3,7 @@ import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
 import { AuthProvider } from "@/components/AuthProvider";
+import InstalledAppLaunch from "@/components/InstalledAppLaunch";
 import FloatingWhatsApp from "@/components/FloatingWhatsApp";
 import { publicSiteOrigin, publicSitePreview } from "@/lib/publicSiteMetadata";
 
@@ -117,6 +118,7 @@ export default function RootLayout({
         className="font-sans antialiased bg-[#F7F3EC] text-[#1F2928] selection:bg-[#173E3B] selection:text-white"
       >
         <AuthProvider>
+          <InstalledAppLaunch />
           {children}
           <PublicAnalytics />
           <FloatingWhatsApp />
