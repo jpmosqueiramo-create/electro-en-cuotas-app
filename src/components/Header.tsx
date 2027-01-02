@@ -7,6 +7,7 @@ import { useState } from "react";
 import { usePathname } from "next/navigation";
 import { Menu, X, ArrowRight, UserCheck } from "lucide-react";
 import PublicLocationMarquee from "@/components/PublicLocationMarquee";
+import MobileAppInstall from "@/components/MobileAppInstall";
 
 export default function Header() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -84,7 +85,9 @@ export default function Header() {
           <button 
             className="lg:hidden text-[#FFD21A] bg-[#161922] hover:bg-[#1A1D26] border border-[#FFD21A]/40 p-2 rounded-xl transition-all shrink-0 shadow-sm" 
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            aria-label="Abrir menú de navegación"
+            aria-label={mobileMenuOpen ? "Cerrar menú de navegación" : "Abrir menú de navegación"}
+            aria-expanded={mobileMenuOpen}
+            aria-controls="mobile-navigation"
           >
             {mobileMenuOpen ? <X className="w-6 h-6 text-white" /> : <Menu className="w-6 h-6 text-[#FFD21A]" />}
           </button>
@@ -92,9 +95,9 @@ export default function Header() {
 
       </div>
 
-      {/* MOBILE MENU DROPDOWN */}
-      {mobileMenuOpen && (
-        <div className="lg:hidden bg-[#161922] border-b border-[#222530] p-6 flex flex-col gap-3 shadow-2xl text-white">
+      {/* Keep the install listener mounted before the user opens the menu. */}
+        <div id="mobile-navigation" className={`${mobileMenuOpen ? "flex" : "hidden"} lg:hidden max-h-[calc(100dvh-7rem)] overflow-y-auto overscroll-contain bg-[#161922] border-b border-[#222530] p-6 flex-col gap-3 shadow-2xl text-white`}>
+          <MobileAppInstall />
           <HomeSectionLink section="modelo" onClick={() => setMobileMenuOpen(false)} className={getMobileLinkStyle("/#modelo")}>
             Cómo Funciona
           </HomeSectionLink>
@@ -115,6 +118,13 @@ export default function Header() {
           </Link>
 
           <div className="pt-3 border-t border-[#222530] flex flex-col gap-2.5">
+            <Link
+              href="/login"
+              onClick={() => setMobileMenuOpen(false)}
+              className="flex items-center justify-center text-sm font-bold text-white border border-[#2D323E] py-3 rounded-xl"
+            >
+              Ingresar a mi cuenta
+            </Link>
             <Link 
               href="/login-afiliado" 
               onClick={() => setMobileMenuOpen(false)} 
@@ -125,7 +135,6 @@ export default function Header() {
             </Link>
           </div>
         </div>
-      )}
     </header>
   );
 }

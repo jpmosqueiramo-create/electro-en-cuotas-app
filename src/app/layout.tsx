@@ -1,5 +1,5 @@
 import { PublicAnalytics } from "@/components/PublicAnalytics";
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
 import { AuthProvider } from "@/components/AuthProvider";
@@ -20,9 +20,13 @@ const sourceSans = localFont({
   weight: "400 700",
 });
 
+export const viewport: Viewport = { themeColor: "#111318" };
+
 export const metadata: Metadata = {
+  applicationName: "Cuenta Hogar",
+  appleWebApp: { capable: true, title: "Cuenta Hogar", statusBarStyle: "default" },
   icons: {
-    apple: { url: "/icono-cuenta-hogar.png", sizes: "192x192" },
+    apple: { url: "/apple-touch-icon.png", type: "image/png", sizes: "180x180" },
   },
   metadataBase: new URL(publicSiteOrigin),
   title: {
